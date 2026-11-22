@@ -10,6 +10,7 @@ import com.google.gson.reflect.TypeToken;
 
 import java.lang.reflect.Type;
 import java.net.InetSocketAddress;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -40,6 +41,14 @@ public class Proxy implements Comparable<Proxy> {
     public void init() {
         wildcard = getHosts().stream().anyMatch(host -> host.contains("*"));
         proxies = getUrls().stream().map(this::create).filter(Objects::nonNull).collect(Collectors.toList());
+    }
+
+    public Proxy copy() {
+        Proxy copy = new Proxy();
+        copy.name = name;
+        copy.hosts = new ArrayList<>(getHosts());
+        copy.urls = new ArrayList<>(getUrls());
+        return copy;
     }
 
     public String getName() {

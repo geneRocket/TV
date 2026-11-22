@@ -49,7 +49,6 @@ import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.github.catvod.bean.Doh;
-import com.github.catvod.net.OkHttp;
 import com.github.catvod.utils.Path;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.permissionx.guolindev.PermissionX;
@@ -403,9 +402,9 @@ public class SettingFragment extends BaseFragment implements BackupCallback, Con
 
     private void setDoh(Doh doh) {
         Source.get().stop();
-        OkHttp.get().setDoh(doh);
         Notify.progress(getActivity());
         Setting.putDoh(doh.toString());
+        VodConfig.refreshNetwork();
         mBinding.dohText.setText(doh.getName());
         VodConfig.reload(getCallback());
     }

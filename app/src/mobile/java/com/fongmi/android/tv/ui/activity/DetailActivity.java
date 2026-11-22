@@ -4,43 +4,52 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.Html;
-import android.text.TextUtils;
 import android.view.View;
 import android.widget.TextView;
 
 import androidx.lifecycle.ViewModelProvider;
 import androidx.viewbinding.ViewBinding;
 
+import com.fongmi.android.tv.Constant;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.Episode;
 import com.fongmi.android.tv.bean.Flag;
 import com.fongmi.android.tv.bean.History;
-import com.fongmi.android.tv.repository.HistoryRepository;
 import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.databinding.ActivityDetailBinding;
 import com.fongmi.android.tv.model.SiteViewModel;
+import com.fongmi.android.tv.repository.HistoryRepository;
 import com.fongmi.android.tv.ui.adapter.EpisodeAdapter;
 import com.fongmi.android.tv.ui.adapter.FlagAdapter;
 import com.fongmi.android.tv.ui.base.BaseActivity;
 import com.fongmi.android.tv.ui.base.ViewType;
 import com.fongmi.android.tv.ui.custom.SpaceItemDecoration;
+import com.fongmi.android.tv.ui.presenter.VodEpisodeSelection;
+import com.fongmi.android.tv.utils.AppTaskScheduler;
 import com.fongmi.android.tv.utils.ImgUtil;
 import com.fongmi.android.tv.utils.Notify;
+import com.fongmi.android.tv.utils.TaskScope;
+import com.fongmi.android.tv.utils.ThreadPools;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public class DetailActivity extends BaseActivity implements FlagAdapter.OnClickListener, EpisodeAdapter.OnClickListener {
 
-    private final com.fongmi.android.tv.ui.presenter.VodEpisodeSelection mSelection = new com.fongmi.android.tv.ui.presenter.VodEpisodeSelection();
+    private static final String HISTORY_TASK = "history";
+
+    private final VodEpisodeSelection mSelection = new VodEpisodeSelection();
+    private final TaskScope mTasks = new TaskScope(ThreadPools.newSingle("detail-history"), AppTaskScheduler.get(),
+            error -> ThreadPools.log(error, "Detail history load failed."));
 
     private ActivityDetailBinding mBinding;
     private EpisodeAdapter mEpisodeAdapter;
     private SiteViewModel mViewModel;
     private FlagAdapter mFlagAdapter;
-    private History mHistory;
 
     public static void start(Activity activity, String key, String id, String name) {
         start(activity, key, id, name, null, null);
@@ -82,10 +91,6 @@ public class DetailActivity extends BaseActivity implements FlagAdapter.OnClickL
 
     private int getSiteCid() {
         return VodConfig.siteCid(getKey(), VodConfig.getCid());
-    }
-
-    private String getHistoryKey() {
-        return History.historyKey(getKey(), getId(), getName(), getSiteCid());
     }
 
     private Site getSite() {
@@ -137,16 +142,19 @@ public class DetailActivity extends BaseActivity implements FlagAdapter.OnClickL
     }
 
     private void getDetail() {
+        mTasks.cancel(HISTORY_TASK);
         mViewModel.detailContent(getKey(), getId());
     }
 
     private void setDetail(Result result) {
+        if (isFinishing() || isDestroyed()) return;
         if (result.getList().isEmpty()) setEmpty();
         else setDetail(result.getList().get(0));
         Notify.show(result.getMsg());
     }
 
     private void setEmpty() {
+        mTasks.cancel(HISTORY_TASK);
         if (isFromCollect()) {
             finish();
         } else {
@@ -165,11 +173,16 @@ public class DetailActivity extends BaseActivity implements FlagAdapter.OnClickL
         setText(mBinding.content, 0, Html.fromHtml(item.getVodContent()).toString());
         setText(mBinding.director, R.string.detail_director, Html.fromHtml(item.getVodDirector()).toString());
         ImgUtil.rect(item.getVodName(), item.getVodPic(getPic()), mBinding.pic);
+        mBinding.flag.setVisibility(View.GONE);
+        setEpisodeAdapter(Collections.emptyList());
         mSelection.detail(item);
-        mFlagAdapter.addAll(mSelection.flags());
-        checkHistory(item);
-        checkFlag(item);
-        checkKeepImg();
+        if (mSelection.flags().isEmpty()) {
+            mTasks.cancel(HISTORY_TASK);
+            mFlagAdapter.addAll(mSelection.flags());
+            Notify.show(R.string.error_play_flag);
+        } else {
+            loadHistory(item);
+        }
     }
 
     private void setText(TextView view, int resId, String text) {
@@ -178,32 +191,36 @@ public class DetailActivity extends BaseActivity implements FlagAdapter.OnClickL
         view.setTag(text);
     }
 
-    private void checkHistory(Vod item) {
-        mHistory = HistoryRepository.get().find(getHistoryKey());
-        mHistory = mHistory == null ? createHistory(item) : mHistory;
-        if (!TextUtils.isEmpty(getMark())) mHistory.setVodRemarks(getMark());
-        mHistory.findEpisode(item.getVodFlags());
+    private void loadHistory(Vod item) {
+        int cid = getSiteCid();
+        String key = History.historyKey(getKey(), getId(), getName(), cid);
+        String mark = getMark();
+        Vod detail = copyForHistory(item, mSelection.flags());
+        HistoryRepository repository = HistoryRepository.get();
+        mTasks.submit(HISTORY_TASK, () -> repository.loadDetail(key, cid, detail, mark), Constant.TIMEOUT_VOD, history -> {
+            if (isFinishing() || isDestroyed()) return;
+            mFlagAdapter.addAll(mSelection.flags());
+            mBinding.flag.setVisibility(View.VISIBLE);
+            onItemClick(history.getFlag());
+            if (history.isRevSort()) reverseEpisode(true);
+        }, error -> repository.prepareDefault(key, cid, detail, 1, mark), null);
     }
 
-    private History createHistory(Vod item) {
-        History history = new History();
-        history.setKey(getHistoryKey());
-        history.setCid(getSiteCid());
-        history.setVodPic(item.getVodPic());
-        history.setVodName(item.getVodName());
-        history.findEpisode(item.getVodFlags());
-        return history;
-    }
-
-    private void checkFlag(Vod item) {
-        boolean empty = item.getVodFlags().isEmpty();
-        mBinding.flag.setVisibility(empty ? View.GONE : View.VISIBLE);
-        if (empty) {
-            Notify.show(R.string.error_play_flag);
-        } else {
-            onItemClick(mHistory.getFlag());
-            if (mHistory.isRevSort()) reverseEpisode(true);
+    private static Vod copyForHistory(Vod item, List<Flag> playableFlags) {
+        // Selection can change flag positions and reverse episode lists on the main thread.
+        List<Flag> flags = new ArrayList<>(playableFlags.size());
+        for (Flag flag : playableFlags) {
+            Flag copy = new Flag();
+            copy.setFlag(flag.getFlag());
+            copy.setPosition(flag.getPosition());
+            copy.getEpisodes().addAll(flag.getEpisodes());
+            flags.add(copy);
         }
+        Vod detail = new Vod();
+        detail.setVodName(item.getVodName());
+        detail.setVodPic(item.getVodPic());
+        detail.setVodFlags(flags);
+        return detail;
     }
 
     private void reverseEpisode(boolean scroll) {
@@ -215,9 +232,6 @@ public class DetailActivity extends BaseActivity implements FlagAdapter.OnClickL
     private void setEpisodeAdapter(List<Episode> items) {
         mBinding.episode.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
         mEpisodeAdapter.addAll(items);
-    }
-
-    private void checkKeepImg() {
     }
 
     @Override
@@ -234,5 +248,11 @@ public class DetailActivity extends BaseActivity implements FlagAdapter.OnClickL
     @Override
     public void onItemClick(Episode item) {
 
+    }
+
+    @Override
+    protected void onDestroy() {
+        mTasks.close();
+        super.onDestroy();
     }
 }

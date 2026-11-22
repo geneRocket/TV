@@ -4,6 +4,9 @@ import com.fongmi.android.tv.Setting;
 import com.github.catvod.bean.Doh;
 import com.github.catvod.net.OkHttp;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** Applies the combined network policy; config parsers never mutate the HTTP client. */
 public final class ConfigNetworkService {
     private ConfigNetworkService() {}
@@ -11,18 +14,15 @@ public final class ConfigNetworkService {
         ConfigRuntime.Snapshot snapshot = ConfigRuntime.snapshot();
         VodConfig vod = snapshot.vod;
         LiveConfig live = snapshot.live;
-        OkHttp.clearConfig();
-        OkHttp.get().setProxy(Setting.getProxy());
-        OkHttp.get().setDoh(Doh.objectFrom(Setting.getDoh()));
-        OkHttp.responseInterceptor().addAll(vod.getHeaders());
-        OkHttp.responseInterceptor().addAll(live.getHeaders());
-        OkHttp.authenticator().addAll(vod.getProxy());
-        OkHttp.authenticator().addAll(live.getProxy());
-        OkHttp.selector().addProxyAll(vod.getProxy());
-        OkHttp.selector().addProxyAll(live.getProxy());
-        OkHttp.resolver().addAll(vod.getHosts());
-        OkHttp.resolver().addAll(live.getHosts());
-        OkHttp.selector().addAll(vod.getRuleHosts());
-        OkHttp.selector().addAll(live.getRuleHosts());
+        OkHttp.replaceConfig(Setting.getProxy(), Doh.objectFrom(Setting.getDoh()),
+                combine(vod.getHeaders(), live.getHeaders()), combine(vod.getProxy(), live.getProxy()),
+                combine(vod.getHosts(), live.getHosts()), combine(vod.getRuleHosts(), live.getRuleHosts()));
+    }
+
+    private static <T> List<T> combine(List<T> vod, List<T> live) {
+        List<T> rules = new ArrayList<>(vod.size() + live.size());
+        rules.addAll(vod);
+        rules.addAll(live);
+        return rules;
     }
 }

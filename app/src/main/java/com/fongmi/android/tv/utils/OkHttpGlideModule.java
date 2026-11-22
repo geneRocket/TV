@@ -34,7 +34,7 @@ public class OkHttpGlideModule extends AppGlideModule {
 
     @Override
     public void registerComponents(@NonNull Context context, @NonNull Glide glide, @NonNull Registry registry) {
-        registry.replace(GlideUrl.class, InputStream.class, new OkHttpUrlLoader.Factory(imageClient(OkHttp.client())));
+        registry.replace(GlideUrl.class, InputStream.class, new OkHttpUrlLoader.Factory(OkHttp.callFactory(OkHttpGlideModule::imageClient)));
     }
 
     static OkHttpClient imageClient(OkHttpClient client) {

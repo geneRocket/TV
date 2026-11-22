@@ -23,11 +23,11 @@ public class SubtitleViewModel extends ViewModel {
     private final SubtitleSearchController controller;
 
     public SubtitleViewModel() {
-        this(new HttpSubtitleGateway(OkHttp.client().newBuilder()
+        this(new HttpSubtitleGateway(OkHttp.callFactory(client -> client.newBuilder()
                 .callTimeout(8, TimeUnit.SECONDS)
                 .readTimeout(15, TimeUnit.SECONDS).writeTimeout(15, TimeUnit.SECONDS)
                 .connectTimeout(15, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false)
-                .retryOnConnectionFailure(true).build(), AppTaskScheduler.get(), 8_000),
+                .retryOnConnectionFailure(true).build()), AppTaskScheduler.get(), 8_000),
                 task -> AppTaskScheduler.get().post(task, 0));
     }
 

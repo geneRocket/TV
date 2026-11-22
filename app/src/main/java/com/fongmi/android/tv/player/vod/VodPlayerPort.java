@@ -12,6 +12,7 @@ public abstract class VodPlayerPort implements VodPlaybackFlow.Port {
         this.adapter = adapter;
     }
     @Override public boolean isCurrent() { return players.isCurrent(); }
+    @Override public boolean isEmpty() { return players.isEmpty(); }
     @Override public float speed() { return players.getSpeed(); }
     @Override public boolean errorAlreadyReported(Throwable error) {
         return error != null && players.session().state().getError() == error;

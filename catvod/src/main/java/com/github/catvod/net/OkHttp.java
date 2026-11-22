@@ -4,16 +4,25 @@ import androidx.collection.ArrayMap;
 
 import com.fongmi.android.tv.utils.ConcurrencyBudget;
 import com.github.catvod.bean.Doh;
+import com.github.catvod.bean.Header;
+import com.github.catvod.bean.Proxy;
 import com.github.catvod.net.interceptor.AuthInterceptor;
 import com.github.catvod.net.interceptor.ProxyRequestInterceptor;
 import com.github.catvod.net.interceptor.RequestInterceptor;
 import com.github.catvod.net.interceptor.ResponseInterceptor;
 
+import java.io.IOException;
+import java.net.Authenticator;
 import java.net.ProxySelector;
+import java.net.SocketAddress;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.UnaryOperator;
 
 import okhttp3.Call;
 import okhttp3.ConnectionPool;
@@ -33,14 +42,21 @@ public class OkHttp {
     private static final int TIMEOUT = 30 * 1000;
     private static final int CACHE = 100 * 1024 * 1024;
 
-    private OkDns dns;
+    private final ProxySelector systemProxySelector = ProxySelector.getDefault();
+    private volatile NetworkPolicy policy = new NetworkPolicy(systemProxySelector);
+    private final Authenticator systemAuthenticator = OkProxySelector.systemAuthenticator(() -> policy.selector);
+    private final ProxySelector processProxySelector = new ProxySelector() {
+        @Override public List<java.net.Proxy> select(URI uri) {
+            return policy.selector.select(uri);
+        }
+
+        @Override public void connectFailed(URI uri, SocketAddress address, IOException error) {
+            policy.selector.connectFailed(uri, address, error);
+        }
+    };
     private volatile OkHttpClient client;
     private final Map<Integer, OkHttpClient> timeoutClients = new ConcurrentHashMap<>();
     private final Map<Integer, OkHttpClient> noRedirectClients = new ConcurrentHashMap<>();
-    private OkAuthenticator authenticator;
-    private RequestInterceptor requestInterceptor;
-    private ResponseInterceptor responseInterceptor;
-    private OkProxySelector selector;
 
     private static class Loader {
         static volatile OkHttp INSTANCE = new OkHttp();
@@ -51,62 +67,98 @@ public class OkHttp {
     }
 
     public static Dns dns() {
-        return resolver();
+        // Spiders can retain this resolver across configuration changes.
+        return host -> resolver().lookup(host);
     }
 
     public static OkDns resolver() {
-        if (get().dns != null) return get().dns;
-        return get().dns = new OkDns();
+        return get().policy.dns;
     }
 
     public void setDoh(Doh doh) {
         synchronized (OkHttp.class) {
-            resolver().setDoh(doh);
-            resetClient();
+            NetworkPolicy current = policy;
+            publish(new NetworkPolicy(current.dns.withDoh(doh, current.selector), current.selector, current.authenticator,
+                    current.requestInterceptor, current.responseInterceptor), false);
         }
     }
 
     public void setProxy(String proxy) {
         synchronized (OkHttp.class) {
-            ProxySelector.setDefault(selector());
-            selector().setProxy(proxy);
-            authenticator().setProxy(proxy);
-            resetClient();
+            NetworkPolicy current = policy;
+            OkProxySelector selector = current.selector.withProxy(proxy);
+            publish(new NetworkPolicy(current.dns.withProxy(selector), selector, current.authenticator.withProxy(proxy),
+                    current.requestInterceptor, current.responseInterceptor), true);
         }
     }
 
     public static OkProxySelector selector() {
-        if (get().selector != null) return get().selector;
-        return get().selector = new OkProxySelector();
+        return get().policy.selector;
     }
 
     public static OkAuthenticator authenticator() {
-        if (get().authenticator != null) return get().authenticator;
-        return get().authenticator = new OkAuthenticator();
+        return get().policy.authenticator;
     }
 
     public static RequestInterceptor requestInterceptor() {
-        if (get().requestInterceptor != null) return get().requestInterceptor;
-        return get().requestInterceptor = new RequestInterceptor();
+        return get().policy.requestInterceptor;
     }
 
     public static ResponseInterceptor responseInterceptor() {
-        if (get().responseInterceptor != null) return get().responseInterceptor;
-        return get().responseInterceptor = new ResponseInterceptor();
+        return get().policy.responseInterceptor;
     }
 
     public static synchronized void clearConfig() {
-        resolver().clear();
-        selector().clear();
-        authenticator().clear();
-        requestInterceptor().clear();
-        responseInterceptor().clear();
-        get().resetClient();
+        OkHttp owner = get();
+        owner.publish(new NetworkPolicy(owner.systemProxySelector), false);
+    }
+
+    public static synchronized void replaceConfig(String proxy, Doh doh, List<Header> headers,
+                                                   List<Proxy> proxies, List<String> hosts, List<String> proxyHosts) {
+        OkHttp owner = get();
+        NetworkPolicy next = new NetworkPolicy(owner.systemProxySelector);
+        List<Proxy> rules = new ArrayList<>(proxies.size());
+        for (Proxy rule : proxies) rules.add(rule.copy());
+        next.selector.configureProxy(proxy);
+        next.selector.addAll(proxyHosts);
+        next.selector.addProxyAll(rules);
+        next.dns.setDoh(doh, next.selector);
+        next.dns.addAll(hosts);
+        next.authenticator.setProxy(proxy);
+        next.authenticator.addAll(rules);
+        next.responseInterceptor.addAll(headers);
+        owner.publish(next, true);
+    }
+
+    private void publish(NetworkPolicy next, boolean setSystemProxy) {
+        if (setSystemProxy) {
+            Authenticator.setDefault(systemAuthenticator);
+            ProxySelector.setDefault(processProxySelector);
+        }
+        policy = next;
+        resetClient();
     }
 
     public static synchronized OkHttpClient client() {
         if (get().client != null) return get().client;
         return get().client = getBuilder().build();
+    }
+
+    /** Lets a retained consumer create each call with the current policy and its own client options. */
+    public static Call.Factory callFactory(UnaryOperator<OkHttpClient> customize) {
+        return new Call.Factory() {
+            private OkHttpClient base;
+            private OkHttpClient customized;
+
+            @Override public synchronized Call newCall(Request request) {
+                OkHttpClient current = client();
+                if (base != current) {
+                    customized = customize.apply(current);
+                    base = current;
+                }
+                return customized.newCall(request);
+            }
+        };
     }
 
     public static synchronized OkHttpClient client(int timeout) {
@@ -189,25 +241,30 @@ public class OkHttp {
     }
 
     private static OkHttpClient.Builder getBuilder() {
+        // Clients, including their timeout/redirect variants, retain one complete policy.
+        NetworkPolicy policy = get().policy;
         okhttp3.Dispatcher dispatcher = new okhttp3.Dispatcher();
         dispatcher.setMaxRequests(BUDGET.network);
         dispatcher.setMaxRequestsPerHost(BUDGET.networkPerHost);
         OkHttpClient.Builder builder = new OkHttpClient.Builder()
-                .addInterceptor(requestInterceptor())
+                .addInterceptor(policy.selector.scopeSystemAuthentication())
+                .addInterceptor(policy.requestInterceptor)
                 .addInterceptor(new AuthInterceptor())
-                .addNetworkInterceptor(responseInterceptor())
-                .addInterceptor(new ProxyRequestInterceptor(selector()))
+                .addNetworkInterceptor(policy.responseInterceptor)
+                .addInterceptor(new ProxyRequestInterceptor(policy.selector))
                 .connectTimeout(TIMEOUT, TimeUnit.MILLISECONDS)
                 .readTimeout(TIMEOUT, TimeUnit.MILLISECONDS)
                 .writeTimeout(TIMEOUT, TimeUnit.MILLISECONDS)
                 .connectionPool(new ConnectionPool(BUDGET.idleConnections, 5, TimeUnit.MINUTES))
                 .dispatcher(dispatcher)
-                .dns(dns())
+                .dns(policy.dns)
                 .hostnameVerifier((hostname, session) -> true)
                 .followRedirects(true)
                 .sslSocketFactory(new SSLCompat(), SSLCompat.TM);
-        builder.proxyAuthenticator(authenticator());
-        builder.proxySelector(selector());
+        // Fast fallback connects on a worker, outside the call's SOCKS authentication scope.
+        if (policy.selector.hasSocksProxy()) builder.fastFallback(false);
+        builder.proxyAuthenticator(policy.authenticator);
+        builder.proxySelector(policy.selector);
         return builder;
     }
 
@@ -219,5 +276,27 @@ public class OkHttp {
         client = null;
         timeoutClients.clear();
         noRedirectClients.clear();
+    }
+
+    private static final class NetworkPolicy {
+        final OkDns dns;
+        final OkProxySelector selector;
+        final OkAuthenticator authenticator;
+        final RequestInterceptor requestInterceptor;
+        final ResponseInterceptor responseInterceptor;
+
+        NetworkPolicy(ProxySelector fallback) {
+            this(new OkDns(), new OkProxySelector(fallback), new OkAuthenticator(),
+                    new RequestInterceptor(), new ResponseInterceptor());
+        }
+
+        NetworkPolicy(OkDns dns, OkProxySelector selector, OkAuthenticator authenticator,
+                      RequestInterceptor requestInterceptor, ResponseInterceptor responseInterceptor) {
+            this.dns = dns;
+            this.selector = selector;
+            this.authenticator = authenticator;
+            this.requestInterceptor = requestInterceptor;
+            this.responseInterceptor = responseInterceptor;
+        }
     }
 }

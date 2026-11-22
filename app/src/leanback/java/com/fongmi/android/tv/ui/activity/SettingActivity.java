@@ -43,7 +43,6 @@ import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.github.catvod.bean.Doh;
-import com.github.catvod.net.OkHttp;
 import com.permissionx.guolindev.PermissionX;
 
 import org.greenrobot.eventbus.Subscribe;
@@ -405,9 +404,9 @@ public class SettingActivity extends BaseActivity implements BackupCallback, Con
     @Override
     public void setDoh(Doh doh) {
         Source.get().stop();
-        OkHttp.get().setDoh(doh);
         Notify.progress(getActivity());
         Setting.putDoh(doh.toString());
+        VodConfig.refreshNetwork();
         mBinding.dohText.setText(doh.getName());
         VodConfig.reload(getCallback());
     }

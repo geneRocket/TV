@@ -2723,13 +2723,11 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     @Override
     public void onKeyCenter() {
-        if (mPlaybackCoordinator.wantsPlayback() && (mPlayers.isPlaying() || isBuffering())) {
-            onPaused();
-            hideControl(false);
-        } else {
-            onPlay();
-            hideControl(true);
-        }
+        mPlaybackFlow.togglePlayback(play -> {
+            if (play) showPlayingState();
+            else showPausedState();
+            hideControl(play);
+        }, null);
     }
 
     @Override

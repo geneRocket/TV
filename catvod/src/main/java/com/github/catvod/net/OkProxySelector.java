@@ -17,18 +17,28 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Supplier;
+
+import okhttp3.Interceptor;
 
 public class OkProxySelector extends ProxySelector {
+
+    private static final ThreadLocal<OkProxySelector> AUTHENTICATION_SCOPE = new ThreadLocal<>();
 
     private final Set<String> hosts;
     private final List<Proxy> proxyRules;
     private java.net.Proxy proxy;
+    private String proxyUserInfo;
     private final ProxySelector system;
 
     public OkProxySelector() {
+        this(ProxySelector.getDefault());
+    }
+
+    OkProxySelector(ProxySelector system) {
         this.hosts = new ConcurrentSkipListSet<>();
         this.proxyRules = new CopyOnWriteArrayList<>();
-        this.system = ProxySelector.getDefault();
+        this.system = system;
     }
 
     public void addAll(List<String> hosts) {
@@ -60,6 +70,7 @@ public class OkProxySelector extends ProxySelector {
         this.hosts.clear();
         this.proxyRules.clear();
         this.proxy = null;
+        this.proxyUserInfo = null;
         clearAuthenticator();
     }
 
@@ -67,9 +78,56 @@ public class OkProxySelector extends ProxySelector {
         return proxy != null && proxy != java.net.Proxy.NO_PROXY;
     }
 
+    boolean hasSocksProxy() {
+        return (hasProxy() && proxy.type() == java.net.Proxy.Type.SOCKS)
+                || proxyRules.stream().flatMap(rule -> rule.getProxies().stream())
+                .anyMatch(route -> route.type() == java.net.Proxy.Type.SOCKS);
+    }
+
     public void setProxy(String proxy) {
-        clearAuthenticator();
-        this.proxy = getProxy(proxy);
+        configureProxy(proxy);
+        installSystemAuthenticator();
+    }
+
+    void configureProxy(String url) {
+        Uri uri = url == null || url.isEmpty() ? null : Uri.parse(url);
+        proxyUserInfo = uri == null ? null : uri.getUserInfo();
+        proxy = uri == null ? java.net.Proxy.NO_PROXY : getProxy(uri);
+    }
+
+    OkProxySelector withProxy(String url) {
+        OkProxySelector next = new OkProxySelector(system);
+        next.hosts.addAll(hosts);
+        next.proxyRules.addAll(proxyRules);
+        next.configureProxy(url);
+        return next;
+    }
+
+    void installSystemAuthenticator() {
+        Authenticator.setDefault(systemAuthenticator(() -> this));
+    }
+
+    static Authenticator systemAuthenticator(Supplier<OkProxySelector> current) {
+        return new Authenticator() {
+            @Override protected PasswordAuthentication getPasswordAuthentication() {
+                OkProxySelector scoped = AUTHENTICATION_SCOPE.get();
+                return (scoped == null ? current.get() : scoped).getSystemCredentials();
+            }
+        };
+    }
+
+    Interceptor scopeSystemAuthentication() {
+        return chain -> {
+            // SOCKS handshakes use the process Authenticator rather than OkHttp's proxyAuthenticator.
+            OkProxySelector previous = AUTHENTICATION_SCOPE.get();
+            AUTHENTICATION_SCOPE.set(this);
+            try {
+                return chain.proceed(chain.request());
+            } finally {
+                if (previous == null) AUTHENTICATION_SCOPE.remove();
+                else AUTHENTICATION_SCOPE.set(previous);
+            }
+        };
     }
 
     @Override
@@ -89,25 +147,17 @@ public class OkProxySelector extends ProxySelector {
         return system != null ? system.select(uri) : Collections.singletonList(java.net.Proxy.NO_PROXY);
     }
 
-    private java.net.Proxy getProxy(String proxy) {
-        Uri uri = Uri.parse(proxy);
-        String userInfo = uri.getUserInfo();
-        if (userInfo != null && userInfo.contains(":")) setAuthenticator(userInfo);
+    private java.net.Proxy getProxy(Uri uri) {
         if (uri.getScheme() == null || uri.getHost() == null || uri.getPort() <= 0) return java.net.Proxy.NO_PROXY;
         if (uri.getScheme().startsWith("http")) return new java.net.Proxy(java.net.Proxy.Type.HTTP, InetSocketAddress.createUnresolved(uri.getHost(), uri.getPort()));
         if (uri.getScheme().startsWith("socks")) return new java.net.Proxy(java.net.Proxy.Type.SOCKS, InetSocketAddress.createUnresolved(uri.getHost(), uri.getPort()));
         return java.net.Proxy.NO_PROXY;
     }
 
-    private void setAuthenticator(String userInfo) {
-        String[] auth = userInfo.split(":", 2);
-        if (auth.length < 2) return;
-        Authenticator.setDefault(new Authenticator() {
-            @Override
-            protected PasswordAuthentication getPasswordAuthentication() {
-                return new PasswordAuthentication(auth[0], auth[1].toCharArray());
-            }
-        });
+    private PasswordAuthentication getSystemCredentials() {
+        if (proxyUserInfo == null) return null;
+        String[] auth = proxyUserInfo.split(":", 2);
+        return auth.length < 2 ? null : new PasswordAuthentication(auth[0], auth[1].toCharArray());
     }
 
     private void clearAuthenticator() {

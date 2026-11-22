@@ -24,6 +24,7 @@ import okhttp3.dnsoverhttps.DnsOverHttps;
 public class OkDns implements Dns {
 
     private final ConcurrentHashMap<String, String> map;
+    private volatile DohEndpoint endpoint;
     private volatile DnsOverHttps doh;
 
     public OkDns() {
@@ -31,12 +32,50 @@ public class OkDns implements Dns {
     }
 
     public void setDoh(Doh item) {
+        setDoh(item, null);
+    }
+
+    void setDoh(Doh item, OkProxySelector proxySelector) {
         HttpUrl url = HttpUrl.parse(item.getUrl());
-        doh = url == null ? null : new DnsOverHttps.Builder().client(new OkHttpClient()).url(url).bootstrapDnsHosts(item.getHosts()).build();
+        setDoh(url == null ? null : new DohEndpoint(url, item.getHosts()), proxySelector);
+    }
+
+    private void setDoh(DohEndpoint next, OkProxySelector proxySelector) {
+        if (next == null) {
+            endpoint = null;
+            doh = null;
+            return;
+        }
+        OkHttpClient.Builder client = new OkHttpClient.Builder();
+        if (proxySelector != null) {
+            client.proxySelector(proxySelector).addInterceptor(proxySelector.scopeSystemAuthentication());
+            if (proxySelector.hasSocksProxy()) client.fastFallback(false);
+        }
+        doh = new DnsOverHttps.Builder().client(client.build()).url(next.url).bootstrapDnsHosts(next.hosts).build();
+        endpoint = next;
+    }
+
+    OkDns withDoh(Doh item, OkProxySelector proxySelector) {
+        OkDns next = copyHosts();
+        next.setDoh(item, proxySelector);
+        return next;
+    }
+
+    OkDns withProxy(OkProxySelector proxySelector) {
+        OkDns next = copyHosts();
+        next.setDoh(endpoint, proxySelector);
+        return next;
+    }
+
+    private OkDns copyHosts() {
+        OkDns next = new OkDns();
+        next.map.putAll(map);
+        return next;
     }
 
     public void clear() {
         map.clear();
+        endpoint = null;
         doh = null;
     }
 
@@ -58,5 +97,15 @@ public class OkDns implements Dns {
         if (InetAddresses.isInetAddress(target)) return Collections.singletonList(InetAddresses.forString(target));
         Dns resolver = doh;
         return (resolver != null ? resolver : Dns.SYSTEM).lookup(target);
+    }
+
+    private static final class DohEndpoint {
+        final HttpUrl url;
+        final List<InetAddress> hosts;
+
+        DohEndpoint(HttpUrl url, List<InetAddress> hosts) {
+            this.url = url;
+            this.hosts = hosts;
+        }
     }
 }

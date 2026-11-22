@@ -11,11 +11,13 @@ import com.fongmi.android.tv.utils.ThreadPools;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 
 /** Serializes VOD inputs and owns the ordering between intent, session attachment and prepare. */
 public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseable {
     public interface Port {
         boolean isCurrent();
+        default boolean isEmpty() { return false; }
         float speed();
         boolean selectSubtitle(Sub subtitle);
         /** Must attach a compatible delegate before returning; must not prepare it. */
@@ -214,6 +216,22 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
     }
 
     public void setPlaybackAllowed(boolean allowed) { enqueue(() -> coordinator.setPlaybackAllowed(allowed)); }
+
+    /** Toggles intent in input order, optionally refreshing when there is no active attempt or media. */
+    public void togglePlayback(Consumer<Boolean> onToggled, Runnable refreshEmpty) {
+        enqueueOwned(() -> {
+            VodPlaybackPhase phase = coordinator.state().getPhase();
+            boolean active = phase.isLoading() || phase == VodPlaybackPhase.READY;
+            if (!active && refreshEmpty != null && port.isEmpty()) {
+                refreshEmpty.run();
+                return;
+            }
+            boolean play = !active || !coordinator.wantsPlayback();
+            if (play) coordinator.play();
+            else coordinator.pause();
+            onToggled.accept(play);
+        });
+    }
 
     @Override public void dispatch(PlaybackInput input) {
         if (closed || !port.isCurrent() || input == null) return;

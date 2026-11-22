@@ -1181,9 +1181,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void checkPlay() {
         setR1Callback();
-        if (mPlayers.isPlaying()) onPaused();
-        else if (mPlayers.isEmpty()) onRefresh();
-        else onPlay();
+        mPlaybackFlow.togglePlayback(this::showPlaybackIntent, this::onRefresh);
     }
 
     private void checkNext() {
@@ -1965,16 +1963,23 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void onPaused() {
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        checkPlayImg(false);
+        showPlaybackIntent(false);
         mPlaybackFlow.dispatch(PlaybackInput.action(PlaybackInput.Type.PAUSE));
     }
 
     private void onPlay() {
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        checkPlayImg(true);
-        hidePreview();
+        showPlaybackIntent(true);
         mPlaybackFlow.dispatch(PlaybackInput.action(PlaybackInput.Type.PLAY));
+    }
+
+    private void showPlaybackIntent(boolean play) {
+        if (play) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            hidePreview();
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+        checkPlayImg(play);
     }
 
     public boolean isForeground() {
@@ -2181,11 +2186,11 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     public void onDoubleTap() {
         if (!isFullscreen()) {
             mUiCallbacks.post(this::enterFullscreen, 250);
-        } else if (mPlayers.isPlaying()) {
-            onPaused();
         } else {
-            hideControl();
-            onPlay();
+            mPlaybackFlow.togglePlayback(play -> {
+                if (play) hideControl();
+                showPlaybackIntent(play);
+            }, null);
         }
     }
 

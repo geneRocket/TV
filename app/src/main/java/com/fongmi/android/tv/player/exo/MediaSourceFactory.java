@@ -27,7 +27,6 @@ import java.util.HashMap;
 import java.util.Map;
 
 import okhttp3.HttpUrl;
-import okhttp3.OkHttpClient;
 
 public class MediaSourceFactory implements MediaSource.Factory {
 
@@ -38,7 +37,8 @@ public class MediaSourceFactory implements MediaSource.Factory {
     private LoadErrorHandlingPolicy loadErrorHandlingPolicy;
 
     public MediaSourceFactory() {
-        defaultMediaSourceFactory = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(App.get(), new MyOkhttpDataSource.Factory(OkHttp.client())), getExtractorsFactory(), subtitleParserFactory);
+        defaultMediaSourceFactory = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(App.get(),
+                new MyOkhttpDataSource.Factory(request -> OkHttp.client().newCall(request))), getExtractorsFactory(), subtitleParserFactory);
     }
 
     @NonNull
@@ -111,9 +111,8 @@ public class MediaSourceFactory implements MediaSource.Factory {
     }
 
     private MediaSource.Factory buildMediaSourceFactory(Map<String, String> headers, HttpUrl mediaUrl) {
-        OkHttpClient client = OkHttp.client();
-        HttpDataSource.Factory httpFactory = new MyOkhttpDataSource.Factory(
-                mediaUrl == null ? client : request -> client.newCall(AuthInterceptor.apply(request, mediaUrl)));
+        HttpDataSource.Factory httpFactory = new MyOkhttpDataSource.Factory(request ->
+                OkHttp.client().newCall(mediaUrl == null ? request : AuthInterceptor.apply(request, mediaUrl)));
         if (!headers.isEmpty()) httpFactory.setDefaultRequestProperties(headers);
         DataSource.Factory upstreamFactory = new DefaultDataSource.Factory(App.get(), httpFactory);
         MediaSource.Factory factory = new DefaultMediaSourceFactory(upstreamFactory, getExtractorsFactory(), subtitleParserFactory);

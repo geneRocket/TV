@@ -154,6 +154,45 @@ public class VodPlaybackFlowTest {
         assertEquals(0, f.engine.plays);
     }
 
+    @Test public void togglesQueuedDuringBufferingPauseThenResumeInOrder() {
+        List<Runnable> delivery = new ArrayList<>();
+        List<Boolean> playback = new ArrayList<>();
+        Fixture f = new Fixture(delivery::add);
+        f.start();
+        f.engine.emit(EnginePhase.BUFFERING, 40_000);
+
+        f.flow.togglePlayback(playback::add, null);
+        f.flow.togglePlayback(playback::add, null);
+        while (!delivery.isEmpty()) delivery.remove(0).run();
+
+        assertEquals(java.util.Arrays.asList(false, true), playback);
+        assertTrue(f.coordinator.wantsPlayback());
+        assertEquals(1, f.engine.plays);
+    }
+
+    @Test public void togglingWhileResolvingAnEmptyPlayerPreservesThePendingRequest() {
+        Fixture f = new Fixture();
+        f.empty = true;
+        f.coordinator.play(0, StartPolicy.FRESH);
+        long generation = f.coordinator.generation();
+
+        f.flow.togglePlayback(playing -> assertFalse(playing), () -> fail("refreshed active request"));
+        f.resolve();
+
+        assertEquals(generation, f.coordinator.generation());
+        assertFalse(f.engine.request.isPlayWhenReady());
+    }
+
+    @Test public void togglingAnIdleEmptyPlayerRefreshesWhenRequested() {
+        Fixture f = new Fixture();
+        f.empty = true;
+        List<String> actions = new ArrayList<>();
+
+        f.flow.togglePlayback(playing -> fail("toggled empty playback"), () -> actions.add("refresh"));
+
+        assertEquals(Collections.singletonList("refresh"), actions);
+    }
+
     @Test public void reentrantInputsAreQueuedAndStaleOwnerCannotControlPlayback() {
         Fixture f = new Fixture();
         f.reentrant = true;
@@ -230,7 +269,7 @@ public class VodPlaybackFlowTest {
         final SwitchablePlayerSession session = new SwitchablePlayerSession(delegate);
         PlaybackResolver.Callback callback;
         long requestId;
-        boolean current = true, replace, reentrant;
+        boolean current = true, replace, reentrant, empty;
         final List<String> order = new ArrayList<>();
         final VodPlaybackCoordinator coordinator = new VodPlaybackCoordinator((request, callback) -> {
             this.callback = callback;
@@ -251,6 +290,7 @@ public class VodPlaybackFlowTest {
         void start() { coordinator.play(0, StartPolicy.FRESH); resolve(); engine.emit(EnginePhase.READY, 40_000); }
         void resolve() { callback.onResolved(new ResolveResult(requestId, Result.empty())); }
         @Override public boolean isCurrent() { return current; }
+        @Override public boolean isEmpty() { return empty; }
         @Override public float speed() { return 1.75f; }
         @Override public boolean selectSubtitle(Sub subtitle) { return true; }
         @Override public void attachSubtitleSession() {

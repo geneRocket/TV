@@ -39,9 +39,9 @@ public class OkAuthenticator implements Authenticator {
     }
 
     public void setProxy(String url) {
-        Uri uri = Uri.parse(url == null ? "" : url);
-        String userInfo = uri.getUserInfo();
-        if (uri.getHost() == null || uri.getPort() <= 0 || userInfo == null || userInfo.isEmpty()) {
+        Uri uri = url == null || url.isEmpty() ? null : Uri.parse(url);
+        String userInfo = uri == null ? null : uri.getUserInfo();
+        if (userInfo == null || userInfo.isEmpty() || uri.getHost() == null || uri.getPort() <= 0) {
             manualHost = null;
             manualUserInfo = null;
             manualPort = -1;
@@ -50,6 +50,13 @@ public class OkAuthenticator implements Authenticator {
         manualHost = uri.getHost();
         manualPort = uri.getPort();
         manualUserInfo = userInfo;
+    }
+
+    OkAuthenticator withProxy(String url) {
+        OkAuthenticator next = new OkAuthenticator();
+        next.addAll(proxy);
+        next.setProxy(url);
+        return next;
     }
 
     @Nullable

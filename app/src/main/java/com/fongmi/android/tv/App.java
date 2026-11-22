@@ -13,6 +13,7 @@ import androidx.annotation.Nullable;
 import androidx.core.os.HandlerCompat;
 
 import com.android.cast.dlna.dmc.DLNACastManager;
+import com.fongmi.android.tv.api.config.ConfigNetworkService;
 import com.fongmi.android.tv.api.config.LiveConfig;
 import com.fongmi.android.tv.server.Server;
 import com.fongmi.android.tv.ui.activity.CrashActivity;
@@ -21,8 +22,6 @@ import com.fongmi.android.tv.utils.LanguageUtil;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.github.catvod.Init;
-import com.github.catvod.bean.Doh;
-import com.github.catvod.net.OkHttp;
 import com.google.gson.Gson;
 import com.orhanobut.logger.AndroidLogAdapter;
 import com.orhanobut.logger.LogAdapter;
@@ -120,8 +119,7 @@ public class App extends Application {
         LanguageUtil.init(this);
         ActivityManager.get().init(this);
         if (BuildConfig.DEBUG) Logger.addLogAdapter(getLogAdapter());
-        OkHttp.get().setProxy(Setting.getProxy());
-        OkHttp.get().setDoh(Doh.objectFrom(Setting.getDoh()));
+        ConfigNetworkService.refresh();
         CaocConfig.Builder.create().backgroundMode(CaocConfig.BACKGROUND_MODE_SILENT).errorActivity(CrashActivity.class).apply();
     }
 
