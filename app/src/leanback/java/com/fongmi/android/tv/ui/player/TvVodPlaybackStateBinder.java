@@ -13,6 +13,7 @@ public final class TvVodPlaybackStateBinder {
     public interface Port {
         boolean isBackground();
         boolean isBuffering();
+        boolean wantsPlayback();
         void beginPreparing();
         void clearPlaybackOverlay();
         void showProgress();
@@ -51,10 +52,15 @@ public final class TvVodPlaybackStateBinder {
         clear();
         port.beginPreparing();
         port.clearPlaybackOverlay();
-        port.showProgress();
+        if (port.wantsPlayback()) port.showProgress();
+        else port.hideProgress();
     }
 
     public void onBuffering() {
+        if (!port.wantsPlayback()) {
+            onPaused();
+            return;
+        }
         cancelReadyCommit();
         if (pendingSeek) {
             if (!bufferingScheduled) {
@@ -113,7 +119,7 @@ public final class TvVodPlaybackStateBinder {
 
     private void commitBuffering() {
         bufferingScheduled = false;
-        if (!port.isBackground() && port.isBuffering()) showBuffering();
+        if (!port.isBackground() && port.isBuffering() && port.wantsPlayback()) showBuffering();
     }
 
     private void showBuffering() {

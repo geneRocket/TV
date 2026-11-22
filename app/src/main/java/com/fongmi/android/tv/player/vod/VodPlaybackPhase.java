@@ -11,5 +11,9 @@ public enum VodPlaybackPhase {
     ERROR,
     STOPPED,
     SUSPENDED,
-    RELEASED
+    RELEASED;
+
+    public boolean isLoading() {
+        return this == RESOLVING || this == PREPARING || this == BUFFERING;
+    }
 }

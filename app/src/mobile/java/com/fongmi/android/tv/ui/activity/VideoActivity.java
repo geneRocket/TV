@@ -871,7 +871,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mPlaybackFlow.playEpisode(index, policy);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         clearDanmakuView();
-        showProgress();
         setMetadata();
         hidePreview();
     }
@@ -1514,8 +1513,15 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private boolean isBuffering() {
         if (mPlaybackFlow == null) return mPlayers.isBuffering();
-        VodPlaybackPhase phase = mPlaybackFlow.state().getPhase();
-        return phase == VodPlaybackPhase.RESOLVING || phase == VodPlaybackPhase.PREPARING || phase == VodPlaybackPhase.BUFFERING;
+        return mPlaybackFlow.state().getPhase().isLoading();
+    }
+
+    private void renderPlaybackProgress() {
+        if (!mPlaybackCoordinator.wantsPlayback()) {
+            hideProgress();
+        } else if (!mSeekGesture.isActive() && !isVisible(mBinding.widget.progress)) {
+            showProgress();
+        }
     }
 
     private void setOrient() {
@@ -1694,19 +1700,18 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         if (!isCurrentPlayer() || isRedirect()) return;
         switch (state.getPhase()) {
             case RESOLVING:
-                showProgress();
+            case BUFFERING:
+                renderPlaybackProgress();
                 break;
             case PREPARING:
                 setPlayerView();
                 setInitTrack(true);
                 setTrackVisible(false);
                 mClock.setCallback(this);
+                renderPlaybackProgress();
                 break;
             case IDLE:
             case STOPPED:
-                break;
-            case BUFFERING:
-                showProgress();
                 break;
             case PAUSED:
                 hideProgress();
@@ -2146,14 +2151,15 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     @Override
     public void onSeekEnd(int time) {
         mBinding.widget.seek.setVisibility(View.GONE);
-        if (isBuffering()) showProgress();
         if (time == 0) {
             mSeekGesture.reset();
+            if (isBuffering()) renderPlaybackProgress();
             updateRecommendationReadiness();
             return;
         }
         // Seeking preserves the engine's play intent, including while buffering.
         mPlaybackFlow.dispatch(PlaybackInput.seek(mSeekGesture.commit(mPlayers.getPosition(), mPlayers.getDuration(), time)));
+        if (isBuffering()) renderPlaybackProgress();
         updateRecommendationReadiness();
     }
 
@@ -2161,7 +2167,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     public void onSeekCancel() {
         mBinding.widget.seek.setVisibility(View.GONE);
         mSeekGesture.reset();
-        if (isBuffering()) showProgress();
+        if (isBuffering()) renderPlaybackProgress();
         updateRecommendationReadiness();
     }
 

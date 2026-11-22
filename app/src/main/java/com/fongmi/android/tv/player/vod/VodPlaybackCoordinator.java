@@ -94,8 +94,10 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
 
     private void updateTimeout(VodPlaybackPhase phase) {
         boolean resolving = phase == VodPlaybackPhase.RESOLVING;
-        boolean waiting = resolving || phase == VodPlaybackPhase.PREPARING || phase == VodPlaybackPhase.BUFFERING;
-        if (!waiting || !playbackAllowed || (resolving && parsing)) { clearTimeout(); return; }
+        if (!phase.isLoading() || !playbackAllowed || (resolving ? parsing : !playWhenReady)) {
+            clearTimeout();
+            return;
+        }
         if (timeoutScheduler == null || (timeoutTask != null && resolveDeadline == resolving)) return;
         clearTimeout();
         long timeoutMillis = resolving ? resolveTimeoutMillis : prepareTimeoutMillis.getAsLong();
@@ -264,9 +266,13 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
 
     public synchronized void play() {
         requireOpen();
+        boolean changed = !playWhenReady;
+        VodPlaybackState previous = state;
         playWhenReady = true;
         if (state.getPhase() == VodPlaybackPhase.ENDED) { replay(); return; }
+        updateTimeout(state.getPhase());
         if (acceptingSession && playbackAllowed) session.play();
+        if (changed) publishLoadingIntent(previous);
     }
 
     public synchronized boolean wantsPlayback() { return playWhenReady; }
@@ -334,7 +340,22 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         publish(VodPlaybackState.IDLE);
     }
 
-    public synchronized void pause() { requireOpen(); playWhenReady = false; if (acceptingSession) session.pause(); }
+    public synchronized void pause() {
+        requireOpen();
+        boolean changed = playWhenReady;
+        VodPlaybackState previous = state;
+        playWhenReady = false;
+        updateTimeout(state.getPhase());
+        if (acceptingSession) session.pause();
+        if (changed) publishLoadingIntent(previous);
+    }
+
+    private void publishLoadingIntent(VodPlaybackState previous) {
+        // Engines can stay in the same loading phase when the play intent changes.
+        if (state != previous || !previous.getPhase().isLoading()) return;
+        publish(new VodPlaybackState(previous.getPhase(), previous.getEpisode(), previous.getEpisodeIndex(),
+                previous.getPosition(), previous.getDuration(), previous.getError()));
+    }
 
     public synchronized void seekTo(long position) {
         requireOpen();

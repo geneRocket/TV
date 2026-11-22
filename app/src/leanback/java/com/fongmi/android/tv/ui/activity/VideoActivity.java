@@ -206,6 +206,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
         @Override public boolean isBackground() { return VideoActivity.this.isBackground(); }
         @Override public boolean isBuffering() { return VideoActivity.this.isBuffering(); }
+        @Override public boolean wantsPlayback() { return mPlaybackCoordinator == null || mPlaybackCoordinator.wantsPlayback(); }
 
         @Override public void beginPreparing() {
             setInitTrack(true);
@@ -1458,7 +1459,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         boolean hasDialog = hasBottomSheetDialog();
         boolean playing = mPlayers.isPlaying();
         setVisibilityIfChanged(mBinding.display.clock, !playing && (Setting.isDisplayTime() || isVisible(mBinding.widget.info)) ? View.VISIBLE : View.GONE);
-        boolean paused = mPlaybackCoordinator != null && mPlaybackFlow.state().getPhase() == VodPlaybackPhase.PAUSED;
+        boolean paused = mPlaybackCoordinator != null && (mPlaybackFlow.state().getPhase() == VodPlaybackPhase.PAUSED
+                || (!mPlaybackCoordinator.wantsPlayback() && isBuffering()));
         setVisibilityIfChanged(mBinding.display.titleLayout, paused && !playing && Setting.isDisplayVideoTitle() && !isVisible(mBinding.control.getRoot()) ? View.VISIBLE : View.GONE);
         boolean showNetSpeed = shouldShowDisplaySpeed(hasDialog);
         setVisibilityIfChanged(mBinding.display.netspeed, showNetSpeed ? View.VISIBLE : View.GONE);
@@ -1984,7 +1986,9 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void reconcilePlaybackUiState() {
         refreshDanmaku();
-        if (isBuffering()) {
+        if (!mPlaybackCoordinator.wantsPlayback() && isBuffering()) {
+            showPausedState();
+        } else if (isBuffering()) {
             mPlaybackState.onBuffering();
         } else if (mPlaybackFlow.state().getPhase() == VodPlaybackPhase.READY) {
             mPlaybackState.onReady();
@@ -1995,8 +1999,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private boolean isBuffering() {
         if (mPlaybackFlow == null) return mPlayers.isBuffering();
-        VodPlaybackPhase phase = mPlaybackFlow.state().getPhase();
-        return phase == VodPlaybackPhase.RESOLVING || phase == VodPlaybackPhase.PREPARING || phase == VodPlaybackPhase.BUFFERING;
+        return mPlaybackFlow.state().getPhase().isLoading();
     }
 
     private void setR1Callback() {
@@ -2194,6 +2197,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             case PREPARING:
                 setPlayerView();
                 mPlaybackState.onPreparing();
+                if (!mPlaybackCoordinator.wantsPlayback()) showPausedState();
                 break;
             case IDLE:
             case STOPPED:
@@ -2202,7 +2206,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 mPlaybackState.clear();
                 break;
             case BUFFERING:
-                mPlaybackState.onBuffering();
+                if (mPlaybackCoordinator.wantsPlayback()) mPlaybackState.onBuffering();
+                else showPausedState();
                 break;
             case READY:
                 showPlayingState();
@@ -2303,8 +2308,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void onPaused() {
-        showPausedState();
         mPlaybackFlow.dispatch(PlaybackInput.action(PlaybackInput.Type.PAUSE));
+        showPausedState();
     }
 
     private void showPausedState() {
@@ -2685,7 +2690,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         updateRecommendationReadiness();
         // Seeking preserves the engine's play intent. isPlaying() is false
         // during buffering too, so it must never decide whether to pause here.
-        if (mPlaybackFlow.state().getPhase() == VodPlaybackPhase.PAUSED) showPausedState();
+        if (!mPlaybackCoordinator.wantsPlayback() || mPlaybackFlow.state().getPhase() == VodPlaybackPhase.PAUSED) showPausedState();
         else hideInfoAndCenter();
     }
 
@@ -2718,7 +2723,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     @Override
     public void onKeyCenter() {
-        if (mPlayers.isPlaying()) {
+        if (mPlaybackCoordinator.wantsPlayback() && (mPlayers.isPlaying() || isBuffering())) {
             onPaused();
             hideControl(false);
         } else {

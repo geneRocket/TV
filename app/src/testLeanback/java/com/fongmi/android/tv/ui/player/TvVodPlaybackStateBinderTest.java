@@ -11,6 +11,32 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class TvVodPlaybackStateBinderTest {
+    @Test public void lateBufferingAfterPausePreservesThePauseOverlay() {
+        FakePort port = new FakePort();
+        TvVodPlaybackStateBinder binder = new TvVodPlaybackStateBinder(port, new FakeScheduler());
+        port.buffering = true;
+        binder.onBuffering();
+        binder.onPaused();
+        port.wantsPlayback = false;
+        port.overlayVisible = true;
+
+        binder.onBuffering();
+
+        assertFalse(port.progressVisible);
+        org.junit.Assert.assertTrue(port.overlayVisible);
+        assertEquals(1, port.progressShows);
+    }
+
+    @Test public void preparingWhilePausedDoesNotShowLoading() {
+        FakePort port = new FakePort();
+        TvVodPlaybackStateBinder binder = new TvVodPlaybackStateBinder(port, new FakeScheduler());
+        port.wantsPlayback = false;
+
+        binder.onPreparing();
+
+        assertFalse(port.progressVisible);
+    }
+
     @Test public void preparingAndBufferingNeverOverlapAnyExistingPlaybackOverlay() {
         for (boolean seek : new boolean[]{false, true}) {
             for (boolean preparing : new boolean[]{false, true}) {
@@ -240,6 +266,8 @@ public class TvVodPlaybackStateBinderTest {
     }
 
     private static final class FakePort implements TvVodPlaybackStateBinder.Port {
+        private boolean wantsPlayback = true;
+        public boolean wantsPlayback() { return wantsPlayback; }
         private boolean buffering;
         private boolean background;
         private int progressShows;

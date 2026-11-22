@@ -32,6 +32,84 @@ import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
 
 public class VodPlaybackCoordinatorTest {
+    @Test public void pausingDuringResolveKeepsTheOriginalDeadline() {
+        ManualResolver resolver = new ManualResolver();
+        VodPlaybackCoordinator coordinator = coordinator(resolver, new FakeEngine());
+        ManualScheduler scheduler = new ManualScheduler();
+        coordinator.configureTimeout(scheduler, 10_000);
+        coordinator.play(0, StartPolicy.FRESH);
+        Runnable resolveTimeout = scheduler.task;
+
+        coordinator.pause();
+        assertNotNull(resolveTimeout);
+        assertSame(resolveTimeout, scheduler.task);
+        resolveTimeout.run();
+        assertEquals(VodPlaybackPhase.ERROR, coordinator.state().getPhase());
+    }
+
+    @Test public void reloadingWhilePausedStillSchedulesAResolveDeadline() {
+        ManualResolver resolver = new ManualResolver();
+        FakeEngine engine = new FakeEngine();
+        VodPlaybackCoordinator coordinator = coordinator(resolver, engine);
+        ManualScheduler scheduler = new ManualScheduler();
+        coordinator.configureTimeout(scheduler, 10_000);
+        coordinator.play(0, StartPolicy.FRESH);
+        resolver.resolve(resolver.lastRequestId);
+        engine.emit(EngineEvent.state(engine.request.getSessionId(), EnginePhase.READY, 100, 100_000));
+        coordinator.pause();
+
+        assertTrue(coordinator.reload());
+
+        assertFalse(coordinator.wantsPlayback());
+        assertNotNull(scheduler.task);
+        scheduler.task.run();
+        assertEquals(VodPlaybackPhase.ERROR, coordinator.state().getPhase());
+    }
+
+    @Test public void bufferingObserversSeePauseAndResumeWithoutAnEngineEvent() {
+        ManualResolver resolver = new ManualResolver();
+        FakeEngine engine = new FakeEngine();
+        VodPlaybackCoordinator coordinator = coordinator(resolver, engine);
+        coordinator.play(0, StartPolicy.FRESH);
+        resolver.resolve(resolver.lastRequestId);
+        engine.emit(EngineEvent.state(engine.request.getSessionId(), EnginePhase.BUFFERING, 100, 100_000));
+        ArrayList<Boolean> intents = new ArrayList<>();
+        coordinator.observe(state -> {
+            assertEquals(VodPlaybackPhase.BUFFERING, state.getPhase());
+            intents.add(coordinator.wantsPlayback());
+        });
+
+        coordinator.pause();
+        coordinator.play();
+
+        assertEquals(Arrays.asList(true, false, true), intents);
+    }
+
+    @Test public void pausingBufferingCancelsTimeoutUntilPlaybackResumes() {
+        ManualResolver resolver = new ManualResolver();
+        FakeEngine engine = new FakeEngine();
+        VodPlaybackCoordinator coordinator = coordinator(resolver, engine);
+        ManualScheduler scheduler = new ManualScheduler();
+        coordinator.configureTimeout(scheduler, 10_000);
+        coordinator.play(0, StartPolicy.FRESH);
+        resolver.resolve(resolver.lastRequestId);
+        long id = engine.request.getSessionId();
+        engine.emit(EngineEvent.state(id, EnginePhase.BUFFERING, 100, 100_000));
+        Runnable oldTimeout = scheduler.task;
+
+        coordinator.pause();
+        oldTimeout.run();
+
+        assertEquals(VodPlaybackPhase.BUFFERING, coordinator.state().getPhase());
+        org.junit.Assert.assertNull(scheduler.task);
+        engine.emit(EngineEvent.state(id, EnginePhase.BUFFERING, 100, 100_000));
+        org.junit.Assert.assertNull(scheduler.task);
+        coordinator.play();
+        assertNotNull(scheduler.task);
+        scheduler.task.run();
+        assertEquals(VodPlaybackPhase.ERROR, coordinator.state().getPhase());
+    }
+
 
     @Test
     public void lifecycleGateDoesNotCommandExternallyReleasedDelegate() {
