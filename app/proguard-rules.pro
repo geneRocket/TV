@@ -35,6 +35,7 @@
 -dontwarn okhttp3.**
 -keep class okio.** { *; }
 -keep class okhttp3.** { *; }
+-keep class com.bumptech.glide.integration.okhttp3.OkHttpGlideModule { public <init>(); }
 
 # CatVod
 -keep class com.github.catvod.Proxy { *; }
@@ -60,7 +61,6 @@
 -dontwarn android.content.res.**
 -dontwarn org.slf4j.impl.StaticLoggerBinder
 -keep class org.xmlpull.** { *; }
--keepclassmembers class org.xmlpull.** { *; }
 
 # IJK
 -keep class tv.danmaku.ijk.media.player.** { *; }
@@ -74,9 +74,7 @@
 # NewPipeExtractor
 -keep class javax.script.** { *; }
 -keep class jdk.dynalink.** { *; }
--keep class org.mozilla.javascript.* { *; }
 -keep class org.mozilla.javascript.** { *; }
--keep class org.mozilla.javascript.engine.** { *; }
 -keep class org.mozilla.classfile.ClassFileWriter
 -keep class org.schabi.newpipe.extractor.timeago.patterns.** { *; }
 -keep class org.schabi.newpipe.extractor.services.youtube.protos.** { *; }

@@ -746,12 +746,12 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
             failIllegalUrl();
             return;
         }
+        long startPosition = position;
         ensureCompatiblePlayer(this.drm);
         removeTimeoutCheck();
         try {
             PlayerSession session = engines.session();
             if (session == null) throw new IllegalStateException("player session is not initialized");
-            long startPosition = position;
             position = C.TIME_UNSET;
             String itemIdentity = TextUtils.isEmpty(identity) ? this.url : identity;
             boolean effectivePlayWhenReady = inputHandler == null ? playWhenReady : inputHandler.playWhenReady(playWhenReady);

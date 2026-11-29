@@ -61,12 +61,15 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
             enqueue(() -> {
                 if (expected != generation) return;
                 state = value;
-                if (value.getPhase() == PlaybackPhase.READY) recovery.reset();
+                if (value.getPhase() == PlaybackPhase.READY) {
+                    recovery.reset();
+                    endedSession = -1;
+                }
                 port.render(value);
                 if (value.getPhase() == PlaybackPhase.ENDED && value.getSessionId() != endedSession) {
-                    endedSession = value.getSessionId();
                     enqueue(() -> {
-                        if (expected != generation || state != value) return;
+                        if (expected != generation || state != value || value.getSessionId() == endedSession) return;
+                        endedSession = value.getSessionId();
                         wantsPlayback = false;
                         port.ended();
                     });

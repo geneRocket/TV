@@ -147,14 +147,27 @@ public class DirectPlaybackFlowTest {
         assertFalse(f.flow.playWhenReady(true));
     }
 
-    @Test public void endedIsDeliveredOncePerSession() {
-        Fixture f = new Fixture();
+    @Test public void duplicateEndedStatesAreDeliveredOnce() {
+        Fixture f = new Fixture(true);
         f.emit(1, PlaybackPhase.ENDED);
         f.emit(1, PlaybackPhase.ENDED);
+        f.drain();
         assertEquals(1, f.ends);
         f.flow.beginSource();
         f.emit(2, PlaybackPhase.ENDED);
+        f.drain();
         assertEquals(2, f.ends);
+    }
+
+    @Test public void replayCanEndAgainInTheSameSession() {
+        Fixture f = new Fixture();
+        f.emit(1, PlaybackPhase.ENDED);
+        f.flow.dispatch(PlaybackInput.action(PlaybackInput.Type.PLAY));
+        f.emit(1, PlaybackPhase.READY);
+        f.emit(1, PlaybackPhase.ENDED);
+        f.emit(1, PlaybackPhase.ENDED);
+        assertEquals(2, f.ends);
+        assertFalse(f.flow.playWhenReady(true));
     }
 
     @Test public void newSourceRejectsQueuedOldEndAndError() {

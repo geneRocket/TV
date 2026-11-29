@@ -7,6 +7,8 @@ import android.os.Looper;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 
+import androidx.media3.common.C;
+
 import com.fongmi.android.tv.Setting;
 import com.fongmi.android.tv.bean.Sub;
 import com.fongmi.android.tv.bean.Track;
@@ -71,11 +73,13 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             mpv.setOptionString("hwdec", decode == DecodeMode.HARDWARE ? "mediacodec,mediacodec-copy" : "no");
             mpv.setOptionString("ao", "audiotrack,opensles");
             mpv.setOptionString("idle", "yes");
+            mpv.setOptionString("keep-open", "yes");
             mpv.setOptionString("force-window", "no");
             mpv.init();
             mpv.requestLogMessages("warn");
             mpv.addObserver(this);
             mpv.observeProperty("paused-for-cache", MPVLib.MpvFormat.MPV_FORMAT_FLAG);
+            mpv.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG);
             for (String property : new String[]{"time-pos", "duration", "demuxer-cache-time"})
                 mpv.observeProperty(property, MPVLib.MpvFormat.MPV_FORMAT_DOUBLE);
             for (String property : new String[]{"width", "height"})
@@ -117,7 +121,14 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     }
 
     @Override public void play() { requireActive(); playWhenReady = true; if (loaded) { mpv.setPropertyBoolean("pause", false); phase = properties.phase(true); emit(null); } }
-    @Override public void pause() { requireActive(); playWhenReady = false; if (loaded) { mpv.setPropertyBoolean("pause", true); phase = EnginePhase.PAUSED; emit(null); } }
+    @Override public void pause() {
+        requireActive();
+        playWhenReady = false;
+        if (!loaded || phase == EnginePhase.ENDED) return;
+        mpv.setPropertyBoolean("pause", true);
+        phase = EnginePhase.PAUSED;
+        emit(null);
+    }
     @Override public void seekTo(long position) { requireActive(); properties.position = Math.max(0, position); mpv.command(new String[]{"seek", Double.toString(Math.max(0, position) / 1000.0), "absolute+exact"}); }
     @Override public void stop() { if (released) return; phase = EnginePhase.STOPPED; loaded = false; mpv.command(new String[]{"stop"}); }
     @Override public void setSpeed(float speed) { requireActive(); this.speed = speed; mpv.setPropertyDouble("speed", speed); }
@@ -162,7 +173,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             if (released || request != eventRequest || request == null || phase == EnginePhase.STOPPED || phase == EnginePhase.ERROR) return;
             if (eventId == MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED) {
                 if (phase != EnginePhase.PREPARING) return;
-                for (Sub sub : request.getSubtitles()) if (sub != null && !sub.getUrl().isEmpty()) mpv.command(new String[]{"sub-add", sub.getUrl(), "auto"});
+                addSubtitles(request);
                 loaded = true;
                 if (playWhenReady != loadedPlayWhenReady) mpv.setPropertyBoolean("pause", !playWhenReady);
             } else {
@@ -177,7 +188,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         final EngineRequest eventRequest = request;
         main.post(() -> {
             if (released || request != eventRequest || request == null || phase == EnginePhase.STOPPED) return;
-            if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_EOF && loaded) { phase = EnginePhase.ENDED; emit(null); }
+            if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_EOF && loaded) endPlayback();
             else if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_ERROR) { phase = EnginePhase.ERROR; emit(new IllegalStateException("mpv playback failed: " + error)); }
         });
     }
@@ -185,6 +196,14 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     @Override public void eventProperty(String property, long value) { properties.setLong(property, value); }
     @Override public void eventProperty(String property, double value) { properties.setDouble(property, value); }
     @Override public void eventProperty(String property, boolean value) {
+        if ("eof-reached".equals(property)) {
+            if (!value) return;
+            final EngineRequest eventRequest = request;
+            main.post(() -> {
+                if (!released && request == eventRequest && loaded) endPlayback();
+            });
+            return;
+        }
         if (!"paused-for-cache".equals(property)) return;
         properties.buffering = value;
         final EngineRequest eventRequest = request;
@@ -195,6 +214,24 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         });
     }
     @Override public void eventProperty(String property, String value) { }
+
+    private void addSubtitles(EngineRequest request) {
+        boolean selected = false;
+        for (Sub sub : request.getSubtitles()) {
+            if (sub == null || sub.getUrl().isEmpty()) continue;
+            boolean select = !selected && (sub.getFlag() & C.SELECTION_FLAG_FORCED) != 0;
+            int result = mpv.commandWithResult(new String[]{"sub-add", sub.getUrl(), select ? "select" : "auto", sub.getName(), sub.getLang()});
+            if (select && result >= 0) selected = true;
+        }
+    }
+
+    private void endPlayback() {
+        if (phase == EnginePhase.ENDED || phase == EnginePhase.ERROR || phase == EnginePhase.STOPPED) return;
+        playWhenReady = false;
+        phase = EnginePhase.ENDED;
+        emit(null);
+    }
+
     private void emit(Throwable error) {
         if (listener == null || request == null || released) return;
         EngineSnapshot value = snapshot();
