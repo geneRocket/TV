@@ -215,6 +215,8 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
         mBinding.control.action.across.setOnClickListener(view -> onAcross());
         mBinding.control.action.change.setOnClickListener(view -> onChange());
         mBinding.control.action.player.setOnClickListener(view -> onPlayer());
+        mBinding.control.action.playerVolume.setOnClickListener(view -> com.fongmi.android.tv.ui.dialog.AudioLevelDialog.show(this, false));
+        mBinding.control.action.playerLoudness.setOnClickListener(view -> com.fongmi.android.tv.ui.dialog.AudioLevelDialog.show(this, true));
         mBinding.control.action.decode.setOnClickListener(view -> onDecode());
         mBinding.control.action.text.setOnLongClickListener(view -> onTextLong());
         mBinding.control.action.player.setOnLongClickListener(view -> onChoose());
@@ -250,6 +252,9 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
 
     private void setPlayerView() {
         PlaybackVideoViews.render(mPlayers, getExo(), getIjk(), mBinding.control.action.player, mBinding.control.action.speed);
+        int audioControls = mPlayers.isExo() || mPlayers.isMpv() ? View.VISIBLE : View.GONE;
+        mBinding.control.action.playerVolume.setVisibility(audioControls);
+        mBinding.control.action.playerLoudness.setVisibility(audioControls);
         mBinding.control.action.speed.setText(mPlayers.getSpeedText());
     }
 

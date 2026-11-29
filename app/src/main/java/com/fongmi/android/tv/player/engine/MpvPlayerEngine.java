@@ -1,0 +1,204 @@
+package com.fongmi.android.tv.player.engine;
+
+import android.content.Context;
+import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+
+import com.fongmi.android.tv.Setting;
+import com.fongmi.android.tv.bean.Sub;
+import com.fongmi.android.tv.bean.Track;
+import com.fongmi.android.tv.player.DecodeMode;
+import com.fongmi.android.tv.player.MpvAudio;
+
+import java.util.Locale;
+import java.util.Map;
+
+import dev.jdtech.mpv.MPVLib;
+
+/** Bridges libmpv events and the application playback session. */
+public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callback, MPVLib.EventObserver {
+    private final SurfaceView view;
+    private final MPVLib mpv;
+    private final AudioManager audio;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final MpvProperties properties = new MpvProperties();
+    private float speed = 1f;
+    private Listener listener;
+    private volatile EngineRequest request;
+    private EnginePhase phase = EnginePhase.IDLE;
+    private boolean released, attached, loaded, playWhenReady, loadedPlayWhenReady;
+    private double lastVolume = -1, lastThreshold = -1;
+    private final Runnable refreshAudio = new Runnable() {
+        @Override public void run() {
+            if (released) return;
+            int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            double systemVolume = max == 0 ? 0 : audio.getStreamVolume(AudioManager.STREAM_MUSIC) / (double) max;
+            double playerVolume = Setting.getVolumeScale();
+            int loudness = Setting.getLoudness();
+            double volume = MpvAudio.volume(loudness, systemVolume, playerVolume);
+            double threshold = MpvAudio.threshold(loudness, systemVolume, playerVolume);
+            if (volume != lastVolume) {
+                // mpv's software volume is cubic; the existing setting is linear.
+                mpv.setPropertyDouble("volume", 100 * Math.cbrt(volume));
+                lastVolume = volume;
+            }
+            if (Math.abs(threshold - lastThreshold) > 0.00001) {
+                String filter = String.format(Locale.US,
+                        "lavfi=[acompressor=threshold=%.8f:ratio=20:knee=1:detection=rms:attack=0.01:release=250]", threshold);
+                int result = mpv.commandWithResult(new String[]{"set", "af", filter});
+                if (result < 0) {
+                    android.util.Log.e("MpvPlayerEngine", "Unable to set loudness filter: " + result);
+                } else {
+                    lastThreshold = threshold;
+                }
+            }
+            main.postDelayed(this, 500);
+        }
+    };
+
+    public MpvPlayerEngine(SurfaceView view, int decode) {
+        this.view = view;
+        audio = (AudioManager) view.getContext().getSystemService(Context.AUDIO_SERVICE);
+        mpv = MPVLib.create(view.getContext());
+        if (mpv == null) throw new IllegalStateException("Could not create mpv");
+        try {
+            mpv.setOptionString("vo", "gpu");
+            mpv.setOptionString("gpu-context", "android");
+            mpv.setOptionString("opengl-es", "yes");
+            mpv.setOptionString("hwdec", decode == DecodeMode.HARDWARE ? "mediacodec,mediacodec-copy" : "no");
+            mpv.setOptionString("ao", "audiotrack,opensles");
+            mpv.setOptionString("idle", "yes");
+            mpv.setOptionString("force-window", "no");
+            mpv.init();
+            mpv.requestLogMessages("warn");
+            mpv.addObserver(this);
+            mpv.observeProperty("paused-for-cache", MPVLib.MpvFormat.MPV_FORMAT_FLAG);
+            for (String property : new String[]{"time-pos", "duration", "demuxer-cache-time"})
+                mpv.observeProperty(property, MPVLib.MpvFormat.MPV_FORMAT_DOUBLE);
+            for (String property : new String[]{"width", "height"})
+                mpv.observeProperty(property, MPVLib.MpvFormat.MPV_FORMAT_INT64);
+            view.getHolder().addCallback(this);
+            if (view.getHolder().getSurface().isValid()) surfaceCreated(view.getHolder());
+            main.post(refreshAudio);
+        } catch (RuntimeException error) {
+            mpv.destroy();
+            throw error;
+        }
+    }
+
+    @Override public void prepare(EngineRequest request, Listener listener) {
+        requireActive();
+        this.request = request;
+        this.listener = listener;
+        this.phase = EnginePhase.PREPARING;
+        this.loaded = false;
+        this.properties.reset(request.getStartPosition());
+        this.playWhenReady = request.isPlayWhenReady();
+        if (attached) load();
+    }
+
+    private void load() {
+        if (request == null || released || phase != EnginePhase.PREPARING) return;
+        StringBuilder headers = new StringBuilder();
+        for (Map.Entry<String, String> entry : request.getHeaders().entrySet()) {
+            if (headers.length() > 0) headers.append(',');
+            headers.append(entry.getKey()).append(": ").append(entry.getValue().replace("\\", "\\\\").replace(",", "\\,"));
+        }
+        mpv.setPropertyString("http-header-fields", headers.toString());
+        loadedPlayWhenReady = playWhenReady;
+        mpv.setPropertyBoolean("pause", !loadedPlayWhenReady);
+        mpv.setPropertyString("options/start", request.getStartPosition() > 0
+                ? String.format(Locale.US, "%.3f", request.getStartPosition() / 1000.0) : "none");
+        int result = mpv.commandWithResult(new String[]{"loadfile", request.getUrl(), "replace"});
+        if (result < 0) { phase = EnginePhase.ERROR; emit(new IllegalStateException("mpv loadfile failed: " + result)); }
+    }
+
+    @Override public void play() { requireActive(); playWhenReady = true; if (loaded) { mpv.setPropertyBoolean("pause", false); phase = properties.phase(true); emit(null); } }
+    @Override public void pause() { requireActive(); playWhenReady = false; if (loaded) { mpv.setPropertyBoolean("pause", true); phase = EnginePhase.PAUSED; emit(null); } }
+    @Override public void seekTo(long position) { requireActive(); properties.position = Math.max(0, position); mpv.command(new String[]{"seek", Double.toString(Math.max(0, position) / 1000.0), "absolute+exact"}); }
+    @Override public void stop() { if (released) return; phase = EnginePhase.STOPPED; loaded = false; mpv.command(new String[]{"stop"}); }
+    @Override public void setSpeed(float speed) { requireActive(); this.speed = speed; mpv.setPropertyDouble("speed", speed); }
+    @Override public void setTrack(Track track) { requireActive(); }
+    @Override public EngineSnapshot snapshot() {
+        if (request == null || released) return EngineSnapshot.EMPTY;
+        return new EngineSnapshot(request.getSessionId(), phase, properties.position, properties.duration,
+                properties.buffered, phase == EnginePhase.READY && playWhenReady, speed, properties.width, properties.height);
+    }
+    @Override public void release() {
+        if (released) return;
+        released = true;
+        main.removeCallbacksAndMessages(null);
+        view.getHolder().removeCallback(this);
+        mpv.removeObserver(this);
+        if (attached) { mpv.setPropertyString("vo", "null"); mpv.detachSurface(); }
+        mpv.destroy();
+        listener = null;
+        phase = EnginePhase.RELEASED;
+    }
+    @Override public void surfaceCreated(SurfaceHolder holder) {
+        if (released || attached) return;
+        mpv.attachSurface(holder.getSurface());
+        attached = true;
+        mpv.setPropertyString("force-window", "yes");
+        mpv.setPropertyString("vo", "gpu");
+        if (phase == EnginePhase.PREPARING) load();
+    }
+    @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) { if (!released) mpv.setPropertyString("android-surface-size", width + "x" + height); }
+    @Override public void surfaceDestroyed(SurfaceHolder holder) {
+        if (released || !attached) return;
+        mpv.setPropertyString("vo", "null");
+        mpv.setPropertyString("force-window", "no");
+        mpv.detachSurface();
+        attached = false;
+    }
+    @Override public void event(int eventId) {
+        if (eventId != MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED
+                && eventId != MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART) return;
+        final EngineRequest eventRequest = request;
+        main.post(() -> {
+            if (released || request != eventRequest || request == null || phase == EnginePhase.STOPPED || phase == EnginePhase.ERROR) return;
+            if (eventId == MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED) {
+                if (phase != EnginePhase.PREPARING) return;
+                for (Sub sub : request.getSubtitles()) if (sub != null && !sub.getUrl().isEmpty()) mpv.command(new String[]{"sub-add", sub.getUrl(), "auto"});
+                loaded = true;
+                if (playWhenReady != loadedPlayWhenReady) mpv.setPropertyBoolean("pause", !playWhenReady);
+            } else {
+                if (!loaded) return;
+                properties.started = true;
+            }
+            phase = properties.phase(playWhenReady);
+            emit(null);
+        });
+    }
+    @Override public void eventEndFile(int reason, int error) {
+        final EngineRequest eventRequest = request;
+        main.post(() -> {
+            if (released || request != eventRequest || request == null || phase == EnginePhase.STOPPED) return;
+            if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_EOF && loaded) { phase = EnginePhase.ENDED; emit(null); }
+            else if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_ERROR) { phase = EnginePhase.ERROR; emit(new IllegalStateException("mpv playback failed: " + error)); }
+        });
+    }
+    @Override public void eventProperty(String property) { }
+    @Override public void eventProperty(String property, long value) { properties.setLong(property, value); }
+    @Override public void eventProperty(String property, double value) { properties.setDouble(property, value); }
+    @Override public void eventProperty(String property, boolean value) {
+        if (!"paused-for-cache".equals(property)) return;
+        properties.buffering = value;
+        final EngineRequest eventRequest = request;
+        main.post(() -> {
+            if (released || request != eventRequest || !loaded || phase == EnginePhase.STOPPED || phase == EnginePhase.ENDED || phase == EnginePhase.ERROR) return;
+            EnginePhase next = properties.phase(playWhenReady);
+            if (next != phase) { phase = next; emit(null); }
+        });
+    }
+    @Override public void eventProperty(String property, String value) { }
+    private void emit(Throwable error) {
+        if (listener == null || request == null || released) return;
+        EngineSnapshot value = snapshot();
+        listener.onEngineEvent(error == null ? EngineEvent.state(request.getSessionId(), phase, value.getPosition(), value.getDuration()) : EngineEvent.error(request.getSessionId(), error, value.getPosition(), value.getDuration()));
+    }
+    private void requireActive() { if (released) throw new IllegalStateException("engine is released"); }
+}

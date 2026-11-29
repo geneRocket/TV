@@ -383,7 +383,7 @@ public class CastActivity extends BaseActivity implements com.fongmi.android.tv.
 
     private void setTrackVisible(boolean visible) {
         mBinding.control.text.setVisibility(visible ? View.VISIBLE : View.GONE);
-        mBinding.control.volume.setVisibility(visible && mPlayers.isExo() ? View.VISIBLE : View.GONE);
+        mBinding.control.volume.setVisibility(visible && (mPlayers.isExo() || mPlayers.isMpv()) ? View.VISIBLE : View.GONE);
         mBinding.control.audio.setVisibility(visible && mPlayers.haveTrack(C.TRACK_TYPE_AUDIO) ? View.VISIBLE : View.GONE);
         mBinding.control.video.setVisibility(visible && mPlayers.haveTrack(C.TRACK_TYPE_VIDEO) ? View.VISIBLE : View.GONE);
     }

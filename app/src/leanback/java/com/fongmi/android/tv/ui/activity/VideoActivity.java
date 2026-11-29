@@ -2262,7 +2262,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void setTrackVisible(boolean visible) {
         setVisibilityIfChanged(mBinding.control.text, visible ? View.VISIBLE : View.GONE);
-        setVisibilityIfChanged(mBinding.control.volume, visible && mPlayers.isExo() ? View.VISIBLE : View.GONE);
+        setVisibilityIfChanged(mBinding.control.volume, visible && (mPlayers.isExo() || mPlayers.isMpv()) ? View.VISIBLE : View.GONE);
         setVisibilityIfChanged(mBinding.control.audio, visible && mPlayers.haveTrack(C.TRACK_TYPE_AUDIO) ? View.VISIBLE : View.GONE);
         setVisibilityIfChanged(mBinding.control.video, visible && mPlayers.haveTrack(C.TRACK_TYPE_VIDEO) ? View.VISIBLE : View.GONE);
     }

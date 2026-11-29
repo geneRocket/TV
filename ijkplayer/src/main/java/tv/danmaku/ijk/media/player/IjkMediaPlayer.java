@@ -173,7 +173,7 @@ public final class IjkMediaPlayer extends AbstractMediaPlayer {
             if ("ijkplayer".equals(name)) {
                 // ARM ships the original full demuxer and decoder set. x86 uses the GSY build.
                 try {
-                    System.loadLibrary("player");
+                    System.loadLibrary("ijkplr");
                     legacyLibrary = true;
                     return;
                 } catch (UnsatisfiedLinkError legacyError) {

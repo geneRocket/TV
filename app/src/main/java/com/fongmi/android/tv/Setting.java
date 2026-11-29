@@ -78,7 +78,7 @@ public class Setting {
     // region Player Settings
 
     public static int getPlayer() {
-        return Math.min(Math.max(Prefers.getInt("player", PlayerType.EXO), PlayerType.SYSTEM), PlayerType.EXO);
+        return Math.min(Math.max(Prefers.getInt("player", PlayerType.EXO), PlayerType.SYSTEM), PlayerType.MPV);
     }
 
     public static void putPlayer(int player) {
@@ -86,7 +86,7 @@ public class Setting {
     }
 
     public static int getLivePlayer() {
-        return Math.min(Math.max(Prefers.getInt("player_live", getPlayer()), PlayerType.SYSTEM), PlayerType.EXO);
+        return Math.min(Math.max(Prefers.getInt("player_live", getPlayer()), PlayerType.SYSTEM), PlayerType.MPV);
     }
 
     public static void putLivePlayer(int player) {
@@ -94,7 +94,7 @@ public class Setting {
     }
 
     public static int getDecode(int player) {
-        return Math.min(Math.max(Prefers.getInt("decode_" + player, DecodeMode.HARDWARE), DecodeMode.SOFTWARE), DecodeMode.HARDWARE);
+        return Math.min(Math.max(Prefers.getInt("decode_" + player, player == PlayerType.MPV ? DecodeMode.SOFTWARE : DecodeMode.HARDWARE), DecodeMode.SOFTWARE), DecodeMode.HARDWARE);
     }
 
     public static void putDecode(int player, int decode) {

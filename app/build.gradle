@@ -5,12 +5,14 @@ plugins {
 android {
     namespace 'com.fongmi.android.tv'
 
-    compileSdk 36
+    compileSdk {
+        version = release(37) { it.minorApiLevel = 0 }
+    }
     flavorDimensions = ["mode", "api", "abi"]
 
     defaultConfig {
         applicationId "com.fongmi.android.tv"
-        minSdk 24
+        minSdk 26
         //noinspection ExpiredTargetSdkVersion
         targetSdk 28
         versionCode 258
@@ -100,7 +102,39 @@ android {
     }
 }
 
+// Nextlib wrappers share MPV's FFmpeg; recheck native ABI and decoders when upgrading either.
+configurations {
+    nextlibArchive { transitive = false }
+    mediainfoArchive { transitive = false }
+}
+
+def sharedFfmpegNextlib = tasks.register('prepareSharedFfmpegNextlib', Exec) {
+    def output = layout.buildDirectory.file('generated/mpv/nextlib-shared-ffmpeg.aar')
+    inputs.files(configurations.nextlibArchive)
+    inputs.file(rootProject.file('tools/mpv/isolate_native.py'))
+    outputs.file(output)
+    doFirst {
+        commandLine 'python3', rootProject.file('tools/mpv/isolate_native.py'), '--nextlib', configurations.nextlibArchive.singleFile, output.get().asFile
+    }
+}
+
+def sharedFfmpegMediaInfo = tasks.register('prepareSharedFfmpegMediaInfo', Exec) {
+    def output = layout.buildDirectory.file('generated/mpv/mediainfo-shared-ffmpeg.aar')
+    inputs.files(configurations.mediainfoArchive)
+    inputs.file(rootProject.file('tools/mpv/isolate_native.py'))
+    outputs.file(output)
+    doFirst {
+        commandLine 'python3', rootProject.file('tools/mpv/isolate_native.py'), '--mediainfo', configurations.mediainfoArchive.singleFile, output.get().asFile
+    }
+}
+
 dependencies {
+    nextlibArchive 'io.github.anilbeesetti:nextlib-media3ext:' + nextlibVersion
+    mediainfoArchive 'io.github.anilbeesetti:nextlib-mediainfo:' + nextlibVersion
+    implementation files(sharedFfmpegNextlib, sharedFfmpegMediaInfo)
+    implementation 'io.github.cd16d:libmpv:1.1.0-filters.3'
+    implementation 'com.google.errorprone:error_prone_annotations:2.50.0'
+    implementation 'androidx.annotation:annotation:1.10.0'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
     implementation project(':core')
     implementation project(':hook')
@@ -119,8 +153,6 @@ dependencies {
     implementation 'androidx.room:room-runtime:2.8.4'
     implementation 'androidx.media:media:1.8.0'
     implementation 'cat.ereza:customactivityoncrash:2.4.0'
-    implementation('io.github.anilbeesetti:nextlib-media3ext:' + nextlibVersion) { exclude group: 'androidx.media3' }
-    implementation('io.github.anilbeesetti:nextlib-mediainfo:' + nextlibVersion) { exclude group: 'androidx.media3' }
     implementation 'com.github.bassaer:materialdesigncolors:1.0.0'
     implementation 'com.github.bumptech.glide:glide:5.0.7'
     implementation 'com.github.bumptech.glide:annotations:5.0.7'

@@ -19,6 +19,16 @@
             tools:text="EXO" />
 
         <TextView
+            android:id="@+id/playerVolume"
+            style="@style/Control.Action"
+            android:text="@string/play_volume" />
+
+        <TextView
+            android:id="@+id/playerLoudness"
+            style="@style/Control.Action"
+            android:text="@string/play_loudness" />
+
+        <TextView
             android:id="@+id/decode"
             style="@style/Control.Action"
             tools:text="硬解" />

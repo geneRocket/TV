@@ -2,10 +2,23 @@ plugins {
     id 'com.android.library'
 }
 
+def nativeLibraries = tasks.register('prepareNativeLibraries', Exec) {
+    def source = file('src/main/jniLibs')
+    def output = layout.buildDirectory.dir('generated/renamedJniLibs')
+    inputs.dir(source)
+    inputs.file(rootProject.file('tools/mpv/isolate_native.py'))
+    outputs.dir(output)
+    doFirst {
+        commandLine 'python3', rootProject.file('tools/mpv/isolate_native.py'), '--ijk', source, output.get().asFile
+    }
+}
+
 android {
     namespace 'tv.danmaku.ijk.media.player'
 
     compileSdk 36
+
+    sourceSets.main.jniLibs.srcDirs = [layout.buildDirectory.dir('generated/renamedJniLibs')]
 
     defaultConfig {
         minSdk 23
@@ -25,3 +38,5 @@ dependencies {
     implementation 'io.github.carguo:gsyvideoplayer-x86:' + gsyIjkVersion
     testImplementation 'junit:junit:4.13.2'
 }
+
+tasks.named('preBuild').configure { dependsOn(nativeLibraries) }

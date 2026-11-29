@@ -556,6 +556,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mBinding.control.action.speed.setOnClickListener(view -> onSpeed());
         mBinding.control.action.reset.setOnClickListener(view -> onReset());
         mBinding.control.action.player.setOnClickListener(view -> onPlayer());
+        mBinding.control.action.playerVolume.setOnClickListener(view -> com.fongmi.android.tv.ui.dialog.AudioLevelDialog.show(this, false));
+        mBinding.control.action.playerLoudness.setOnClickListener(view -> com.fongmi.android.tv.ui.dialog.AudioLevelDialog.show(this, true));
         mBinding.control.action.decode.setOnClickListener(view -> onDecode());
         mBinding.control.action.ending.setOnClickListener(view -> onEnding());
         mBinding.control.action.opening.setOnClickListener(view -> onOpening());
@@ -609,6 +611,9 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void setPlayerView() {
         PlaybackVideoViews.render(mPlayers, getExo(), getIjk(), mBinding.control.action.player, mBinding.control.action.speed);
+        int audioControls = mPlayers.isExo() || mPlayers.isMpv() ? View.VISIBLE : View.GONE;
+        mBinding.control.action.playerVolume.setVisibility(audioControls);
+        mBinding.control.action.playerLoudness.setVisibility(audioControls);
         float speed = mPage.history() == null ? Setting.getPlaySpeed() : mPage.history().getSpeed();
         mBinding.control.action.speed.setText(mPlayers.setSpeed(speed));
         setDanmuViewSettings();

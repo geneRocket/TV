@@ -103,6 +103,8 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         return player == PlayerType.SYSTEM || player == PlayerType.IJK;
     }
 
+    public boolean isMpv() { return player == PlayerType.MPV; }
+
     private PlaybackController(Activity activity, Consumer<ErrorEvent> onError, Consumer<PlaybackCommand> onCommand) {
         player = Setting.getPlayer();
         decode = Setting.getDecode(player);
@@ -323,7 +325,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     }
 
     public boolean ensureCompatiblePlayer(Drm drm) {
-        if (drm == null || !isIjk()) return false;
+        if (drm == null || isExo()) return false;
         setPlayer(PlayerType.EXO);
         return true;
     }
@@ -406,7 +408,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     }
 
     public boolean canAdjustSpeed() {
-        return isIjk() || !Setting.isTunnel();
+        return !isExo() || !Setting.isTunnel();
     }
 
     public boolean isBuffering() {
@@ -420,7 +422,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     public boolean isEnd() {
         if (isExo() && exo() != null) return exo().getPlaybackState() == Player.STATE_ENDED;
         if (isIjk() && engines.ijk() != null) return engines.ijk().getPlaybackState() == IjkVideoView.STATE_ENDED;
-        return false;
+        return snapshot().getPhase() == com.fongmi.android.tv.player.engine.EnginePhase.ENDED;
     }
 
     public boolean isRelease() {

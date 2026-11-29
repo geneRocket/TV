@@ -3,7 +3,7 @@ plugins {
     id 'com.chaquo.python'
 }
 
-def pythonExecutable = providers.gradleProperty('pythonExecutable').getOrElse('/Users/wuwenjun/.pyenv/shims/python3.8')
+def pythonExecutable = providers.gradleProperty('pythonExecutable').getOrElse('python3.10')
 
 android {
     namespace 'com.fongmi.chaquo'
@@ -16,13 +16,13 @@ android {
         targetSdk 28
         python {
             buildPython(pythonExecutable)
-            version "3.8"
+            version "3.10"
+            // jsonpath 0.82.2 is included as source because it has no published wheel.
             pip {
                 install "lxml"
                 install "ujson"
                 install "pyquery==2.0.1"
                 install "requests"
-                install "jsonpath"
                 install "pycryptodome"
                 install "beautifulsoup4"
             }

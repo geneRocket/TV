@@ -14,7 +14,7 @@ public final class PlaybackVideoViews {
     private PlaybackVideoViews() {}
 
     public static void render(PlaybackController player, PlayerView exo, IjkVideoView ijk, TextView playerLabel, View speedControl) {
-        ijk.setPlayer(player.getPlayer());
+        if (player.isIjk()) ijk.setPlayer(player.getPlayer());
         text(playerLabel, player.getPlayerText());
         speedControl.setEnabled(player.canAdjustSpeed());
         visible(exo, player.isExo());

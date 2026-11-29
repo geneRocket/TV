@@ -927,7 +927,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     private void setTrackVisible(boolean visible) {
         setVisibilityIfChanged(mBinding.control.text, visible && mPlayers.haveTrack(C.TRACK_TYPE_TEXT) ? View.VISIBLE : View.GONE);
         setVisibilityIfChanged(mBinding.control.speed, visible && mPlayers.isVod() ? View.VISIBLE : View.GONE);
-        setVisibilityIfChanged(mBinding.control.volume, visible && mPlayers.isExo() ? View.VISIBLE : View.GONE);
+        setVisibilityIfChanged(mBinding.control.volume, visible && (mPlayers.isExo() || mPlayers.isMpv()) ? View.VISIBLE : View.GONE);
         setVisibilityIfChanged(mBinding.control.audio, visible && mPlayers.haveTrack(C.TRACK_TYPE_AUDIO) ? View.VISIBLE : View.GONE);
         setVisibilityIfChanged(mBinding.control.video, visible && mPlayers.haveTrack(C.TRACK_TYPE_VIDEO) ? View.VISIBLE : View.GONE);
     }
