@@ -1,0 +1,114 @@
+package com.fongmi.android.tv.player.engine;
+
+import com.fongmi.android.tv.Setting;
+import com.fongmi.android.tv.utils.M3u8AdFilter;
+import com.github.catvod.net.OkHttp;
+import com.github.catvod.net.interceptor.AuthInterceptor;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+import fi.iki.elonen.NanoHTTPD;
+import okhttp3.Request;
+import okhttp3.ResponseBody;
+
+/** Loopback-only adapter between libmpv and the application's OkHttp network policy. */
+final class MpvHttpBridge extends NanoHTTPD {
+    private static final int LIMIT = 2 * 1024 * 1024;
+    private final String token = UUID.randomUUID().toString();
+    private final Map<String, String> headers;
+    private final okhttp3.HttpUrl origin;
+
+    MpvHttpBridge(String mediaUrl, Map<String, String> headers) throws IOException {
+        super("127.0.0.1", 0);
+        this.origin = okhttp3.HttpUrl.parse(mediaUrl);
+        this.headers = new ConcurrentHashMap<>(headers);
+        start(NanoHTTPD.SOCKET_READ_TIMEOUT, true);
+    }
+
+    String wrap(String url) {
+        return "http://127.0.0.1:" + getListeningPort() + "/" + token + "/" + Base64.getUrlEncoder().withoutPadding().encodeToString(url.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Override public Response serve(IHTTPSession session) {
+        String prefix = "/" + token + "/";
+        if (!session.getUri().startsWith(prefix) || session.getMethod() != Method.GET) return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "");
+        okhttp3.Response upstream = null;
+        try {
+            String target = new String(Base64.getUrlDecoder().decode(session.getUri().substring(prefix.length())), StandardCharsets.UTF_8);
+            okhttp3.HttpUrl url = okhttp3.HttpUrl.parse(target);
+            if (url == null) return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Invalid URL");
+            Request.Builder builder = new Request.Builder().url(url);
+            for (Map.Entry<String, String> h : headers.entrySet()) {
+                String name = h.getKey();
+                if (name.equalsIgnoreCase("host") || name.equalsIgnoreCase("range")) continue;
+                if ((name.equalsIgnoreCase("authorization") || name.equalsIgnoreCase("cookie")) && !sameOrigin(url, origin)) continue;
+                builder.header(name, h.getValue());
+            }
+            String range = session.getHeaders().get("range");
+            // libmpv sends an open-ended range even for the initial HLS playlist.
+            if ("bytes=0-".equalsIgnoreCase(range) && M3u8AdFilter.isLikelyM3u8("", target)) range = null;
+            if (range != null) builder.header("Range", range);
+            upstream = OkHttp.client().newCall(AuthInterceptor.apply(builder.build(), origin)).execute();
+            // Some HLS endpoints have no playlist extension; identify them by response MIME.
+            if ("bytes=0-".equalsIgnoreCase(range) && upstream.isSuccessful()
+                    && M3u8AdFilter.isLikelyM3u8(upstream.header("Content-Type"), upstream.request().url().toString())) {
+                if (upstream.code() == 206) {
+                    upstream.close();
+                    upstream = OkHttp.client().newCall(AuthInterceptor.apply(builder.removeHeader("Range").build(), origin)).execute();
+                }
+                range = null;
+            }
+            ResponseBody body = upstream.body();
+            if (body == null) { upstream.close(); return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Empty response"); }
+            String type = upstream.header("Content-Type", "application/octet-stream");
+            InputStream stream = body.byteStream();
+            long length = body.contentLength();
+            if (upstream.isSuccessful() && range == null && M3u8AdFilter.isLikelyM3u8(type, upstream.request().url().toString())) {
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                int n;
+                while (buffer.size() <= LIMIT && (n = stream.read(chunk)) != -1) buffer.write(chunk, 0, n);
+                byte[] bytes = buffer.toByteArray();
+                if (bytes.length <= LIMIT) {
+                    String base = upstream.request().url().toString();
+                    if (Setting.isRemoveAd()) bytes = M3u8AdFilter.filterMinorHost(bytes, base);
+                    String playlist = new String(bytes, StandardCharsets.UTF_8);
+                    if (playlist.trim().startsWith("#EXTM3U")) bytes = MpvPlaylist.rewrite(playlist, base, this::wrap).getBytes(StandardCharsets.UTF_8);
+                    upstream.close();
+                    stream = new ByteArrayInputStream(bytes);
+                    length = bytes.length;
+                } else {
+                    String location = upstream.request().url().toString();
+                    upstream.close();
+                    Response redirect = newFixedLengthResponse(Response.Status.REDIRECT, MIME_PLAINTEXT, "");
+                    redirect.addHeader("Location", location);
+                    return redirect;
+                }
+            }
+            final int code = upstream.code();
+            Response.IStatus status = Response.Status.lookup(code);
+            if (status == null) status = new Response.IStatus() { public int getRequestStatus() { return code; } public String getDescription() { return code + " Upstream"; } };
+            Response result = length >= 0 ? newFixedLengthResponse(status, type, stream, length) : newChunkedResponse(status, type, stream);
+            for (String name : new String[]{"Content-Range", "Accept-Ranges", "ETag", "Last-Modified"}) {
+                String value = upstream.header(name);
+                if (value != null) result.addHeader(name, value);
+            }
+            return result;
+        } catch (Exception e) {
+            if (upstream != null) upstream.close();
+            return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Upstream request failed");
+        }
+    }
+
+    private static boolean sameOrigin(okhttp3.HttpUrl a, okhttp3.HttpUrl b) {
+        return b != null && a.scheme().equals(b.scheme()) && a.host().equals(b.host()) && a.port() == b.port();
+    }
+}

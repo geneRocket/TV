@@ -27,6 +27,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     private final AudioManager audio;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final MpvProperties properties = new MpvProperties();
+    private MpvHttpBridge bridge;
     private float speed = 1f;
     private Listener listener;
     private volatile EngineRequest request;
@@ -75,6 +76,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             mpv.setOptionString("idle", "yes");
             mpv.setOptionString("keep-open", "yes");
             mpv.setOptionString("force-window", "no");
+            MpvCacheSettings.apply(Setting.getBufferBytes(), mpv::setOptionString);
             mpv.init();
             mpv.requestLogMessages("warn");
             mpv.addObserver(this);
@@ -95,6 +97,9 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
 
     @Override public void prepare(EngineRequest request, Listener listener) {
         requireActive();
+        // Settings can change while this engine remains alive between items.
+        mpv.setPropertyString("options/demuxer-max-bytes", Integer.toString(Setting.getBufferBytes()));
+        if (bridge != null) { bridge.stop(); bridge = null; }
         this.request = request;
         this.listener = listener;
         this.phase = EnginePhase.PREPARING;
@@ -106,8 +111,19 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
 
     private void load() {
         if (request == null || released || phase != EnginePhase.PREPARING) return;
+        String mediaUrl = request.getUrl();
+        if (mediaUrl.startsWith("http://") || mediaUrl.startsWith("https://")) {
+            try {
+                bridge = new MpvHttpBridge(mediaUrl, request.getHeaders());
+                mediaUrl = bridge.wrap(mediaUrl);
+            } catch (java.io.IOException error) {
+                phase = EnginePhase.ERROR;
+                emit(error);
+                return;
+            }
+        }
         StringBuilder headers = new StringBuilder();
-        for (Map.Entry<String, String> entry : request.getHeaders().entrySet()) {
+        for (Map.Entry<String, String> entry : (bridge == null ? request.getHeaders() : java.util.Collections.<String, String>emptyMap()).entrySet()) {
             if (headers.length() > 0) headers.append(',');
             headers.append(entry.getKey()).append(": ").append(entry.getValue().replace("\\", "\\\\").replace(",", "\\,"));
         }
@@ -116,7 +132,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         mpv.setPropertyBoolean("pause", !loadedPlayWhenReady);
         mpv.setPropertyString("options/start", request.getStartPosition() > 0
                 ? String.format(Locale.US, "%.3f", request.getStartPosition() / 1000.0) : "none");
-        int result = mpv.commandWithResult(new String[]{"loadfile", request.getUrl(), "replace"});
+        int result = mpv.commandWithResult(new String[]{"loadfile", mediaUrl, "replace"});
         if (result < 0) { phase = EnginePhase.ERROR; emit(new IllegalStateException("mpv loadfile failed: " + result)); }
     }
 
@@ -130,7 +146,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         emit(null);
     }
     @Override public void seekTo(long position) { requireActive(); properties.position = Math.max(0, position); mpv.command(new String[]{"seek", Double.toString(Math.max(0, position) / 1000.0), "absolute+exact"}); }
-    @Override public void stop() { if (released) return; phase = EnginePhase.STOPPED; loaded = false; mpv.command(new String[]{"stop"}); }
+    @Override public void stop() { if (released) return; phase = EnginePhase.STOPPED; loaded = false; mpv.command(new String[]{"stop"}); if (bridge != null) { bridge.stop(); bridge = null; } }
     @Override public void setSpeed(float speed) { requireActive(); this.speed = speed; mpv.setPropertyDouble("speed", speed); }
     @Override public void setTrack(Track track) { requireActive(); }
     @Override public EngineSnapshot snapshot() {
@@ -146,6 +162,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         mpv.removeObserver(this);
         if (attached) { mpv.setPropertyString("vo", "null"); mpv.detachSurface(); }
         mpv.destroy();
+        if (bridge != null) { bridge.stop(); bridge = null; }
         listener = null;
         phase = EnginePhase.RELEASED;
     }
@@ -220,7 +237,9 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         for (Sub sub : request.getSubtitles()) {
             if (sub == null || sub.getUrl().isEmpty()) continue;
             boolean select = !selected && (sub.getFlag() & C.SELECTION_FLAG_FORCED) != 0;
-            int result = mpv.commandWithResult(new String[]{"sub-add", sub.getUrl(), select ? "select" : "auto", sub.getName(), sub.getLang()});
+            String url = sub.getUrl();
+            if (bridge != null && (url.startsWith("http://") || url.startsWith("https://"))) url = bridge.wrap(url);
+            int result = mpv.commandWithResult(new String[]{"sub-add", url, select ? "select" : "auto", sub.getName(), sub.getLang()});
             if (select && result >= 0) selected = true;
         }
     }
