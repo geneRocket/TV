@@ -4,26 +4,36 @@ import android.net.Uri;
 
 import androidx.annotation.NonNull;
 import androidx.media3.common.C;
+import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider;
+import androidx.media3.exoplayer.rtsp.RtspMediaSource;
 import androidx.media3.exoplayer.source.ConcatenatingMediaSource2;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.exoplayer.source.MergingMediaSource;
+import androidx.media3.exoplayer.source.ProgressiveMediaSource;
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
 import androidx.media3.extractor.DefaultExtractorsFactory;
+import androidx.media3.extractor.Extractor;
 import androidx.media3.extractor.ExtractorsFactory;
+import androidx.media3.extractor.text.SubtitleExtractor;
 import androidx.media3.extractor.text.SubtitleParser;
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory;
 import androidx.media3.extractor.ts.TsExtractor;
 
 import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.Setting;
 import com.github.catvod.net.OkHttp;
 import com.github.catvod.net.interceptor.AuthInterceptor;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import okhttp3.HttpUrl;
@@ -38,7 +48,7 @@ public class MediaSourceFactory implements MediaSource.Factory {
 
     public MediaSourceFactory() {
         defaultMediaSourceFactory = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(App.get(),
-                new MyOkhttpDataSource.Factory(request -> OkHttp.client().newCall(request))), getExtractorsFactory(), subtitleParserFactory);
+                buildHttpDataSourceFactory(Setting.getHttp(), null)), getExtractorsFactory(), subtitleParserFactory);
     }
 
     @NonNull
@@ -68,6 +78,7 @@ public class MediaSourceFactory implements MediaSource.Factory {
         if (mediaItem.mediaId.contains("***") && mediaItem.mediaId.contains("|||")) {
             return createConcatenatingMediaSource(mediaItem, headers);
         }
+        if (isRtsp(mediaItem)) return createRtspMediaSource(mediaItem, headers);
         return buildMediaSourceFactory(headers, authenticationOrigin(mediaItem)).createMediaSource(mediaItem);
     }
 
@@ -90,9 +101,14 @@ public class MediaSourceFactory implements MediaSource.Factory {
             if (info.length >= 2) {
                 try {
                     MediaItem child = mediaItem.buildUpon().setUri(Uri.parse(info[0])).build();
-                    HttpUrl origin = authenticationOrigin(child);
-                    MediaSource.Factory factory = origin == null ? unscoped : buildMediaSourceFactory(headers, origin);
-                    builder.add(factory.createMediaSource(child), Long.parseLong(info[1]));
+                    long durationMs = Long.parseLong(info[1]);
+                    if (isRtsp(child)) {
+                        builder.add(createRtspMediaSource(child, headers), durationMs);
+                    } else {
+                        HttpUrl origin = authenticationOrigin(child);
+                        MediaSource.Factory factory = origin == null ? unscoped : buildMediaSourceFactory(headers, origin);
+                        builder.add(factory.createMediaSource(child), durationMs);
+                    }
                 } catch (Exception ignored) {
                 }
             }
@@ -110,14 +126,69 @@ public class MediaSourceFactory implements MediaSource.Factory {
         return url != null && AuthInterceptor.hasCredentials(url) ? url : null;
     }
 
+    private MediaSource createRtspMediaSource(MediaItem item, Map<String, String> headers) {
+        RtspMediaSource.Factory rtsp = new RtspMediaSource.Factory().setForceUseRtpTcp(Setting.getRtsp() == 1);
+        String userAgent = findHeader(headers, "User-Agent");
+        if (userAgent != null) rtsp.setUserAgent(userAgent);
+        MediaSource video = rtsp.createMediaSource(item);
+        List<MediaItem.SubtitleConfiguration> subtitles = item.localConfiguration.subtitleConfigurations;
+        if (subtitles.isEmpty()) return video;
+
+        List<MediaSource> sources = new ArrayList<>(subtitles.size() + 1);
+        sources.add(video);
+        for (MediaItem.SubtitleConfiguration subtitle : subtitles) {
+            Format format = new Format.Builder()
+                    .setSampleMimeType(subtitle.mimeType)
+                    .setLanguage(subtitle.language)
+                    .setSelectionFlags(subtitle.selectionFlags)
+                    .setRoleFlags(subtitle.roleFlags)
+                    .setLabel(subtitle.label)
+                    .setId(subtitle.id)
+                    .build();
+            if (!subtitleParserFactory.supportsFormat(format)) continue;
+            MediaItem subtitleItem = MediaItem.fromUri(subtitle.uri);
+            ProgressiveMediaSource.Factory subtitleFactory = new ProgressiveMediaSource.Factory(
+                    buildDataSourceFactory(headers, authenticationOrigin(subtitleItem)),
+                    () -> new Extractor[]{new SubtitleExtractor(subtitleParserFactory.create(format), format)});
+            if (loadErrorHandlingPolicy != null) subtitleFactory.setLoadErrorHandlingPolicy(loadErrorHandlingPolicy);
+            sources.add(subtitleFactory.createMediaSource(subtitleItem));
+        }
+        return sources.size() == 1 ? video : new MergingMediaSource(sources.toArray(new MediaSource[0]));
+    }
+
     private MediaSource.Factory buildMediaSourceFactory(Map<String, String> headers, HttpUrl mediaUrl) {
-        HttpDataSource.Factory httpFactory = new MyOkhttpDataSource.Factory(request ->
-                OkHttp.client().newCall(mediaUrl == null ? request : AuthInterceptor.apply(request, mediaUrl)));
-        if (!headers.isEmpty()) httpFactory.setDefaultRequestProperties(headers);
-        DataSource.Factory upstreamFactory = new DefaultDataSource.Factory(App.get(), httpFactory);
-        MediaSource.Factory factory = new DefaultMediaSourceFactory(upstreamFactory, getExtractorsFactory(), subtitleParserFactory);
+        MediaSource.Factory factory = new DefaultMediaSourceFactory(buildDataSourceFactory(headers, mediaUrl),
+                getExtractorsFactory(), subtitleParserFactory);
         if (drmSessionManagerProvider != null) factory.setDrmSessionManagerProvider(drmSessionManagerProvider);
         if (loadErrorHandlingPolicy != null) factory.setLoadErrorHandlingPolicy(loadErrorHandlingPolicy);
         return factory;
+    }
+
+    private DataSource.Factory buildDataSourceFactory(Map<String, String> headers, HttpUrl mediaUrl) {
+        HttpDataSource.Factory httpFactory = buildHttpDataSourceFactory(Setting.getHttp(), mediaUrl);
+        if (!headers.isEmpty()) httpFactory.setDefaultRequestProperties(headers);
+        return new DefaultDataSource.Factory(App.get(), httpFactory);
+    }
+
+    static HttpDataSource.Factory buildHttpDataSourceFactory(int httpSetting, HttpUrl mediaUrl) {
+        // Keep playlist credentials scoped to same-origin requests and use OkHttp's redirect handling.
+        if (httpSetting == 0 && mediaUrl == null) {
+            return new DefaultHttpDataSource.Factory();
+        }
+        return new MyOkhttpDataSource.Factory(request ->
+                OkHttp.client().newCall(mediaUrl == null ? request : AuthInterceptor.apply(request, mediaUrl)));
+    }
+
+    private static boolean isRtsp(MediaItem item) {
+        if (item.localConfiguration == null) return false;
+        String scheme = item.localConfiguration.uri.getScheme();
+        return "rtsp".equalsIgnoreCase(scheme) || "rtspt".equalsIgnoreCase(scheme);
+    }
+
+    private static String findHeader(Map<String, String> headers, String target) {
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if (target.equalsIgnoreCase(entry.getKey())) return entry.getValue();
+        }
+        return null;
     }
 }

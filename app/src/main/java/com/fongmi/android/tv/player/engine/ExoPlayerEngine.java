@@ -137,7 +137,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
             case Player.STATE_BUFFERING: phase = EnginePhase.BUFFERING; break;
             case Player.STATE_READY:
                 ensureStartPositionApplied();
-                if (pendingReady && player.getPlayWhenReady()) return;
+                if (pendingReady && player.getPlayWhenReady() && player.getPlaybackSuppressionReason() == Player.PLAYBACK_SUPPRESSION_REASON_NONE) return;
                 pendingReady = false;
                 phase = player.isPlaying() ? EnginePhase.READY : EnginePhase.PAUSED;
                 break;
