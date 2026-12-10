@@ -1086,6 +1086,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void setScale(int scale) {
         getExo().setResizeMode(scale);
         getIjk().setResizeMode(scale);
+        mPlayers.setScale(scale);
         setPlainTextIfChanged(mBinding.control.scale, ResUtil.getStringArray(R.array.select_scale)[scale]);
     }
 

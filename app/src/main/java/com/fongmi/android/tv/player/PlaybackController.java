@@ -208,6 +208,10 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         return engines.ijk();
     }
 
+    public void setScale(int scale) {
+        engines.setScale(scale);
+    }
+
     public MediaSessionCompat getSession() {
         return mediaSession.getSession();
     }

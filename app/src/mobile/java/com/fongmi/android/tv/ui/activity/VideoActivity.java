@@ -717,6 +717,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void setScale(int scale) {
         getExo().setResizeMode(scale);
         getIjk().setResizeMode(scale);
+        mPlayers.setScale(scale);
         mBinding.control.action.scale.setText(ResUtil.getStringArray(R.array.select_scale)[scale]);
     }
 
@@ -2233,7 +2234,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         super.onUserLeaveHint();
         if (isRedirect()) return;
         if (isLock()) mUiCallbacks.post(this::onLock, 500);
-        if (mPlayers.haveTrack(C.TRACK_TYPE_VIDEO)) mPiP.enter(this, mPlayers.getVideoWidth(), mPlayers.getVideoHeight(), getScale());
+        if (mPlayers.haveTrack(C.TRACK_TYPE_VIDEO) || (mPlayers.isMpv() && mPlayers.getVideoWidth() > 0 && mPlayers.getVideoHeight() > 0)) mPiP.enter(this, mPlayers.getVideoWidth(), mPlayers.getVideoHeight(), getScale());
     }
 
     @Override

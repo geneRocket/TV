@@ -299,6 +299,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     private void setScale(int scale) {
         getExo().setResizeMode(scale);
         getIjk().setResizeMode(scale);
+        mPlayers.setScale(scale);
         setTextIfChanged(mBinding.control.scale, ResUtil.getStringArray(R.array.select_scale)[scale]);
     }
 

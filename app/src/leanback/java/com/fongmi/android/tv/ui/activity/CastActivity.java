@@ -182,7 +182,7 @@ public class CastActivity extends BaseActivity implements com.fongmi.android.tv.
     private void setPlayerView() {
         PlaybackVideoViews.render(mPlayers, getExo(), getIjk(), mBinding.control.player, mBinding.control.speed);
         mBinding.control.speed.setText(mPlayers.getSpeedText());
-        mBinding.control.decode.setVisibility(mPlayers.isExo() ? View.VISIBLE : View.GONE);
+        mBinding.control.decode.setVisibility(mPlayers.isExo() || mPlayers.isMpv() ? View.VISIBLE : View.GONE);
     }
 
     private void setDecodeView() {
@@ -192,6 +192,7 @@ public class CastActivity extends BaseActivity implements com.fongmi.android.tv.
     private void setScale(int scale) {
         getExo().setResizeMode(scale);
         getIjk().setResizeMode(scale);
+        mPlayers.setScale(scale);
         mBinding.control.scale.setText(ResUtil.getStringArray(R.array.select_scale)[scale]);
     }
 

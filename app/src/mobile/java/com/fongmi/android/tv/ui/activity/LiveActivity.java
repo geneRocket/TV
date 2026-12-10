@@ -283,6 +283,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
     private void setScale(int scale) {
         getExo().setResizeMode(scale);
         getIjk().setResizeMode(scale);
+        mPlayers.setScale(scale);
         mBinding.control.action.scale.setText(ResUtil.getStringArray(R.array.select_scale)[scale]);
     }
 

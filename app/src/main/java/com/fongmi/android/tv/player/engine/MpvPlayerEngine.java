@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.player.engine;
 
 import android.content.Context;
+import android.graphics.Rect;
 import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
@@ -68,9 +69,10 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         mpv = MPVLib.create(view.getContext());
         if (mpv == null) throw new IllegalStateException("Could not create mpv");
         try {
-            mpv.setOptionString("vo", "gpu");
+            mpv.setOptionString("vo", "null");
             mpv.setOptionString("gpu-context", "android");
             mpv.setOptionString("opengl-es", "yes");
+            mpv.setOptionString("gpu-dumb-mode", "yes");
             mpv.setOptionString("hwdec", decode == DecodeMode.HARDWARE ? "mediacodec,mediacodec-copy" : "no");
             mpv.setOptionString("ao", "audiotrack,opensles");
             mpv.setOptionString("idle", "yes");
@@ -148,6 +150,15 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     @Override public void seekTo(long position) { requireActive(); properties.position = Math.max(0, position); mpv.command(new String[]{"seek", Double.toString(Math.max(0, position) / 1000.0), "absolute+exact"}); }
     @Override public void stop() { if (released) return; phase = EnginePhase.STOPPED; loaded = false; mpv.command(new String[]{"stop"}); if (bridge != null) { bridge.stop(); bridge = null; } }
     @Override public void setSpeed(float speed) { requireActive(); this.speed = speed; mpv.setPropertyDouble("speed", speed); }
+    public void setScale(int scale) {
+        if (released) return;
+        String keepAspect = scale == 3 ? "no" : "yes";
+        String panscan = scale == 4 ? "1.0" : "0";
+        String aspect = scale == 1 ? "16:9" : scale == 2 ? "4:3" : "-1";
+        mpv.setPropertyString("keepaspect", keepAspect);
+        mpv.setPropertyString("panscan", panscan);
+        mpv.setPropertyString("video-aspect-override", aspect);
+    }
     @Override public void setTrack(Track track) { requireActive(); }
     @Override public EngineSnapshot snapshot() {
         if (request == null || released) return EngineSnapshot.EMPTY;
@@ -170,11 +181,15 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         if (released || attached) return;
         mpv.attachSurface(holder.getSurface());
         attached = true;
+        Rect frame = holder.getSurfaceFrame();
+        if (frame != null && frame.width() > 0 && frame.height() > 0) {
+            mpv.setPropertyString("android-surface-size", frame.width() + "x" + frame.height());
+        }
         mpv.setPropertyString("force-window", "yes");
         mpv.setPropertyString("vo", "gpu");
         if (phase == EnginePhase.PREPARING) load();
     }
-    @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) { if (!released) mpv.setPropertyString("android-surface-size", width + "x" + height); }
+    @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) { if (!released && width > 0 && height > 0) mpv.setPropertyString("android-surface-size", width + "x" + height); }
     @Override public void surfaceDestroyed(SurfaceHolder holder) {
         if (released || !attached) return;
         mpv.setPropertyString("vo", "null");
@@ -238,7 +253,13 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             if (sub == null || sub.getUrl().isEmpty()) continue;
             boolean select = !selected && (sub.getFlag() & C.SELECTION_FLAG_FORCED) != 0;
             String url = sub.getUrl();
-            if (bridge != null && (url.startsWith("http://") || url.startsWith("https://"))) url = bridge.wrap(url);
+            if (url.startsWith("http://") || url.startsWith("https://")) {
+                if (bridge == null) {
+                    try { bridge = new MpvHttpBridge(url, request.getHeaders()); }
+                    catch (java.io.IOException ignored) { }
+                }
+                if (bridge != null) url = bridge.wrap(url);
+            }
             int result = mpv.commandWithResult(new String[]{"sub-add", url, select ? "select" : "auto", sub.getName(), sub.getLang()});
             if (select && result >= 0) selected = true;
         }
