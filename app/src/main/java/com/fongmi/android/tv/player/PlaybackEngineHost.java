@@ -76,6 +76,9 @@ public final class PlaybackEngineHost implements AutoCloseable {
         if (engine == null) {
             exo.setVisibility(View.GONE);
             ijk.setVisibility(View.VISIBLE);
+            ijk.playWithOthers(Setting.isPlayWithOthers())
+                    .rtspTcp(Setting.getRtsp() == 1)
+                    .maxBufferSize(Setting.getBufferBytes());
             engine = new IjkPlayerEngine(ijk, this.type, Setting.getRender(), this.decode);
         }
         session = new DefaultPlayerSession(engine);

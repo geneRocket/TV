@@ -21,6 +21,7 @@ import androidx.annotation.Nullable;
 import androidx.media3.ui.SubtitleView;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import tv.danmaku.ijk.media.player.AndroidMediaPlayer;
@@ -70,6 +71,10 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
     private float mCurrentSpeed;
 
     private boolean mKeepContentOnPlayerReset;
+    private boolean mPlayWithOthers;
+    private boolean mRtspTcp = true;
+    private boolean mAudioFocusRequested;
+    private int mMaxBufferSize = 15 * 1024 * 1024;
 
     private IRenderView.ISurfaceHolder mSurfaceHolder;
     private IMediaPlayer.Listener mListener;
@@ -129,6 +134,21 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
 
     public IjkVideoView render(int render) {
         setRender(render);
+        return this;
+    }
+
+    public IjkVideoView playWithOthers(boolean playWithOthers) {
+        mPlayWithOthers = playWithOthers;
+        return this;
+    }
+
+    public IjkVideoView rtspTcp(boolean rtspTcp) {
+        mRtspTcp = rtspTcp;
+        return this;
+    }
+
+    public IjkVideoView maxBufferSize(int bytes) {
+        if (bytes > 0) mMaxBufferSize = bytes;
         return this;
     }
 
@@ -224,7 +244,10 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
             if (mPlayer == null) throw new IllegalStateException("player type is not configured");
             setOptions(uri);
             setRenderView(mCurrentRender);
-            mAudioManager.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+            if (!mPlayWithOthers) {
+                mAudioFocusRequested = true;
+                mAudioManager.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+            }
             mPlayer.setDataSource(getContext(), uri, headers);
             mPlayer.setAudioStreamType(AudioManager.STREAM_MUSIC);
             mPlayer.setScreenOnWhilePlaying(true);
@@ -232,9 +255,9 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
             mCurrentState = STATE_PREPARING;
         } catch (Throwable e) {
             Log.e(TAG, "Unable to open content: " + uri, e);
-            onError(mPlayer, MediaPlayer.MEDIA_ERROR_UNKNOWN, 0);
             mCurrentState = STATE_ERROR;
             mTargetState = STATE_ERROR;
+            onError(mPlayer, MediaPlayer.MEDIA_ERROR_UNKNOWN, 0);
         }
     }
 
@@ -265,7 +288,10 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
         mCurrentBufferPosition = 0;
         mCurrentBufferPercentage = 0;
         mStartPosition = 0;
-        mAudioManager.abandonAudioFocus(null);
+        if (mAudioFocusRequested) {
+            mAudioFocusRequested = false;
+            mAudioManager.abandonAudioFocus(null);
+        }
     }
 
     @Override
@@ -423,10 +449,17 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
     private void setPreferredTextLanguage() {
         List<ITrackInfo> trackInfos = getTrackInfo();
         int selected = getSelectedTrack(ITrackInfo.MEDIA_TRACK_TYPE_TEXT);
+        String iso3 = Locale.getDefault().getISO3Language().toLowerCase(Locale.US);
+        String lang = Locale.getDefault().getLanguage().toLowerCase(Locale.US);
         for (int index = 0; index < trackInfos.size(); index++) {
             ITrackInfo trackInfo = trackInfos.get(index);
             if (trackInfo.getTrackType() != ITrackInfo.MEDIA_TRACK_TYPE_TEXT) continue;
-            if ("zh".equals(trackInfo.getLanguage()) && index != selected) {
+            String trackLang = trackInfo.getLanguage();
+            if (trackLang == null) continue;
+            String normalized = trackLang.toLowerCase(Locale.US);
+            boolean matched = normalized.equals(lang) || normalized.equals(iso3)
+                    || ("zh".equals(lang) && ("zh".equals(normalized) || "zho".equals(normalized) || "chi".equals(normalized) || "chs".equals(normalized) || "cht".equals(normalized)));
+            if (matched && index != selected) {
                 mPlayer.selectTrack(index);
                 break;
             }
@@ -474,7 +507,7 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
         mPlayer.setOption(format, "http-detect-range-support", 0);
         mPlayer.setOption(player, "enable-accurate-seek", 0);
         mPlayer.setOption(player, "framedrop", 1);
-        mPlayer.setOption(player, "max-buffer-size", 15 * 1024 * 1024);
+        mPlayer.setOption(player, "max-buffer-size", mMaxBufferSize);
         mPlayer.setOption(player, "mediacodec", mCurrentDecode);
         mPlayer.setOption(player, "mediacodec-hevc", mCurrentDecode);
         mPlayer.setOption(player, "mediacodec-all-videos", mCurrentDecode);
@@ -489,8 +522,12 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
         mPlayer.setOption(format, "protocol_whitelist", "async,cache,crypto,file,http,https,pipe,rtmp,rtp,tcp,tls,udp,data,ijkinject,ijklongurl,ijksegment,ijkhttphook,ijklivehook,ijktcphook,ijkurlhook,ijkmediadatasource");
         if (url.contains("rtsp") || url.contains("udp") || url.contains("rtp")) {
             mPlayer.setOption(format, "infbuf", 1);
-            mPlayer.setOption(format, "rtsp_transport", "tcp");
-            mPlayer.setOption(format, "rtsp_flags", "prefer_tcp");
+            if (mRtspTcp) {
+                mPlayer.setOption(format, "rtsp_transport", "tcp");
+                mPlayer.setOption(format, "rtsp_flags", "prefer_tcp");
+            } else {
+                mPlayer.setOption(format, "rtsp_transport", "udp");
+            }
             mPlayer.setOption(format, "probesize", 512 * 1000);
             mPlayer.setOption(format, "analyzeduration", 2 * 1000 * 1000);
         }
@@ -520,10 +557,10 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
         mCurrentState = STATE_PREPARED;
         updateForCurrentTrackSelections();
         if (mCurrentSpeed > 0) setSpeed(mCurrentSpeed);
-        if (mStartPosition > 0) seekTo(mStartPosition);
-        mListener.onPrepared(mPlayer);
         mVideoWidth = mp.getVideoWidth();
         mVideoHeight = mp.getVideoHeight();
+        if (mStartPosition > 0) seekTo(mStartPosition);
+        mListener.onPrepared(mPlayer);
         if (mTargetState == STATE_PLAYING) start();
     }
 

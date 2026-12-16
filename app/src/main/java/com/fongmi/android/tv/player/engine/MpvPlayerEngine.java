@@ -26,6 +26,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     private final SurfaceView view;
     private final MPVLib mpv;
     private final AudioManager audio;
+    private final int decode;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final MpvProperties properties = new MpvProperties();
     private MpvHttpBridge bridge;
@@ -65,6 +66,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
 
     public MpvPlayerEngine(SurfaceView view, int decode) {
         this.view = view;
+        this.decode = decode;
         audio = (AudioManager) view.getContext().getSystemService(Context.AUDIO_SERVICE);
         mpv = MPVLib.create(view.getContext());
         if (mpv == null) throw new IllegalStateException("Could not create mpv");
@@ -73,6 +75,11 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             mpv.setOptionString("gpu-context", "android");
             mpv.setOptionString("opengl-es", "yes");
             mpv.setOptionString("gpu-dumb-mode", "yes");
+            mpv.setOptionString("scale", "bilinear");
+            mpv.setOptionString("cscale", "bilinear");
+            mpv.setOptionString("dscale", "bilinear");
+            mpv.setOptionString("framedrop", "vo");
+            mpv.setOptionString("vd-lavc-threads", "0");
             mpv.setOptionString("hwdec", decode == DecodeMode.HARDWARE ? "mediacodec,mediacodec-copy" : "no");
             mpv.setOptionString("ao", "audiotrack,opensles");
             mpv.setOptionString("idle", "yes");
@@ -186,7 +193,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             mpv.setPropertyString("android-surface-size", frame.width() + "x" + frame.height());
         }
         mpv.setPropertyString("force-window", "yes");
-        mpv.setPropertyString("vo", "gpu");
+        mpv.setPropertyString("vo", decode == DecodeMode.HARDWARE ? "mediacodec_embed,gpu" : "gpu");
         if (phase == EnginePhase.PREPARING) load();
     }
     @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) { if (!released && width > 0 && height > 0) mpv.setPropertyString("android-surface-size", width + "x" + height); }

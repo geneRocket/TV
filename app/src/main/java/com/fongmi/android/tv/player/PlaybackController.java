@@ -752,6 +752,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         }
         long startPosition = position;
         ensureCompatiblePlayer(this.drm);
+        if (isIjk() && !this.subs.isEmpty()) setPlayer(PlayerType.EXO);
         removeTimeoutCheck();
         try {
             PlayerSession session = engines.session();
