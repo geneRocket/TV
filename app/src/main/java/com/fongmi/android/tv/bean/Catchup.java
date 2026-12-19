@@ -23,6 +23,8 @@ public class Catchup {
     private String source;
     @SerializedName("replace")
     private String replace;
+    private transient volatile String compiledRegexSource;
+    private transient volatile Pattern compiledRegex;
 
     public static Catchup PLTV() {
         Catchup item = new Catchup();
@@ -73,6 +75,8 @@ public class Catchup {
 
     public void setRegex(String regex) {
         this.regex = regex;
+        this.compiledRegexSource = null;
+        this.compiledRegex = null;
     }
 
     public String getSource() {
@@ -88,7 +92,19 @@ public class Catchup {
     }
 
     public boolean match(String url) {
-        return url.contains(getRegex()) || Pattern.compile(getRegex()).matcher(url).find();
+        String patternText = getRegex();
+        if (url.contains(patternText)) return true;
+        Pattern pattern = compiledRegex;
+        if (pattern == null || !patternText.equals(compiledRegexSource)) {
+            try {
+                pattern = Pattern.compile(patternText);
+            } catch (java.util.regex.PatternSyntaxException ignored) {
+                pattern = Pattern.compile(Pattern.quote(patternText));
+            }
+            compiledRegexSource = patternText;
+            compiledRegex = pattern;
+        }
+        return pattern.matcher(url).find();
     }
 
     public boolean isEmpty() {

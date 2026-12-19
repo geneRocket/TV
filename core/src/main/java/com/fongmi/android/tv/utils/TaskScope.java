@@ -99,6 +99,7 @@ public final class TaskScope implements AutoCloseable {
         try {
             dispatch(entry, entry.fallback.apply(error));
         } catch (Throwable fallbackError) {
+            removeActive(entry);
             logger.accept(fallbackError);
         }
         if (!(error instanceof InterruptedException)) logger.accept(error);
@@ -111,7 +112,14 @@ public final class TaskScope implements AutoCloseable {
         try {
             dispatch(entry, entry.fallback.apply(new TimeoutException()));
         } catch (Throwable error) {
+            removeActive(entry);
             logger.accept(error);
+        }
+    }
+
+    private void removeActive(Entry<?> entry) {
+        synchronized (lock) {
+            active.remove(entry.key, entry);
         }
     }
 

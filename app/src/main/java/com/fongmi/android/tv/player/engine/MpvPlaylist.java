@@ -9,15 +9,17 @@ final class MpvPlaylist {
     private static final Pattern ATTRIBUTE = Pattern.compile("URI=\"([^\"]+)\"");
 
     static String rewrite(String content, String base, Function<String, String> proxy) {
-        StringBuilder result = new StringBuilder();
+        StringBuilder result = new StringBuilder(content.length() + 1024);
         for (String line : content.split("\n", -1)) {
             String text = line.trim();
             if (text.startsWith("#")) {
-                Matcher matcher = ATTRIBUTE.matcher(line);
-                StringBuffer out = new StringBuffer();
-                while (matcher.find()) matcher.appendReplacement(out, Matcher.quoteReplacement("URI=\"" + resolve(base, matcher.group(1), proxy) + "\""));
-                matcher.appendTail(out);
-                line = out.toString();
+                if (line.indexOf("URI=\"") >= 0) {
+                    Matcher matcher = ATTRIBUTE.matcher(line);
+                    StringBuffer out = new StringBuffer(line.length() + 64);
+                    while (matcher.find()) matcher.appendReplacement(out, Matcher.quoteReplacement("URI=\"" + resolve(base, matcher.group(1), proxy) + "\""));
+                    matcher.appendTail(out);
+                    line = out.toString();
+                }
             } else if (!text.isEmpty()) {
                 line = resolve(base, text, proxy);
             }

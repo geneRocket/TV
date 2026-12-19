@@ -32,6 +32,14 @@ public final class SourceHealthRegistry {
     }
 
     private final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, OkHttpClient> probeClients = new ConcurrentHashMap<>();
+
+    private OkHttpClient probeClient(long timeoutMs) {
+        return probeClients.computeIfAbsent(timeoutMs, timeout -> OkHttp.client().newBuilder()
+                .connectTimeout(timeout, TimeUnit.MILLISECONDS)
+                .readTimeout(timeout, TimeUnit.MILLISECONDS)
+                .build());
+    }
 
     public void recordSuccess(String key, long latencyMs) {
         if (key == null || key.isEmpty()) return;
@@ -134,10 +142,7 @@ public final class SourceHealthRegistry {
         long start = System.currentTimeMillis();
         try {
             if (url.startsWith("http://") || url.startsWith("https://")) {
-                OkHttpClient client = OkHttp.client().newBuilder()
-                        .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
-                        .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
-                        .build();
+                OkHttpClient client = probeClient(timeoutMs);
                 Request.Builder builder = new Request.Builder().url(url).header("Range", "bytes=0-0");
                 if (headers != null) {
                     for (Map.Entry<String, String> header : headers.entrySet()) {

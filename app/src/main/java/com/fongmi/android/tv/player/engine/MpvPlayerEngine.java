@@ -71,7 +71,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
                     lastThreshold = threshold;
                 }
             }
-            main.postDelayed(this, 500);
+            main.postDelayed(this, phase == EnginePhase.READY ? 500 : 2000);
         }
     };
 
