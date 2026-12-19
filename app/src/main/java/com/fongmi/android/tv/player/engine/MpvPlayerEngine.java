@@ -13,9 +13,14 @@ import androidx.media3.common.C;
 import com.fongmi.android.tv.Setting;
 import com.fongmi.android.tv.bean.Sub;
 import com.fongmi.android.tv.bean.Track;
+import com.fongmi.android.tv.player.ChapterDetector;
 import com.fongmi.android.tv.player.DecodeMode;
+import com.fongmi.android.tv.player.MediaChapter;
 import com.fongmi.android.tv.player.MpvAudio;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -36,6 +41,9 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     private EnginePhase phase = EnginePhase.IDLE;
     private boolean released, attached, loaded, playWhenReady, loadedPlayWhenReady;
     private double lastVolume = -1, lastThreshold = -1;
+    private long subtitleDelayMs;
+    private volatile List<Track> tracks = Collections.emptyList();
+    private volatile String chapterListJson = "";
     private final Runnable refreshAudio = new Runnable() {
         @Override public void run() {
             if (released) return;
@@ -95,6 +103,8 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
                 mpv.observeProperty(property, MPVLib.MpvFormat.MPV_FORMAT_DOUBLE);
             for (String property : new String[]{"width", "height"})
                 mpv.observeProperty(property, MPVLib.MpvFormat.MPV_FORMAT_INT64);
+            mpv.observeProperty("track-list", MPVLib.MpvFormat.MPV_FORMAT_STRING);
+            mpv.observeProperty("chapter-list", MPVLib.MpvFormat.MPV_FORMAT_STRING);
             view.getHolder().addCallback(this);
             if (view.getHolder().getSurface().isValid()) surfaceCreated(view.getHolder());
             main.post(refreshAudio);
@@ -113,6 +123,8 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         this.listener = listener;
         this.phase = EnginePhase.PREPARING;
         this.loaded = false;
+        this.tracks = Collections.emptyList();
+        this.chapterListJson = "";
         this.properties.reset(request.getStartPosition());
         this.playWhenReady = request.isPlayWhenReady();
         if (attached) load();
@@ -166,7 +178,52 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         mpv.setPropertyString("panscan", panscan);
         mpv.setPropertyString("video-aspect-override", aspect);
     }
-    @Override public void setTrack(Track track) { requireActive(); }
+    @Override public void setTrack(Track track) {
+        requireActive();
+        if (track == null) return;
+        String property = trackProperty(track.getType());
+        if (property == null) return;
+        mpv.setPropertyString(property, track.isSelected() ? Integer.toString(track.getTrack()) : "no");
+        refreshTracks();
+    }
+
+    public boolean haveTrack(int type) {
+        for (Track track : tracks) if (track.getType() == type) return true;
+        return false;
+    }
+
+    public List<Track> getTracks(int type) {
+        List<Track> result = new ArrayList<>();
+        for (Track track : tracks) if (track.getType() == type) result.add(track);
+        return result;
+    }
+
+    public List<MediaChapter> getChapters() {
+        return ChapterDetector.parseMpvChapters(chapterListJson, properties.duration);
+    }
+
+    public void setSubtitleDelay(long delayMs) {
+        requireActive();
+        this.subtitleDelayMs = delayMs;
+        mpv.setPropertyDouble("sub-delay", delayMs / 1000.0);
+    }
+
+    public long getSubtitleDelay() {
+        return subtitleDelayMs;
+    }
+
+    private static String trackProperty(int type) {
+        if (type == C.TRACK_TYPE_VIDEO) return "vid";
+        if (type == C.TRACK_TYPE_AUDIO) return "aid";
+        if (type == C.TRACK_TYPE_TEXT) return "sid";
+        return null;
+    }
+
+    private void refreshTracks() {
+        if (released) return;
+        String json = mpv.getPropertyString("track-list");
+        if (json != null) tracks = MpvTrackList.parse(json);
+    }
     @Override public EngineSnapshot snapshot() {
         if (request == null || released) return EngineSnapshot.EMPTY;
         return new EngineSnapshot(request.getSessionId(), phase, properties.position, properties.duration,
@@ -252,7 +309,10 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             if (next != phase) { phase = next; emit(null); }
         });
     }
-    @Override public void eventProperty(String property, String value) { }
+    @Override public void eventProperty(String property, String value) {
+        if ("track-list".equals(property)) tracks = MpvTrackList.parse(value);
+        else if ("chapter-list".equals(property)) chapterListJson = value == null ? "" : value;
+    }
 
     private void addSubtitles(EngineRequest request) {
         boolean selected = false;

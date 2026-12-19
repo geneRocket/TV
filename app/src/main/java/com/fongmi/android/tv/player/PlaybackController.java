@@ -212,6 +212,25 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         engines.setScale(scale);
     }
 
+    public boolean supportsSubtitleDelay() {
+        return isMpv() && engines.mpv() != null;
+    }
+
+    public long getSubtitleDelay() {
+        return engines.mpv() != null ? engines.mpv().getSubtitleDelay() : 0L;
+    }
+
+    public long addSubtitleDelay(long deltaMs) {
+        if (engines.mpv() == null) return 0L;
+        long next = engines.mpv().getSubtitleDelay() + deltaMs;
+        engines.mpv().setSubtitleDelay(next);
+        return next;
+    }
+
+    public void resetSubtitleDelay() {
+        if (engines.mpv() != null) engines.mpv().setSubtitleDelay(0L);
+    }
+
     public MediaSessionCompat getSession() {
         return mediaSession.getSession();
     }
@@ -399,7 +418,16 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     public boolean haveTrack(int type) {
         if (isExo() && exo() != null) return ExoUtil.haveTrack(exo().getCurrentTracks(), type);
         if (isIjk() && engines.ijk() != null) return engines.ijk().haveTrack(type);
+        if (isMpv() && engines.mpv() != null) return engines.mpv().haveTrack(type);
         return false;
+    }
+
+    public List<Track> getMpvTracks(int type) {
+        return engines.mpv() != null ? engines.mpv().getTracks(type) : Collections.emptyList();
+    }
+
+    public List<MediaChapter> getChapters() {
+        return engines.mpv() != null ? engines.mpv().getChapters() : Collections.emptyList();
     }
 
     public boolean isPlaying() {
@@ -797,7 +825,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     public void setTrack(List<Track> tracks) {
         for (Track track : tracks) {
             if (engines.engine() == null) return;
-            if (track.isExo(player) || track.isIjk(player)) engines.session().setTrack(track);
+            if (track.isExo(player) || track.isIjk(player) || track.isMpv(player)) engines.session().setTrack(track);
         }
     }
 

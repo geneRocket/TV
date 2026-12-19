@@ -77,4 +77,32 @@
         android:contentDescription="@string/search_subtitle"
         android:src="@drawable/ic_search" />
 
+    <TextView
+        android:id="@+id/delayMinus"
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:layout_height="48dp"
+        android:background="@drawable/selector_image"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:gravity="center"
+        android:text="-0.5s"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/delayPlus"
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:layout_height="48dp"
+        android:background="@drawable/selector_image"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:gravity="center"
+        android:text="+0.5s"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
 </LinearLayout>

@@ -6,6 +6,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -16,6 +17,8 @@ import androidx.viewbinding.ViewBinding;
 
 import com.fongmi.android.tv.Setting;
 import com.fongmi.android.tv.databinding.DialogSubtitleBinding;
+import com.fongmi.android.tv.player.PlaybackController;
+import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.github.bassaer.library.MDColor;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
@@ -25,6 +28,7 @@ public final class SubtitleDialog extends BaseDialog {
 
     private DialogSubtitleBinding binding;
     private SubtitleView subtitleView;
+    private PlaybackController player;
     private SearchSubtitleDialog.Listener listener;
     private boolean full;
     private String name;
@@ -35,6 +39,11 @@ public final class SubtitleDialog extends BaseDialog {
 
     public SubtitleDialog view(SubtitleView subtitleView) {
         this.subtitleView = subtitleView;
+        return this;
+    }
+
+    public SubtitleDialog player(PlaybackController player) {
+        this.player = player;
         return this;
     }
 
@@ -73,7 +82,14 @@ public final class SubtitleDialog extends BaseDialog {
         if (subtitleView == null) { dismiss(); return; }
         int count = binding.getRoot().getChildCount();
         int tint = full ? MDColor.WHITE : MaterialColors.getColor(binding.search, androidx.appcompat.R.attr.colorControlNormal);
-        for (int i = 0; i < count; i++) ((ImageView) binding.getRoot().getChildAt(i)).getDrawable().mutate().setTint(tint);
+        for (int i = 0; i < count; i++) {
+            View child = binding.getRoot().getChildAt(i);
+            if (child instanceof ImageView) ((ImageView) child).getDrawable().mutate().setTint(tint);
+            else if (child instanceof TextView) ((TextView) child).setTextColor(tint);
+        }
+        int delayVis = player != null && player.supportsSubtitleDelay() ? View.VISIBLE : View.GONE;
+        binding.delayMinus.setVisibility(delayVis);
+        binding.delayPlus.setVisibility(delayVis);
     }
 
     @Override
@@ -84,6 +100,14 @@ public final class SubtitleDialog extends BaseDialog {
         binding.small.setOnClickListener(this::onSmall);
         binding.reset.setOnClickListener(this::onReset);
         binding.search.setOnClickListener(this::onSearch);
+        binding.delayMinus.setOnClickListener(v -> adjustDelay(-500));
+        binding.delayPlus.setOnClickListener(v -> adjustDelay(500));
+    }
+
+    private void adjustDelay(long deltaMs) {
+        if (player == null || !player.supportsSubtitleDelay()) return;
+        long next = player.addSubtitleDelay(deltaMs);
+        Notify.show(String.format(java.util.Locale.US, "字幕时间轴: %+.1fs", next / 1000.0));
     }
 
     private void onUp(View view) {
@@ -117,6 +141,10 @@ public final class SubtitleDialog extends BaseDialog {
     private void onReset(View view) {
         Setting.putSubtitleTextSize(0);
         Setting.resetSubtitleBottomPadding();
+        if (player != null && player.supportsSubtitleDelay()) {
+            player.resetSubtitleDelay();
+            Notify.show("字幕时间轴: 0.0s");
+        }
         subtitleView.setUserDefaultTextSize();
         subtitleView.setBottomPaddingFraction(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION);
     }

@@ -109,6 +109,10 @@ public class Track {
         return getPlayer() == player && (player == PlayerType.IJK || player == PlayerType.SYSTEM);
     }
 
+    public boolean isMpv(int player) {
+        return getPlayer() == player && player == PlayerType.MPV;
+    }
+
     public Track toggle() {
         setSelected(!isSelected());
         return this;

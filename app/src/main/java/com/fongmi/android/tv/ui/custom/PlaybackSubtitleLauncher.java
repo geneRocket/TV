@@ -5,6 +5,7 @@ import androidx.fragment.app.FragmentActivity;
 import androidx.media3.ui.SubtitleView;
 
 import com.fongmi.android.tv.bean.Sub;
+import com.fongmi.android.tv.player.PlaybackController;
 import com.fongmi.android.tv.ui.dialog.SubtitleDialog;
 import com.fongmi.android.tv.utils.CallbackScope;
 
@@ -23,9 +24,14 @@ public final class PlaybackSubtitleLauncher {
 
     public static void show(FragmentActivity activity, CallbackScope callbacks, SubtitleView view, String name,
                             boolean full, BooleanSupplier accepts, Consumer<Sub> selected) {
+        show(activity, callbacks, view, name, full, accepts, null, selected);
+    }
+
+    public static void show(FragmentActivity activity, CallbackScope callbacks, SubtitleView view, String name,
+                            boolean full, BooleanSupplier accepts, PlaybackController player, Consumer<Sub> selected) {
         callbacks.post(() -> {
             if (activity.isFinishing() || activity.isDestroyed() || !accepts.getAsBoolean()) return;
-            SubtitleDialog.create().view(view).name(name).full(full).listener(subtitle -> {
+            SubtitleDialog.create().view(view).player(player).name(name).full(full).listener(subtitle -> {
                 if (!activity.isFinishing() && !activity.isDestroyed() && accepts.getAsBoolean())
                     selected.accept(Sub.from(subtitle.getUrl()));
             }).show(activity);

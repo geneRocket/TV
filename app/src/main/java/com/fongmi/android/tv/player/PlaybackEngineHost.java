@@ -38,6 +38,7 @@ public final class PlaybackEngineHost implements AutoCloseable {
     public PlayerEngine engine() { return engine; }
     public IjkVideoView ijk() { return ijk; }
     public ExoPlayer exo() { return engine instanceof ExoPlayerEngine ? ((ExoPlayerEngine) engine).player() : null; }
+    public MpvPlayerEngine mpv() { return engine instanceof MpvPlayerEngine ? (MpvPlayerEngine) engine : null; }
     public void setScale(int scale) { if (engine instanceof MpvPlayerEngine) ((MpvPlayerEngine) engine).setScale(scale); }
     public int type() { return type; }
     public int decode() { return decode; }

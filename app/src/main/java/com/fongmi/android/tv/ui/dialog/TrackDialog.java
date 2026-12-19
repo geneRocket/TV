@@ -163,6 +163,7 @@ public final class TrackDialog extends BaseDialog implements TrackAdapter.OnClic
         List<Track> items = new ArrayList<>();
         if (player.isExo()) addExoTrack(items);
         if (player.isIjk()) addIjkTrack(items);
+        if (player.isMpv()) items.addAll(player.getMpvTracks(type));
         return items;
     }
 

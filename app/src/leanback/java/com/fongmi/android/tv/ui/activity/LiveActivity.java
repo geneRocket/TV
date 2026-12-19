@@ -796,6 +796,11 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     private void fetch() {
         if (mChannel == null) return;
         mHistoricalReplay = false;
+        if (mChannel.getUrls().size() > 1) {
+            int best = com.fongmi.android.tv.player.SourceHealthRegistry.get().bestIndex(mChannel.getUrls(), mChannel.getLine());
+            if (best != mChannel.getLine() && mFailedChannels.isEmpty()) mChannel.setLine(best);
+            com.fongmi.android.tv.player.SourceHealthRegistry.get().probeAll(mChannel.getUrls(), mChannel.getHeaders(), 3000);
+        }
         LiveConfig.get().setKeep(mChannel);
         mLiveData.loadChannel();
         mPlayers.clear();
@@ -824,7 +829,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
         mUiCallbacks.post(this::hideControl, 200);
         SubtitleView view = mPlayers.isIjk() ? getIjk().getSubtitleView() : getExo().getSubtitleView();
         PlaybackSubtitleLauncher.show(this, mUiCallbacks, view, "", true,
-                () -> mPlaybackFlow.accepts(request), mPlayers::setSub);
+                () -> mPlaybackFlow.accepts(request), mPlayers, mPlayers::setSub);
     }
 
     @Override
@@ -911,6 +916,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
                 break;
             case READY:
                 mFailedChannels.clear();
+                if (mChannel != null) com.fongmi.android.tv.player.SourceHealthRegistry.get().recordSuccess(mChannel.getCurrent(), 1);
                 setMetadata();
                 hideProgress();
                 mPlayers.reset();
@@ -993,6 +999,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     }
 
     private void onError(ErrorEvent event) {
+        if (mChannel != null) com.fongmi.android.tv.player.SourceHealthRegistry.get().recordFailure(mChannel.getCurrent());
         onErrorPlayer(event);
         startFlow();
     }

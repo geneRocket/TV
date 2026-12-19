@@ -3,6 +3,7 @@ package com.fongmi.android.tv.utils;
 import android.text.TextUtils;
 
 import com.fongmi.android.tv.bean.Vod;
+import com.fongmi.android.tv.player.SourceHealthRegistry;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -114,6 +115,9 @@ public final class SearchSorter {
         int result = Double.compare(right.getScore(), left.getScore());
         if (result != 0) return result;
         result = Integer.compare(leftActorRank, rightActorRank);
+        if (result != 0) return result;
+        SourceHealthRegistry health = SourceHealthRegistry.get();
+        result = Long.compare(health.scoreRank(left.getSiteKey()), health.scoreRank(right.getSiteKey()));
         if (result != 0) return result;
         result = Long.compare(left.getInsertTimestamp(), right.getInsertTimestamp());
         if (result != 0) return result;

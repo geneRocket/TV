@@ -1,0 +1,81 @@
+package com.fongmi.android.tv.player;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/** Parses chapter metadata and detects opening/ending segments for automatic skip. */
+public final class ChapterDetector {
+
+    private static final Pattern OPENING_PATTERN = Pattern.compile(
+            "(?i)(?:^|\\b)(?:intro|opening|op\\s*\\d*|title\\s*sequence|recap)(?:\\b|$)|片头|主题曲|开场|前情");
+    private static final Pattern ENDING_PATTERN = Pattern.compile(
+            "(?i)(?:^|\\b)(?:outro|ending|ed\\s*\\d*|credits|end\\s*credits|preview)(?:\\b|$)|片尾|鸣谢|下集预告");
+
+    private ChapterDetector() {}
+
+    public static List<MediaChapter> parseMpvChapters(String json, long durationMs) {
+        if (json == null || json.trim().isEmpty()) return Collections.emptyList();
+        try {
+            JsonArray array = JsonParser.parseString(json).getAsJsonArray();
+            List<String> titles = new ArrayList<>();
+            List<Long> starts = new ArrayList<>();
+            for (JsonElement element : array) {
+                if (!element.isJsonObject()) continue;
+                JsonObject obj = element.getAsJsonObject();
+                double timeSec = obj.has("time") ? obj.get("time").getAsDouble() : -1;
+                if (!Double.isFinite(timeSec) || timeSec < 0) continue;
+                String title = obj.has("title") && !obj.get("title").isJsonNull() ? obj.get("title").getAsString().trim() : "";
+                titles.add(title);
+                starts.add((long) (timeSec * 1000.0));
+            }
+            List<MediaChapter> chapters = new ArrayList<>(starts.size());
+            for (int i = 0; i < starts.size(); i++) {
+                long start = starts.get(i);
+                long end = i + 1 < starts.size() ? starts.get(i + 1) : Math.max(start, durationMs);
+                chapters.add(new MediaChapter(titles.get(i), start, end));
+            }
+            return chapters;
+        } catch (RuntimeException ignored) {
+            return Collections.emptyList();
+        }
+    }
+
+    public static long findOpeningEndMs(List<MediaChapter> chapters) {
+        if (chapters == null || chapters.isEmpty()) return 0L;
+        for (MediaChapter chapter : chapters) {
+            if (chapter.getStartMs() > 5 * 60 * 1000L) break;
+            if (isOpeningTitle(chapter.getTitle()) && chapter.getEndMs() > chapter.getStartMs()) {
+                return chapter.getEndMs();
+            }
+        }
+        return 0L;
+    }
+
+    public static long findEndingOffsetMs(List<MediaChapter> chapters, long durationMs) {
+        if (chapters == null || chapters.isEmpty() || durationMs <= 0) return 0L;
+        for (int i = chapters.size() - 1; i >= 0; i--) {
+            MediaChapter chapter = chapters.get(i);
+            if (durationMs - chapter.getStartMs() > 10 * 60 * 1000L) break;
+            if (isEndingTitle(chapter.getTitle()) && chapter.getStartMs() > 0 && chapter.getStartMs() < durationMs) {
+                return durationMs - chapter.getStartMs();
+            }
+        }
+        return 0L;
+    }
+
+    static boolean isOpeningTitle(String title) {
+        return title != null && OPENING_PATTERN.matcher(title.toLowerCase(Locale.ROOT)).find();
+    }
+
+    static boolean isEndingTitle(String title) {
+        return title != null && ENDING_PATTERN.matcher(title.toLowerCase(Locale.ROOT)).find();
+    }
+}

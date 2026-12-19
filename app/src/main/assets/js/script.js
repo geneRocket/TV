@@ -12,6 +12,14 @@ function push() {
     doAction('push', { url: $('#push_url').val() });
 }
 
+function pushRefresh(type) {
+    doAction('refresh', { type: type, path: $('#push_url').val() });
+}
+
+function control(cmd) {
+    doAction('control', { cmd: cmd });
+}
+
 function setting() {
     doAction('setting', { text: $('#setting_text').val(), name: $('#setting_name').val() });
 }

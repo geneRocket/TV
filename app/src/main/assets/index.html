@@ -53,7 +53,20 @@
                                     </div>
                                 </div>
                                 <div style="text-align: center;margin-top: 16px;">
-                                    <button onclick="push(); return false;" class="weui-cell__control weui-btn weui-btn_default weui-vcode-btn">確定</button>
+                                    <button onclick="push(); return false;" class="weui-cell__control weui-btn weui-btn_default weui-vcode-btn">推送播放</button>
+                                    <button onclick="pushRefresh('subtitle'); return false;" class="weui-cell__control weui-btn weui-btn_default weui-vcode-btn">推送字幕</button>
+                                    <button onclick="pushRefresh('danmaku'); return false;" class="weui-cell__control weui-btn weui-btn_default weui-vcode-btn">推送彈幕</button>
+                                </div>
+                                <div style="text-align: center;margin-top: 16px;">
+                                    <button onclick="control('seek_back'); return false;" class="weui-btn weui-btn_mini weui-btn_default">-15s</button>
+                                    <button onclick="control('toggle'); return false;" class="weui-btn weui-btn_mini weui-btn_primary">播放/暫停</button>
+                                    <button onclick="control('seek_fwd'); return false;" class="weui-btn weui-btn_mini weui-btn_default">+15s</button>
+                                </div>
+                                <div style="text-align: center;margin-top: 10px;">
+                                    <button onclick="control('speed_down'); return false;" class="weui-btn weui-btn_mini weui-btn_default">減速</button>
+                                    <button onclick="control('speed_up'); return false;" class="weui-btn weui-btn_mini weui-btn_default">加速</button>
+                                    <button onclick="control('sub_delay_minus'); return false;" class="weui-btn weui-btn_mini weui-btn_default">字幕-0.5s</button>
+                                    <button onclick="control('sub_delay_plus'); return false;" class="weui-btn weui-btn_mini weui-btn_default">字幕+0.5s</button>
                                 </div>
                             </div>
                         </div>

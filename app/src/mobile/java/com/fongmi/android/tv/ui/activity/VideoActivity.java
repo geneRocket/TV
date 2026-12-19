@@ -231,7 +231,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }, MainThreadExecutor.get());
         mPlaybackFlow.installRecovery(new RecoveryPort(), com.fongmi.android.tv.utils.AppTaskScheduler.get());
         mPlaybackFlow.installSources(new SourceSearchPort());
-        mHistorySession = new VodHistorySession(mPlaybackCoordinator, mPlaybackFlow, mHistoryController, () -> mPage.history());
+        mHistorySession = new VodHistorySession(mPlaybackCoordinator, mPlaybackFlow, mHistoryController, () -> mPage.history(), mPlayers::getChapters);
         mPlaybackLifecycle = new VodPlaybackLifecycle(mPlaybackFlow, new VodPlaybackLifecycle.Port() {
             @Override public void acquireOwnership() { mPlayers.activateAsCurrentPlayer(); }
             @Override public void restoreInitialSelection() { if (mPage.history() != null) onReset(false); }
@@ -267,6 +267,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private Runnable mR3;
     private Runnable mR4;
     private Runnable mR6;
+    private com.fongmi.android.tv.player.vod.SourceSwitchCarryOver mCarryOver;
     private Clock mClock;
     private PiP mPiP;
 
@@ -812,6 +813,9 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         setOther(mBinding.other, item);
         setArtwork(item.getVodPic());
         loadRecommendations(item);
+        if (!isSourceSwitching() && mQuickAdapter.isEmpty() && !TextUtils.isEmpty(item.getVodName())) {
+            initSearch(item.getVodName(), false);
+        }
         mUiCallbacks.remove(mR4);
         checkHistory(item);
     }
@@ -1569,6 +1573,11 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void applyHistory(History history) {
         mPage.history(history);
+        if (mCarryOver != null) {
+            mCarryOver.applyToHistory(mPage.history());
+            mCarryOver.applyToPlayer(mPlayers);
+            mCarryOver = null;
+        }
         mPlaybackFlow.resetHistoryGate();
         mBinding.control.action.opening.setText(mPage.history().getOpening() == 0 ? getString(R.string.play_op) : mPlayers.stringToTime(mPage.history().getOpening()));
         mBinding.control.action.ending.setText(mPage.history().getEnding() == 0 ? getString(R.string.play_ed) : mPlayers.stringToTime(mPage.history().getEnding()));
@@ -1658,7 +1667,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         Episode current = mEpisodeAdapter != null && !mEpisodeAdapter.isEmpty() ? getEpisode() : null;
         String name = PlaybackSubtitleLauncher.name(getName(), current == null ? "" : current.getName(), getTitle());
         PlaybackSubtitleLauncher.show(this, mUiCallbacks, view, name, isFullscreen(),
-                () -> mPlaybackFlow.acceptsRequest(request), this::setSubtitle);
+                () -> mPlaybackFlow.acceptsRequest(request), mPlayers, this::setSubtitle);
     }
 
     @Override
@@ -1844,6 +1853,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void markBrokenCurrent(ErrorEvent event) {
         if (event == null || (!event.isUrl() && !event.isExtract() && !event.isTimeout())) return;
+        com.fongmi.android.tv.player.SourceHealthRegistry.get().recordFailure(getKey());
         String key = getBrokenKey();
         if (!TextUtils.isEmpty(key)) mBroken.add(key);
     }
@@ -1908,6 +1918,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             }
         }
         @Override public void beginSourceSwitch() {
+            if (mCarryOver == null) mCarryOver = com.fongmi.android.tv.player.vod.SourceSwitchCarryOver.capture(mPage.history(), mPlayers);
             mPlaybackFlow.sourceSwitch().search(getCurrentSwitchEpisode(), getFlag());
             mPlaybackFlow.intent().keepCurrentPositionOnNextPlay();
         }
@@ -1970,6 +1981,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         Notify.show(getString(R.string.play_switch_site, item.getSiteName()));
         mBroken.add(getBrokenKey());
         mSiteSearch.markSelected();
+        if (mCarryOver == null) mCarryOver = com.fongmi.android.tv.player.vod.SourceSwitchCarryOver.capture(mPage.history(), mPlayers);
         mPlaybackFlow.sourceSwitch().search(getCurrentSwitchEpisode(), getFlag());
         mPlaybackFlow.sourceSwitch().startLoading();
         mPlaybackFlow.intent().keepCurrentPositionOnNextPlay();

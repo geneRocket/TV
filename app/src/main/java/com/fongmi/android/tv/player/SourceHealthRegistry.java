@@ -1,0 +1,157 @@
+package com.fongmi.android.tv.player;
+
+import com.fongmi.android.tv.utils.ThreadPools;
+import com.github.catvod.net.OkHttp;
+
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.URI;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+
+/** Tracks per-source latency and failure counts so fast healthy sources rank first and broken ones sink. */
+public final class SourceHealthRegistry {
+
+    private static final long UNKNOWN_LATENCY_MS = 5_000L;
+    private static final long FAILURE_PENALTY = 10_000L;
+    private static final long PROBE_COOLDOWN_MS = 60_000L;
+    private static final SourceHealthRegistry INSTANCE = new SourceHealthRegistry();
+
+    public static SourceHealthRegistry get() {
+        return INSTANCE;
+    }
+
+    private final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();
+
+    public void recordSuccess(String key, long latencyMs) {
+        if (key == null || key.isEmpty()) return;
+        long clamped = Math.max(1L, Math.min(latencyMs, 9_999L));
+        entries.compute(key, (k, existing) -> {
+            Entry next = existing == null ? new Entry() : existing;
+            next.latencyMs = clamped;
+            next.failures = 0;
+            next.probedAt = System.currentTimeMillis();
+            return next;
+        });
+    }
+
+    public void recordFailure(String key) {
+        if (key == null || key.isEmpty()) return;
+        entries.compute(key, (k, existing) -> {
+            Entry next = existing == null ? new Entry() : existing;
+            next.failures = Math.min(next.failures + 1, 100);
+            next.probedAt = System.currentTimeMillis();
+            return next;
+        });
+    }
+
+    public long latencyMs(String key) {
+        if (key == null || key.isEmpty()) return -1L;
+        Entry entry = entries.get(key);
+        return entry == null ? -1L : entry.latencyMs;
+    }
+
+    public int failures(String key) {
+        if (key == null || key.isEmpty()) return 0;
+        Entry entry = entries.get(key);
+        return entry == null ? 0 : entry.failures;
+    }
+
+    public long scoreRank(String key) {
+        if (key == null || key.isEmpty()) return UNKNOWN_LATENCY_MS;
+        Entry entry = entries.get(key);
+        if (entry == null) return UNKNOWN_LATENCY_MS;
+        long base = entry.latencyMs < 0 ? UNKNOWN_LATENCY_MS : entry.latencyMs;
+        return entry.failures * FAILURE_PENALTY + base;
+    }
+
+    public int bestIndex(List<String> keys, int currentIndex) {
+        if (keys == null || keys.isEmpty()) return 0;
+        int safeCurrent = Math.max(0, Math.min(currentIndex, keys.size() - 1));
+        int best = safeCurrent;
+        long bestRank = scoreRank(keys.get(safeCurrent));
+        for (int i = 0; i < keys.size(); i++) {
+            long rank = scoreRank(keys.get(i));
+            if (rank < bestRank) {
+                bestRank = rank;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    public void probeAll(List<String> urls, Map<String, String> headers, long timeoutMs) {
+        probeAll(urls, headers, timeoutMs, ThreadPools.search());
+    }
+
+    public void probeAll(List<String> urls, Map<String, String> headers, long timeoutMs, Executor executor) {
+        if (urls == null || urls.size() <= 1 || executor == null) return;
+        long now = System.currentTimeMillis();
+        for (String url : urls) {
+            if (url == null || url.isEmpty()) continue;
+            Entry existing = entries.get(url);
+            if (existing != null && now - existing.probedAt < PROBE_COOLDOWN_MS) continue;
+            executor.execute(() -> probeUrl(url, headers, timeoutMs));
+        }
+    }
+
+    public long probeUrl(String url, Map<String, String> headers, long timeoutMs) {
+        if (url == null || url.isEmpty()) return -1L;
+        long start = System.currentTimeMillis();
+        try {
+            if (url.startsWith("http://") || url.startsWith("https://")) {
+                OkHttpClient client = OkHttp.client().newBuilder()
+                        .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                        .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                        .build();
+                Request.Builder builder = new Request.Builder().url(url).header("Range", "bytes=0-0");
+                if (headers != null) {
+                    for (Map.Entry<String, String> header : headers.entrySet()) {
+                        if (header.getKey() != null && header.getValue() != null) {
+                            builder.header(header.getKey(), header.getValue());
+                        }
+                    }
+                }
+                try (Response response = client.newCall(builder.build()).execute()) {
+                    if (response.isSuccessful() || response.code() == 206) {
+                        long elapsed = System.currentTimeMillis() - start;
+                        recordSuccess(url, elapsed);
+                        return elapsed;
+                    }
+                }
+                recordFailure(url);
+                return -1L;
+            }
+            URI uri = URI.create(url);
+            if (uri.getHost() != null && !uri.getHost().isEmpty()) {
+                int port = uri.getPort() > 0 ? uri.getPort() : ("rtsp".equalsIgnoreCase(uri.getScheme()) ? 554 : 1935);
+                try (Socket socket = new Socket()) {
+                    socket.connect(new InetSocketAddress(uri.getHost(), port), (int) timeoutMs);
+                    long elapsed = System.currentTimeMillis() - start;
+                    recordSuccess(url, elapsed);
+                    return elapsed;
+                }
+            }
+        } catch (Throwable ignored) {
+            recordFailure(url);
+        }
+        return -1L;
+    }
+
+    public void clear() {
+        entries.clear();
+    }
+
+    private static final class Entry {
+        volatile long latencyMs = -1L;
+        volatile int failures;
+        volatile long probedAt;
+    }
+}

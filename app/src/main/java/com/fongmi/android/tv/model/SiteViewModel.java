@@ -12,6 +12,7 @@ import com.fongmi.android.tv.bean.Danmu;
 import com.fongmi.android.tv.bean.Episode;
 import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
+import com.fongmi.android.tv.player.SourceHealthRegistry;
 import com.fongmi.android.tv.exception.ExtractException;
 import com.fongmi.android.tv.player.Source;
 import com.fongmi.android.tv.repository.SpiderRepository;
@@ -175,8 +176,14 @@ public class SiteViewModel extends BaseSiteViewModel {
         });
         if (cleared || cancelledSearchTokens.contains(ownerToken)) calls.close();
         Result result;
+        long start = System.currentTimeMillis();
         try {
             result = calls.call(() -> SpiderRepository.get().searchContent(site, query, quick, "1", call -> trackSearchCall(ownerToken, call)));
+            long elapsed = System.currentTimeMillis() - start;
+            if (result != null && !result.getList().isEmpty()) SourceHealthRegistry.get().recordSuccess(site.getKey(), elapsed);
+        } catch (Throwable error) {
+            SourceHealthRegistry.get().recordFailure(site.getKey());
+            throw error;
         } finally {
             searchScopes.computeIfPresent(ownerToken, (key, scopes) -> {
                 scopes.remove(calls);

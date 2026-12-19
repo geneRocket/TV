@@ -498,7 +498,7 @@ public class CastActivity extends BaseActivity implements com.fongmi.android.tv.
         mUiCallbacks.post(this::hideControl, 200);
         SubtitleView view = mPlayers.isIjk() ? getIjk().getSubtitleView() : getExo().getSubtitleView();
         PlaybackSubtitleLauncher.show(this, mUiCallbacks, view, "", true,
-                () -> mPlaybackFlow.accepts(request), mPlayers::setSub);
+                () -> mPlaybackFlow.accepts(request), mPlayers, mPlayers::setSub);
     }
 
     @Override

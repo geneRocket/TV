@@ -1,0 +1,53 @@
+package com.fongmi.android.tv.player;
+
+import org.junit.Before;
+import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+public class SourceHealthRegistryTest {
+
+    @Before
+    public void setUp() {
+        SourceHealthRegistry.get().clear();
+    }
+
+    @Test
+    public void ranksFastHealthySourcesAheadOfUntestedAndBrokenOnes() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        registry.recordFailure("broken");
+        registry.recordSuccess("slow", 450);
+        registry.recordSuccess("fast", 45);
+
+        assertTrue(registry.scoreRank("fast") < registry.scoreRank("slow"));
+        assertTrue(registry.scoreRank("slow") < registry.scoreRank("untested"));
+        assertTrue(registry.scoreRank("untested") < registry.scoreRank("broken"));
+    }
+
+    @Test
+    public void bestIndexSelectsFastestHealthyLine() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        List<String> lines = Arrays.asList("http://line1", "http://line2", "http://line3");
+        registry.recordFailure("http://line1");
+        registry.recordSuccess("http://line2", 300);
+        registry.recordSuccess("http://line3", 60);
+
+        assertEquals(2, registry.bestIndex(lines, 0));
+    }
+
+    @Test
+    public void recordingSuccessClearsPreviousFailures() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        registry.recordFailure("siteA");
+        registry.recordFailure("siteA");
+        assertEquals(2, registry.failures("siteA"));
+
+        registry.recordSuccess("siteA", 80);
+        assertEquals(0, registry.failures("siteA"));
+        assertEquals(80, registry.latencyMs("siteA"));
+    }
+}

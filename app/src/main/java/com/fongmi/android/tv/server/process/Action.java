@@ -68,8 +68,51 @@ public class Action implements Process {
         else if ("search".equals(param)) onSearch(params);
         else if ("setting".equals(param)) onSetting(params);
         else if ("refresh".equals(param)) onRefresh(params);
+        else if ("control".equals(param)) onControl(params);
+        else if ("status".equals(param)) return onStatus();
         else if ("transmit".equals(param)) onTransmit(params, files);
         return Nano.success();
+    }
+
+    private void onControl(Map<String, String> params) {
+        String cmd = params.get("cmd");
+        PlaybackController player = Server.get().getPlayer();
+        if (player == null || TextUtils.isEmpty(cmd)) return;
+        App.post(() -> {
+            switch (cmd) {
+                case "play": player.play(); break;
+                case "pause": player.pause(); break;
+                case "toggle": if (player.isPlaying()) player.pause(); else player.play(); break;
+                case "seek_back": player.seekTo(-15000); break;
+                case "seek_fwd": player.seekTo(15000); break;
+                case "speed_up": player.addSpeed(0.25f); break;
+                case "speed_down": player.subSpeed(0.25f); break;
+                case "sub_delay_minus":
+                    if (player.supportsSubtitleDelay()) {
+                        long delay = player.addSubtitleDelay(-500);
+                        Notify.show(String.format(Locale.US, "字幕时间轴: %+.1fs", delay / 1000.0));
+                    }
+                    break;
+                case "sub_delay_plus":
+                    if (player.supportsSubtitleDelay()) {
+                        long delay = player.addSubtitleDelay(500);
+                        Notify.show(String.format(Locale.US, "字幕时间轴: %+.1fs", delay / 1000.0));
+                    }
+                    break;
+            }
+        });
+    }
+
+    private NanoHTTPD.Response onStatus() {
+        PlaybackController player = Server.get().getPlayer();
+        com.google.gson.JsonObject status = new com.google.gson.JsonObject();
+        status.addProperty("active", player != null && !player.isEmpty());
+        status.addProperty("playing", player != null && player.isPlaying());
+        status.addProperty("position", player != null ? player.getPosition() : 0L);
+        status.addProperty("duration", player != null ? player.getDuration() : 0L);
+        status.addProperty("speed", player != null ? player.getSpeed() : 1.0f);
+        status.addProperty("subtitleDelay", player != null ? player.getSubtitleDelay() : 0L);
+        return Nano.success(status.toString());
     }
 
     private void onSearch(Map<String, String> params) {
