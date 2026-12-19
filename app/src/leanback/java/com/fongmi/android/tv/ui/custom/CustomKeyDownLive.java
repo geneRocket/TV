@@ -24,6 +24,7 @@ public class CustomKeyDownLive extends GestureDetector.SimpleOnGestureListener {
     private final Listener listener;
     private int holdTime;
     private boolean isMoveAdd;
+    private boolean menuTriggered;
 
     private final Runnable runnable = new Runnable() {
         @Override
@@ -67,15 +68,25 @@ public class CustomKeyDownLive extends GestureDetector.SimpleOnGestureListener {
             if (Setting.isInvert()) listener.onKeyUp();
             else listener.onKeyDown();
         } else if (event.getAction() == KeyEvent.ACTION_UP && KeyUtil.isLeftKey(event)) {
-            listener.onKeyLeft(holdTime);
+            int delta = holdTime;
+            holdTime = 0;
+            listener.onKeyLeft(delta);
         } else if (event.getAction() == KeyEvent.ACTION_UP && KeyUtil.isRightKey(event)) {
-            listener.onKeyRight(holdTime);
+            int delta = holdTime;
+            holdTime = 0;
+            listener.onKeyRight(delta);
         } else if (event.getAction() == KeyEvent.ACTION_UP && KeyUtil.isDigitKey(event)) {
             onKeyDown(event.getKeyCode());
         } else if (event.getAction() == KeyEvent.ACTION_UP && KeyUtil.isEnterKey(event)) {
-            listener.onKeyCenter();
-        } else if (KeyUtil.isMenuKey(event) || event.isLongPress() && KeyUtil.isEnterKey(event)) {
+            if (menuTriggered) menuTriggered = false;
+            else listener.onKeyCenter();
+        } else if (event.getAction() == KeyEvent.ACTION_UP && KeyUtil.isMenuKey(event)) {
             listener.onMenu();
+        } else if (event.isLongPress() && KeyUtil.isEnterKey(event)) {
+            if (!menuTriggered) {
+                menuTriggered = true;
+                listener.onMenu();
+            }
         }
     }
 
@@ -146,6 +157,7 @@ public class CustomKeyDownLive extends GestureDetector.SimpleOnGestureListener {
         Util.cancelGesture(detector);
         App.removeCallbacks(runnable);
         text.setLength(0);
+        menuTriggered = false;
         resetTime();
     }
 

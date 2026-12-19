@@ -825,7 +825,9 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         boolean isHomeFragment = mBinding.pager.getCurrentItem() == 0;
+        boolean up = event.getAction() == KeyEvent.ACTION_UP;
         if (isHomeFragment && KeyUtil.isMenuKey(event)) {
+            if (!up) return true;
             if (Setting.getHomeMenuKey() == 0) MenuDialog.create(this).show();
             else if (Setting.getHomeMenuKey() == 1) SiteDialog.create(this).show();
             else if (Setting.getHomeMenuKey() == 2) HistoryDialog.create(this).type(0).show();
@@ -838,7 +840,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
             return true;
         }
         if (!isHomeFragment && KeyUtil.isMenuKey(event)) {
-            updateFilter((Class) mAdapter.get(mBinding.pager.getCurrentItem()));
+            if (up) updateFilter((Class) mAdapter.get(mBinding.pager.getCurrentItem()));
             return true;
         }
         if (!isHomeFragment && KeyUtil.isBackKey(event) && event.isLongPress() && getFragment().goRoot()) setCoolDown();

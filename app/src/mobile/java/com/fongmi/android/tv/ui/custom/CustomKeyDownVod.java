@@ -107,7 +107,7 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
 
     @Override
     public boolean onScroll(@NonNull MotionEvent e1, @NonNull MotionEvent e2, float distanceX, float distanceY) {
-        if (isEdge(e1) || lock) return true;
+        if (e1 == null || isEdge(e1) || lock) return true;
         float deltaX = e2.getX() - e1.getX();
         float deltaY = e1.getY() - e2.getY();
         if (touch) checkFunc(distanceX, distanceY, e2);
@@ -155,6 +155,7 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
 
     private void setBright(float deltaY) {
         int height = videoView.getMeasuredHeight();
+        if (height <= 0) return;
         float brightness = deltaY * 2 / height + bright;
         if (brightness < 0) brightness = 0f;
         if (brightness > 1.0f) brightness = 1.0f;
@@ -166,6 +167,7 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
 
     private void setVolume(float deltaY) {
         int height = videoView.getMeasuredHeight();
+        if (height <= 0) return;
         int maxVolume = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         float deltaV = deltaY * 2 / height * maxVolume;
         float index = volume + deltaV;

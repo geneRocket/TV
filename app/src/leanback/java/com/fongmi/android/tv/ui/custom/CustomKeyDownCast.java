@@ -66,8 +66,10 @@ public class CustomKeyDownCast extends GestureDetector.SimpleOnGestureListener {
         } else if (event.getAction() == KeyEvent.ACTION_UP && KeyUtil.isEnterKey(event)) {
             listener.onKeyCenter();
         } else if (event.isLongPress() && KeyUtil.isUpKey(event)) {
-            listener.onSpeedUp();
-            changeSpeed = true;
+            if (!changeSpeed) {
+                listener.onSpeedUp();
+                changeSpeed = true;
+            }
         }
     }
 

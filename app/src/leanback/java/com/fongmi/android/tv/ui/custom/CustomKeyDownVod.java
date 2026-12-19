@@ -53,8 +53,20 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
 
     public boolean onTouchEvent(MotionEvent e) {
         if (!full) return false;
-        if (changeBright && e.getAction() == MotionEvent.ACTION_UP) listener.onBrightEnd();
-        if (changeVolume && e.getAction() == MotionEvent.ACTION_UP) listener.onVolumeEnd();
+        if (e.getAction() == MotionEvent.ACTION_CANCEL) {
+            release();
+            return detector.onTouchEvent(e);
+        }
+        if (e.getAction() == MotionEvent.ACTION_UP) {
+            if (changeBright) {
+                listener.onBrightEnd();
+                changeBright = false;
+            }
+            if (changeVolume) {
+                listener.onVolumeEnd();
+                changeVolume = false;
+            }
+        }
         return detector.onTouchEvent(e);
     }
 
@@ -93,8 +105,10 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
         } else if (event.getAction() == KeyEvent.ACTION_UP && KeyUtil.isEnterKey(event)) {
             listener.onKeyCenter();
         } else if (event.isLongPress() && KeyUtil.isUpKey(event)) {
-            listener.onSpeedUp();
-            changeSpeed = true;
+            if (!changeSpeed) {
+                listener.onSpeedUp();
+                changeSpeed = true;
+            }
         }
     }
 
@@ -111,7 +125,7 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
 
     @Override
     public boolean onScroll(@NonNull MotionEvent e1, @NonNull MotionEvent e2, float distanceX, float distanceY) {
-        if (!full) return false;
+        if (!full || e1 == null) return false;
         float deltaY = e1.getY() - e2.getY();
         if (touch) checkFunc(distanceX, distanceY, e2);
         if (changeBright) setBright(deltaY);
@@ -167,6 +181,7 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
 
     private void setBright(float deltaY) {
         int height = videoView.getMeasuredHeight();
+        if (height <= 0) return;
         if (bright == -1.0f) bright = 0.5f;
         float brightness = deltaY * 2 / height + bright;
         if (brightness < 0) brightness = 0f;
@@ -179,6 +194,7 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
 
     private void setVolume(float deltaY) {
         int height = videoView.getMeasuredHeight();
+        if (height <= 0) return;
         int maxVolume = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         float deltaV = deltaY * 2 / height * maxVolume;
         float index = volume + deltaV;
