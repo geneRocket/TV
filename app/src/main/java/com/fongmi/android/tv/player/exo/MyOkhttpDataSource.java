@@ -332,7 +332,7 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
             throw new InvalidContentTypeException(contentType, dataSpec);
         }
 
-        if (shouldFilterM3u8(dataSpec, contentType)) {
+        if (responseCode == 200 && shouldFilterM3u8(dataSpec, contentType)) {
             byte[] bodyBytes;
             try {
                 bodyBytes = readM3u8ForFilter(castNonNull(responseByteStream));

@@ -880,12 +880,10 @@ public final class M3u8AdFilter {
                 cueAdHasClosingTag = false;
             }
             if (cueAdOpen) {
-                if (cueAdOpen) {
-                    cueAdSegments++;
-                    if (cueAdSeconds > 0) {
-                        cueAdSeconds = nextRemaining(cueAdSeconds, record.duration);
-                        if (cueAdSeconds <= 0) cueAdOpen = false;
-                    }
+                cueAdSegments++;
+                if (cueAdSeconds > 0) {
+                    cueAdSeconds = nextRemaining(cueAdSeconds, record.duration);
+                    if (cueAdSeconds <= 0) cueAdOpen = false;
                 }
                 pendingAdSignal = false;
                 continue;
@@ -1893,6 +1891,7 @@ public final class M3u8AdFilter {
         if (lower.startsWith("#ext-x-scte35")) return true;
         if (lower.startsWith("#ext-x-splicepoint-scte35")) return true;
         if (lower.startsWith("#ext-x-asset:")) return true;
+        if (lower.startsWith("#ext-x-ad-end")) return false;
         if (lower.startsWith("#ext-x-ad")) return true;
         if (lower.startsWith("#ext-x-vast")) return true;
         if (lower.startsWith("#ext-x-vmap")) return true;
@@ -2079,6 +2078,7 @@ public final class M3u8AdFilter {
         if (lower.startsWith("#ext-x-scte35")) return true;
         if (lower.startsWith("#ext-x-splicepoint-scte35")) return true;
         if (lower.startsWith("#ext-x-asset:")) return true;
+        if (lower.startsWith("#ext-x-ad-end")) return false;
         if (lower.startsWith("#ext-x-ad")) return true;
         if (lower.startsWith("#ext-x-vast")) return true;
         if (lower.startsWith("#ext-x-vmap")) return true;
@@ -2361,6 +2361,7 @@ public final class M3u8AdFilter {
 
     private static boolean isLikelySegmentResource(String uri) {
         String path = stripQueryAndFragment(uri);
+        if (isSubtitleUri(path)) return false;
 
         return path.endsWith(".ts")
                 || path.endsWith(".m4s")
@@ -2376,7 +2377,7 @@ public final class M3u8AdFilter {
                 || path.endsWith(".mpg")
                 || path.endsWith(".jpg")
                 || path.endsWith(".jpeg")
-                || path.endsWith(".vtt") == false && path.contains("/seg")
+                || path.contains("/seg")
                 || path.contains("/segment")
                 || path.contains("/chunk")
                 || path.contains("/part");

@@ -2173,4 +2173,33 @@ public class M3u8AdFilterTest {
         assertTrue(filtered.contains(widevineKey));
         assertTrue(filtered.contains(playreadyKey));
     }
+
+    @Test
+    public void inlineAdEndTagDoesNotDropFollowingContentSegment() {
+        String playlist = "#EXTM3U\n#EXT-X-TARGETDURATION:5\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+                + segment(5, "main0.ts")
+                + "#EXT-X-AD-START\n"
+                + segment(5, "ads/ad.ts")
+                + "#EXTINF:5,\n#EXT-X-AD-END\nmain1.ts\n"
+                + segment(5, "main2.ts")
+                + "#EXT-X-ENDLIST\n";
+        String filtered = filter(playlist);
+        assertFalse(filtered.contains("ads/ad.ts"));
+        assertTrue(filtered.contains("main0.ts"));
+        assertTrue(filtered.contains("main1.ts"));
+        assertTrue(filtered.contains("main2.ts"));
+    }
+
+    @Test
+    public void subtitleUriUnderSegmentOrPartPathIsNotTreatedAsAdSegment() {
+        String playlist = "#EXTM3U\n#EXT-X-TARGETDURATION:5\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+                + segment(5, "main0.ts")
+                + segment(5, "https://cdn.example/segment/ads/en.vtt")
+                + segment(5, "https://cdn.example/part/ads/en.vtt")
+                + segment(5, "main1.ts")
+                + "#EXT-X-ENDLIST\n";
+        String filtered = filter(playlist);
+        assertTrue(filtered.contains("https://cdn.example/segment/ads/en.vtt"));
+        assertTrue(filtered.contains("https://cdn.example/part/ads/en.vtt"));
+    }
 }

@@ -70,7 +70,7 @@ final class MpvHttpBridge extends NanoHTTPD {
             String type = upstream.header("Content-Type", "application/octet-stream");
             InputStream stream = body.byteStream();
             long length = body.contentLength();
-            if (upstream.isSuccessful() && range == null && M3u8AdFilter.isLikelyM3u8(type, upstream.request().url().toString())) {
+            if (upstream.code() == 200 && range == null && M3u8AdFilter.isLikelyM3u8(type, upstream.request().url().toString())) {
                 ByteArrayOutputStream buffer = new ByteArrayOutputStream();
                 byte[] chunk = new byte[8192];
                 int n;
@@ -84,6 +84,7 @@ final class MpvHttpBridge extends NanoHTTPD {
                     }
                 }
                 String playlist = new String(bytes, StandardCharsets.UTF_8);
+                if (!playlist.isEmpty() && playlist.charAt(0) == '\uFEFF') playlist = playlist.substring(1);
                 if (playlist.trim().startsWith("#EXTM3U")) bytes = MpvPlaylist.rewrite(playlist, base, this::wrap).getBytes(StandardCharsets.UTF_8);
                 upstream.close();
                 stream = new ByteArrayInputStream(bytes);
