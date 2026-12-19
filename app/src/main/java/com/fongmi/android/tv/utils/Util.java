@@ -37,7 +37,7 @@ import java.util.regex.Pattern;
 public class Util {
 
     private static final Pattern PATTERN_DIGIT = Pattern.compile("\\D+");
-    private static final Pattern PATTERN_VERSION = Pattern.compile("(?i)(mp4|H264|H265|720p|1080p|2160p|4K)");
+    private static final Pattern PATTERN_VERSION = Pattern.compile("(?i)(mp4|H264|H265|x264|x265|720p|1080p|2160p|2K|4K|8K)");
 
     public static void cancelGesture(GestureDetector detector) {
         if (detector == null) return;

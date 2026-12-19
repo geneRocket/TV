@@ -98,6 +98,13 @@ public class JarCacheTest {
         assertArrayEquals(valid, Files.readAllBytes(legacy.toPath()));
     }
 
+    @Test public void invalidRemoteMd5ResponseFallsBackToEmptyForVerifiedCacheReuse() {
+        assertEquals("", JarLoader.sanitizeRemoteMd5("<html>404 Not Found</html>"));
+        assertEquals("", JarLoader.sanitizeRemoteMd5("   "));
+        assertEquals("", JarLoader.sanitizeRemoteMd5(null));
+        assertEquals("d41d8cd98f00b204e9800998ecf8427e", JarLoader.sanitizeRemoteMd5("  d41d8cd98f00b204e9800998ecf8427e\n"));
+    }
+
     @Test public void validUpdateReplacesReadOnlyCacheAndChecksMd5() throws Exception {
         File target = folder.newFile();
         Files.write(target.toPath(), new byte[]{1});

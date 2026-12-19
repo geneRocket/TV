@@ -89,6 +89,28 @@ public class ScopedPersistenceTest {
         assertEquals(2, storage.get(10).size());
     }
 
+    @Test public void loadedHistoryAggregatesSameNormalizedTitleKeepingNewest() {
+        MemoryPersistence db = new MemoryPersistence();
+        HistoryStorage storage = storage(db, new ArrayList<>(), new AtomicInteger());
+        History older = MemoryPersistence.entry(10, "siteA", 120000);
+        older.setVodName("斗破苍穹");
+        older.setCreateTime(1000L);
+        History newer = MemoryPersistence.entry(10, "siteB", 240000);
+        newer.setVodName("斗破苍穹 4K 蓝光");
+        newer.setCreateTime(2000L);
+        History other = MemoryPersistence.entry(10, "siteC", 60000);
+        other.setVodName("凡人修仙传");
+        other.setCreateTime(1500L);
+        storage.save(older);
+        storage.save(newer);
+        storage.save(other);
+
+        List<History> loaded = storage.getLoaded(PersistenceScope.single(10));
+        assertEquals(2, loaded.size());
+        assertEquals(newer.getKey(), loaded.get(0).getKey());
+        assertEquals(other.getKey(), loaded.get(1).getKey());
+    }
+
     @Test public void explicitEpisodeKeepsItsSelectionAndStartsWithoutOtherEpisodeProgress() {
         MemoryPersistence db = new MemoryPersistence();
         HistoryStorage storage = storage(db, new ArrayList<>(), new AtomicInteger());

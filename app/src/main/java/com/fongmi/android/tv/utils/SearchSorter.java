@@ -14,16 +14,9 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.function.Supplier;
 
 public final class SearchSorter {
-
-    private static final Pattern TITLE_SEPARATORS = Pattern.compile("[\\p{P}\\p{Z}\\s]+");
-    private static final String QUALITY_LABEL = "(?:4k|8k|2160p|1080p|720p|uhd|hdr|蓝光|超清|高清|原盘|完整版)";
-    private static final Pattern TITLE_QUALITY = Pattern.compile("(?i)[\\p{P}\\p{Z}\\s&&[^\\p{Pe}\\p{Pf}]]+" + QUALITY_LABEL
-            + "(?:[\\p{P}\\p{Z}\\s]+" + QUALITY_LABEL + ")*[\\p{P}\\p{Z}\\s]*$");
-    private static final Pattern TITLE_BRACKETED_YEAR = Pattern.compile("[\\p{Z}\\s]*[（(\\[【{][\\p{Z}\\s]*((?:19|20)\\d{2})[\\p{Z}\\s]*[）)\\]】}][\\p{Z}\\s]*$");
 
     private SearchSorter() {
     }
@@ -86,9 +79,9 @@ public final class SearchSorter {
 
     public static boolean matchesDetailFallback(String title, String candidate, String year) {
         if (!matchesTitle(title, candidate)) return false;
-        Matcher expected = TITLE_BRACKETED_YEAR.matcher(TITLE_QUALITY.matcher(title).replaceFirst(""));
+        Matcher expected = TitleNormalizer.searchBracketedYear().matcher(TitleNormalizer.searchQuality().matcher(title).replaceFirst(""));
         if (!expected.find()) return true;
-        Matcher embedded = TITLE_BRACKETED_YEAR.matcher(TITLE_QUALITY.matcher(candidate).replaceFirst(""));
+        Matcher embedded = TitleNormalizer.searchBracketedYear().matcher(TitleNormalizer.searchQuality().matcher(candidate).replaceFirst(""));
         if (embedded.find() && !expected.group(1).equals(embedded.group(1))) return false;
         return year == null || !year.matches("(?:19|20)\\d{2}") || expected.group(1).equals(year);
     }
@@ -110,19 +103,11 @@ public final class SearchSorter {
     }
 
     private static String normalizeTitle(String value) {
-        if (value == null) return "";
-        return TITLE_SEPARATORS.matcher(detailFallbackKeyword(value).toLowerCase(Locale.ROOT)).replaceAll(" ").trim();
+        return TitleNormalizer.normalizeSearchTitle(value, null);
     }
 
     public static String detailFallbackKeyword(String title) {
-        String normalized = title.trim();
-        String previous;
-        do {
-            previous = normalized;
-            normalized = TITLE_BRACKETED_YEAR.matcher(normalized).replaceFirst("").trim();
-            normalized = TITLE_QUALITY.matcher(normalized).replaceFirst("").trim();
-        } while (!normalized.equals(previous));
-        return normalized;
+        return TitleNormalizer.stripSearchMetadata(title);
     }
 
     private static int comparePrepared(Vod left, Vod right, int leftActorRank, int rightActorRank) {

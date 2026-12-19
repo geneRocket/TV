@@ -157,7 +157,7 @@ public class JarLoader {
         synchronized (lock) {
             if (!ownsLock(key, lock)) return;
             if (loaders.containsKey(key)) return;
-            String md5 = md5Url.startsWith("http") ? OkHttp.string(md5Url, 5000).trim() : md5Url;
+            String md5 = md5Url.startsWith("http") ? sanitizeRemoteMd5(OkHttp.string(md5Url, 5000)) : md5Url;
             if (jarUrl.startsWith("http")) {
                 loadHttpJar(key, jarUrl, md5Url, md5, file, lock);
             } else if (jarUrl.startsWith("img+") || jarUrl.startsWith("file")) {
@@ -172,6 +172,12 @@ public class JarLoader {
                 }
             }
         }
+    }
+
+    static String sanitizeRemoteMd5(String value) {
+        if (value == null) return "";
+        String trimmed = value.trim();
+        return trimmed.matches("(?i)[0-9a-f]{32}") ? trimmed : "";
     }
 
     private void loadHttpJar(String key, String url, String checksumUrl, String checksum, File unpinned, Object lock) {

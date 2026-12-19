@@ -69,6 +69,14 @@ public class VodPagePresenterTest {
         assertEquals(1,f.keeps.getVod().get(0).getCid());
         assertFalse(f.page.toggleFavorite(key,1,"site","title","pic")); assertFalse(f.page.hasFavorite(key));
     }
+    @Test public void incognitoModePreservesPreviouslySavedHistory() {
+        Fixture f=new Fixture(); History saved=MemoryPersistence.entry(1,"movie",45000); saved.setVodName("movie"); f.storage.save(saved);
+        f.page.begin("incognito","site@@@movie@@@1",1,"",1,true);
+        f.page.loadHistory(detail(),"incognito"); f.flush();
+        assertNotNull(f.db.history.find(1,saved.getKey()));
+        assertEquals(45000,f.db.history.find(1,saved.getKey()).getPosition());
+        assertEquals(0,f.page.history().getPosition());
+    }
 
     private static Vod detail() {
         Vod vod=new Vod(); vod.setVodName("movie");

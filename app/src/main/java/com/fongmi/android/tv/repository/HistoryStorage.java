@@ -12,10 +12,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-import java.util.regex.Pattern;
-
 import com.fongmi.android.tv.bean.*;
 import com.fongmi.android.tv.utils.PersistedEntryKey;
+import com.fongmi.android.tv.utils.TitleNormalizer;
 
 /** Application-scoped persistence, cache and synchronization implementation for History. */
 public final class HistoryStorage {
@@ -43,9 +42,6 @@ public final class HistoryStorage {
     private final Object QUEUE_LOCK = new Object();
     private static final long REFRESH_THROTTLE_MS = 1000;
     private long lastRefreshAt;
-    private static final Pattern PATTERN_END = Pattern.compile("(?i)[\\s\\p{P}\\p{S}]+$");
-    private static final Pattern PATTERN_VERSION = Pattern.compile("(?i)(?:粤语版|国语版|普通话版|粤语中字|国语中字|国粤双语|双语版|中英双字|中文字幕|中字|粤语|国语|普通话|高清版|hd中字|hd|bd|正片|全集|4k|2160p|1080p|720p|x264|x265|h264|h265|mp4|mkv|m3u8|mp3|avi|flv|wmv|ts|mov)$");
-    private static final Pattern PATTERN_ALL = Pattern.compile("[\\s\\p{P}\\p{S}]+");
 
     public void clearCache() {
         CACHE.clear();
@@ -139,8 +135,22 @@ public final class HistoryStorage {
 
     public List<History> getLoaded(PersistenceScope scope) {
         List<Integer> cids = scope.ids();
-        if (cids.size() == 1) return get(cids.get(0));
-        return copy(withCached(cids, cache(dao.get().find(cids))));
+        List<History> items = cids.size() == 1 ? get(cids.get(0)) : copy(withCached(cids, cache(dao.get().find(cids))));
+        return aggregateByName(items);
+    }
+
+    private List<History> aggregateByName(List<History> items) {
+        Map<String, History> grouped = new LinkedHashMap<>();
+        for (History item : items) {
+            if (item == null) continue;
+            String name = normalizedName(item.getVodName());
+            String groupKey = TextValues.isEmpty(name) ? cacheKey(item.getCid(), item.getKey()) : "name:" + name;
+            History existing = grouped.get(groupKey);
+            if (existing == null || isNewerOrBetterSameVersion(item, existing)) {
+                grouped.put(groupKey, item);
+            }
+        }
+        return new ArrayList<>(grouped.values());
     }
 
     public List<History> get(int cid) {
@@ -170,15 +180,7 @@ public final class HistoryStorage {
     }
 
     private String normalizedName(String name) {
-        if (TextValues.isEmpty(name)) return "";
-        String value = translate.apply(name).trim().toLowerCase(Locale.US);
-        String old;
-        do {
-            old = value;
-            value = PATTERN_END.matcher(value).replaceAll("");
-            value = PATTERN_VERSION.matcher(value).replaceAll("");
-        } while (!old.equals(value));
-        return PATTERN_ALL.matcher(value).replaceAll("");
+        return TitleNormalizer.normalizeHistoryKey(name, translate::apply);
     }
 
     public History find(String key, int fallback) {

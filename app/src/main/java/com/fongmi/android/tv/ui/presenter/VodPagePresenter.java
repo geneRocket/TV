@@ -69,11 +69,10 @@ public final class VodPagePresenter implements AutoCloseable {
         history = repository.prepareDefault(requestedKey, requestedCid, detail, requestedSpeed, requestedMark);
         historyController.beginLoad();
         tasks.submit("history", () -> {
-            History result = cached == null
+            if (privateMode) return repository.prepareDefault(requestedKey, requestedCid, detail, requestedSpeed, requestedMark);
+            return cached == null
                     ? repository.prepareBestMatch(requestedKey, requestedCid, detail, requestedSpeed, requestedMark)
                     : repository.prepare(cached, requestedKey, requestedCid, detail, requestedSpeed, requestedMark);
-            if (privateMode) repository.delete(result);
-            return result;
         }, timeout, loaded -> {
             if (!accepts(expected)) return;
             history = historyController.applyLoaded(history, loaded);
