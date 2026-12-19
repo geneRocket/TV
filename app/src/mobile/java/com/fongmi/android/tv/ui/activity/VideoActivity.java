@@ -650,7 +650,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void renderPlayback(VodPlaybackState state) {
         renderEpisodeSelection(state);
-        mRecommendations.setReady(state.getPhase() == VodPlaybackPhase.READY && !mSeekGesture.isActive());
+        updateRecommendationReadiness();
         if (state.getPhase() == VodPlaybackPhase.RESOLVING || state.getPhase() == VodPlaybackPhase.BUFFERING) {
             if (mSiteSearch != null) mSiteSearch.cancel();
         }
@@ -2413,8 +2413,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void updateRecommendationReadiness() {
-        mRecommendations.setReady(mPlaybackCoordinator != null
-                && mPlaybackFlow.state().getPhase() == VodPlaybackPhase.READY && !mSeekGesture.isActive());
+        mRecommendations.setReady(!mSeekGesture.isActive());
     }
 
     private void loadRecommendations(Vod item) {
