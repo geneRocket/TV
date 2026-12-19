@@ -1,12 +1,15 @@
 package com.fongmi.android.tv.model;
 
+import com.fongmi.android.tv.Constant;
 import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
+import com.fongmi.android.tv.player.SourceHealthRegistry;
 import com.fongmi.android.tv.utils.AppTaskScheduler;
 import com.fongmi.android.tv.utils.TaskScheduler;
 import com.fongmi.android.tv.utils.ThreadPools;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -20,7 +23,7 @@ public final class SiteSearchSession implements AutoCloseable {
 
     private enum Mode { MANUAL, SELECT_FIRST, RECOVERING }
 
-    private static final long SEARCH_TIMEOUT_MS = 30_000;
+    private static final long SEARCH_TIMEOUT_MS = Constant.TIMEOUT_VOD;
 
     interface Backend {
         void search(Site site, String keyword, String token) throws Throwable;
@@ -71,12 +74,20 @@ public final class SiteSearchSession implements AutoCloseable {
         String query = keyword == null ? "" : keyword.trim();
         Map<String, Site> unique = new LinkedHashMap<>();
         if (!query.isEmpty() && sites != null) {
+            SourceHealthRegistry health = SourceHealthRegistry.get();
             for (Site site : sites) {
-                if (site == null || site.getKey().isEmpty() || (auto && !site.isChangeable())) continue;
+                if (site == null || site.getKey().isEmpty()) continue;
+                if (auto && (!site.isChangeable() || health.isCircuitOpen(site.getKey()))) continue;
                 unique.putIfAbsent(site.getKey(), site);
             }
         }
         List<Site> requests = new ArrayList<>(unique.values());
+        if (requests.size() > 1) {
+            SourceHealthRegistry health = SourceHealthRegistry.get();
+            Map<String, Long> healthRanks = new HashMap<>(requests.size());
+            for (Site site : requests) healthRanks.put(site.getKey(), health.scoreRank(site.getKey()));
+            requests.sort((a, b) -> Long.compare(healthRanks.get(a.getKey()), healthRanks.get(b.getKey())));
+        }
         settled = false;
         timedOut = false;
         this.token = SearchRequestToken.next("search");

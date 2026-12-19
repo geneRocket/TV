@@ -456,6 +456,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void applyDetailHistory() {
         if (mPage.history() == null) return;
         if (mCarryOver != null) {
+            mPendingSubtitleDelayMs = mCarryOver.getSubtitleDelayMs();
             mCarryOver.applyToHistory(mPage.history());
             mCarryOver.applyToPlayer(mPlayers);
             mCarryOver = null;
@@ -541,6 +542,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private VodPlaybackCoordinator mPlaybackCoordinator;
     private VodPlaybackFlow mPlaybackFlow;
     private com.fongmi.android.tv.player.vod.SourceSwitchCarryOver mCarryOver;
+    private long mPendingSubtitleDelayMs;
     private VodSessionAdapter mSessionAdapter;
     private VodHistorySession mHistorySession;
     private VodPlaybackLifecycle mPlaybackLifecycle;
@@ -2222,6 +2224,12 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 else showPausedState();
                 break;
             case READY:
+                if (mPendingSubtitleDelayMs != 0) {
+                    if (mPlayers.supportsSubtitleDelay()) {
+                        mPlayers.addSubtitleDelay(mPendingSubtitleDelayMs - mPlayers.getSubtitleDelay());
+                    }
+                    mPendingSubtitleDelayMs = 0L;
+                }
                 showPlayingState();
                 mPlaybackState.onReady();
                 break;
@@ -2403,6 +2411,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void clearSourceSwitch() {
         clearSourceSwitchTimeout();
         mCarryOver = null;
+        mPendingSubtitleDelayMs = 0L;
         mPlaybackFlow.sourceSwitch().clear();
     }
 

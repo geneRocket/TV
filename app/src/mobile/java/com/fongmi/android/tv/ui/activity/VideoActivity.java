@@ -268,6 +268,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private Runnable mR4;
     private Runnable mR6;
     private com.fongmi.android.tv.player.vod.SourceSwitchCarryOver mCarryOver;
+    private long mPendingSubtitleDelayMs;
     private Clock mClock;
     private PiP mPiP;
 
@@ -1578,6 +1579,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void applyHistory(History history) {
         mPage.history(history);
         if (mCarryOver != null) {
+            mPendingSubtitleDelayMs = mCarryOver.getSubtitleDelayMs();
             mCarryOver.applyToHistory(mPage.history());
             mCarryOver.applyToPlayer(mPlayers);
             mCarryOver = null;
@@ -1745,6 +1747,12 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 showDisplayInfo();
                 break;
             case READY:
+                if (mPendingSubtitleDelayMs != 0) {
+                    if (mPlayers.supportsSubtitleDelay()) {
+                        mPlayers.addSubtitleDelay(mPendingSubtitleDelayMs - mPlayers.getSubtitleDelay());
+                    }
+                    mPendingSubtitleDelayMs = 0L;
+                }
                 getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 mBinding.display.titleLayout.setVisibility(View.GONE);
                 clearPlaybackTimeout();
@@ -2007,6 +2015,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void clearSourceSwitch() {
         clearSourceSwitchTimeout();
         mCarryOver = null;
+        mPendingSubtitleDelayMs = 0L;
         mPlaybackFlow.sourceSwitch().clear();
     }
 

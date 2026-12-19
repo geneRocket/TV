@@ -7,6 +7,7 @@ import com.fongmi.android.tv.player.SourceHealthRegistry;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -57,15 +58,21 @@ public final class SearchSorter {
         String targetActor = Objects.toString(actor, "");
         String[] targetActors = splitActors(targetActor);
         Map<Vod, Integer> actorRanks = new IdentityHashMap<>();
+        Map<String, Long> healthRanks = new HashMap<>();
+        SourceHealthRegistry health = SourceHealthRegistry.get();
         return (left, right) -> comparePrepared(left, right,
                 actorRanks.computeIfAbsent(left, item -> actorRank(item, targetActor, targetActors)),
-                actorRanks.computeIfAbsent(right, item -> actorRank(item, targetActor, targetActors)));
+                actorRanks.computeIfAbsent(right, item -> actorRank(item, targetActor, targetActors)),
+                healthRanks.computeIfAbsent(left.getSiteKey(), health::scoreRank),
+                healthRanks.computeIfAbsent(right.getSiteKey(), health::scoreRank));
     }
 
     public static int compare(Vod left, Vod right, String keyword, String actor) {
         String targetActor = Objects.toString(actor, "");
         String[] targetActors = splitActors(targetActor);
-        return comparePrepared(left, right, actorRank(left, targetActor, targetActors), actorRank(right, targetActor, targetActors));
+        SourceHealthRegistry health = SourceHealthRegistry.get();
+        return comparePrepared(left, right, actorRank(left, targetActor, targetActors), actorRank(right, targetActor, targetActors),
+                health.scoreRank(left.getSiteKey()), health.scoreRank(right.getSiteKey()));
     }
 
     /**
@@ -111,13 +118,13 @@ public final class SearchSorter {
         return TitleNormalizer.stripSearchMetadata(title);
     }
 
-    private static int comparePrepared(Vod left, Vod right, int leftActorRank, int rightActorRank) {
+    private static int comparePrepared(Vod left, Vod right, int leftActorRank, int rightActorRank,
+                                       long leftHealthRank, long rightHealthRank) {
         int result = Double.compare(right.getScore(), left.getScore());
         if (result != 0) return result;
         result = Integer.compare(leftActorRank, rightActorRank);
         if (result != 0) return result;
-        SourceHealthRegistry health = SourceHealthRegistry.get();
-        result = Long.compare(health.scoreRank(left.getSiteKey()), health.scoreRank(right.getSiteKey()));
+        result = Long.compare(leftHealthRank, rightHealthRank);
         if (result != 0) return result;
         result = Long.compare(left.getInsertTimestamp(), right.getInsertTimestamp());
         if (result != 0) return result;

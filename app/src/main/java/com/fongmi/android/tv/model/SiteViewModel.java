@@ -182,7 +182,7 @@ public class SiteViewModel extends BaseSiteViewModel {
             long elapsed = System.currentTimeMillis() - start;
             if (result != null && !result.getList().isEmpty()) SourceHealthRegistry.get().recordSuccess(site.getKey(), elapsed);
         } catch (Throwable error) {
-            SourceHealthRegistry.get().recordFailure(site.getKey());
+            if (!isSearchCancelled(ownerToken, error)) SourceHealthRegistry.get().recordFailure(site.getKey());
             throw error;
         } finally {
             searchScopes.computeIfPresent(ownerToken, (key, scopes) -> {
@@ -192,6 +192,12 @@ public class SiteViewModel extends BaseSiteViewModel {
         }
         throwIfInterrupted();
         post(site, result, original, ownerToken);
+    }
+
+    private boolean isSearchCancelled(String ownerToken, Throwable error) {
+        if (cleared || cancelledSearchTokens.contains(ownerToken)) return true;
+        if (error instanceof InterruptedException || error instanceof java.util.concurrent.CancellationException) return true;
+        return error instanceof java.io.IOException && "Canceled".equals(error.getMessage());
     }
 
     private void trackSearchCall(String token, Call call) {
