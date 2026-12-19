@@ -66,7 +66,7 @@ public class Parser extends BaseDanmakuParser {
         String url = UrlUtil.stripTag(UrlUtil.normalize(path, ""));
         Map<String, String> headers = UrlUtil.getTagHeaders(path);
         try {
-            return request(OkHttp.client(Constant.TIMEOUT_PLAY).newCall(new Request.Builder().url(url).headers(Headers.of(headers)).build()));
+            return request(OkHttp.client(Constant.TIMEOUT_DANMU).newCall(new Request.Builder().url(url).headers(Headers.of(headers)).build()));
         } catch (IOException e) {
             return "";
         }

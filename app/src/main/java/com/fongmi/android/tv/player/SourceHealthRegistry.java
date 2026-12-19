@@ -21,6 +21,9 @@ public final class SourceHealthRegistry {
 
     private static final long UNKNOWN_LATENCY_MS = 5_000L;
     private static final long FAILURE_PENALTY = 10_000L;
+    private static final long CIRCUIT_OPEN_PENALTY = 1_000_000L;
+    private static final int CIRCUIT_FAILURE_THRESHOLD = 3;
+    private static final long CIRCUIT_COOLDOWN_MS = 10 * 60_000L;
     private static final long PROBE_COOLDOWN_MS = 60_000L;
     private static final SourceHealthRegistry INSTANCE = new SourceHealthRegistry();
 
@@ -72,12 +75,24 @@ public final class SourceHealthRegistry {
         return entry == null ? 0 : entry.failures;
     }
 
+    public boolean isCircuitOpen(String key) {
+        if (key == null || key.isEmpty()) return false;
+        Entry entry = entries.get(key);
+        return entry != null && isCircuitOpen(entry, System.currentTimeMillis());
+    }
+
+    private static boolean isCircuitOpen(Entry entry, long now) {
+        return entry.failures >= CIRCUIT_FAILURE_THRESHOLD && now - entry.probedAt < CIRCUIT_COOLDOWN_MS;
+    }
+
     public long scoreRank(String key) {
         if (key == null || key.isEmpty()) return UNKNOWN_LATENCY_MS;
         Entry entry = entries.get(key);
         if (entry == null) return UNKNOWN_LATENCY_MS;
         long base = entry.latencyMs < 0 ? UNKNOWN_LATENCY_MS : entry.latencyMs;
-        return entry.failures * FAILURE_PENALTY + base;
+        long penalty = entry.failures * FAILURE_PENALTY;
+        if (isCircuitOpen(entry, System.currentTimeMillis())) penalty += CIRCUIT_OPEN_PENALTY;
+        return penalty + base;
     }
 
     public int bestIndex(List<String> keys, int currentIndex) {
@@ -85,9 +100,13 @@ public final class SourceHealthRegistry {
         int safeCurrent = Math.max(0, Math.min(currentIndex, keys.size() - 1));
         int best = safeCurrent;
         long bestRank = scoreRank(keys.get(safeCurrent));
+        boolean bestOpen = isCircuitOpen(keys.get(safeCurrent));
         for (int i = 0; i < keys.size(); i++) {
-            long rank = scoreRank(keys.get(i));
-            if (rank < bestRank) {
+            String candidate = keys.get(i);
+            boolean open = isCircuitOpen(candidate);
+            long rank = scoreRank(candidate);
+            if ((bestOpen && !open) || (bestOpen == open && rank < bestRank)) {
+                bestOpen = open;
                 bestRank = rank;
                 best = i;
             }

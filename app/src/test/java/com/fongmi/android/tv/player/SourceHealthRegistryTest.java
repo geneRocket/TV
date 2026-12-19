@@ -62,4 +62,23 @@ public class SourceHealthRegistryTest {
         assertEquals(0, registry.failures("http://lineA"));
         assertEquals(120, registry.latencyMs("http://lineA"));
     }
+
+    @Test
+    public void circuitOpensAfterRepeatedFailuresAndSkipsBrokenLine() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        List<String> lines = Arrays.asList("http://broken", "http://untested", "http://fast");
+        registry.recordFailure("http://broken");
+        registry.recordFailure("http://broken");
+        assertTrue(!registry.isCircuitOpen("http://broken"));
+
+        registry.recordFailure("http://broken");
+        assertTrue(registry.isCircuitOpen("http://broken"));
+        assertTrue(registry.scoreRank("http://broken") > registry.scoreRank("http://untested"));
+
+        registry.recordSuccess("http://fast", 50);
+        assertEquals(2, registry.bestIndex(lines, 0));
+
+        registry.clearFailures("http://broken");
+        assertTrue(!registry.isCircuitOpen("http://broken"));
+    }
 }
