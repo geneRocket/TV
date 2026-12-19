@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class AdBlocker {
@@ -51,18 +50,16 @@ public final class AdBlocker {
 
     private static final Set<String> DEFAULT_TOKENS = new HashSet<>(Arrays.asList(
             "ad", "ads", "adv", "advert", "advertising", "commercial", "doubleclick",
-            "gampad", "ima", "vast", "vmap", "preroll", "midroll", "postroll",
-            "adbreak", "adpod", "scte35", "ssai", "csai", "tracking", "beacon",
+            "gampad", "vast", "vmap", "preroll", "midroll", "postroll",
+            "adbreak", "adpod", "scte35", "ssai", "csai",
             "changze", "czzy", "czad", "changzeyun", "changzepiepian",
             "guanggao", "imads", "adjump", "adslice", "slicead", "popad", "popads",
             "splashad", "casino", "gambling", "kudad", "kudianad", "chabo", "chaboad",
             "kaipian", "kaipianad", "piantou", "piantouad", "pianwei", "pianweiad",
-            "paomadeng", "macau", "pujing", "xinpujing", "bet365"
+            "paomadeng", "pujing", "xinpujing", "bet365"
     ));
 
     private static volatile AdsRules rules = AdsRules.empty();
-
-    private static final Pattern PATTERN_TOKEN_SPLIT = Pattern.compile("[^a-z0-9]+");
 
     private AdBlocker() {
     }
@@ -89,13 +86,10 @@ public final class AdBlocker {
     private static boolean matchesConfiguredHost(AdsRules rules, String host) {
         if (TextUtils.isEmpty(host)) return false;
         if (rules.hosts.contains(host)) return true;
-        int index = host.lastIndexOf('.');
-        if (index > 0) {
-            int prev = host.lastIndexOf('.', index - 1);
-            if (prev != -1) {
-                String domain = host.substring(prev + 1);
-                if (rules.hosts.contains(domain)) return true;
-            }
+        int dot = host.indexOf('.');
+        while (dot >= 0 && dot + 1 < host.length()) {
+            if (rules.hosts.contains(host.substring(dot + 1))) return true;
+            dot = host.indexOf('.', dot + 1);
         }
         for (Pattern pattern : rules.hostPatterns) if (pattern.matcher(host).find()) return true;
         return false;
@@ -144,7 +138,7 @@ public final class AdBlocker {
         List<Pattern> patterns = new ArrayList<>(ads.size());
         for (String ad : ads) {
             if (ad == null || ad.trim().isEmpty()) continue;
-            if (hostOnly != isHostRule(ad)) continue;
+            if (hostOnly ? !isHostRule(ad) : (!isRegexRule(ad) && isHostRule(ad))) continue;
             // Legacy configurations use bare regexes as well as literal substrings.
             // Preserve regex escapes such as \\D when accepting either syntax.
             String expression = isRegexRule(ad) ? normalizeRule(ad) : ad.trim();
@@ -229,14 +223,19 @@ public final class AdBlocker {
 
     private static boolean hasToken(String value) {
         if (value == null || value.isEmpty()) return false;
-        Matcher matcher = PATTERN_TOKEN_SPLIT.matcher(value);
         int start = 0;
-        while (matcher.find()) {
-            String token = value.substring(start, matcher.start());
-            if (isAdToken(token)) return true;
-            start = matcher.end();
+        int len = value.length();
+        while (start < len) {
+            int slash = value.indexOf('/', start);
+            int end = slash >= 0 ? slash : len;
+            if (end > start) {
+                String segment = value.substring(start, end);
+                if (isAdToken(segment)) return true;
+            }
+            if (slash < 0) break;
+            start = slash + 1;
         }
-        return isAdToken(value.substring(start));
+        return false;
     }
 
     private static boolean isAdToken(String token) {

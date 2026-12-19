@@ -21,7 +21,6 @@ import okhttp3.ResponseBody;
 
 /** Loopback-only adapter between libmpv and the application's OkHttp network policy. */
 final class MpvHttpBridge extends NanoHTTPD {
-    private static final int LIMIT = 2 * 1024 * 1024;
     private final String token = UUID.randomUUID().toString();
     private final Map<String, String> headers;
     private final okhttp3.HttpUrl origin;
@@ -75,23 +74,20 @@ final class MpvHttpBridge extends NanoHTTPD {
                 ByteArrayOutputStream buffer = new ByteArrayOutputStream();
                 byte[] chunk = new byte[8192];
                 int n;
-                while (buffer.size() <= LIMIT && (n = stream.read(chunk)) != -1) buffer.write(chunk, 0, n);
+                while ((n = stream.read(chunk)) != -1) buffer.write(chunk, 0, n);
                 byte[] bytes = buffer.toByteArray();
-                if (bytes.length <= LIMIT) {
-                    String base = upstream.request().url().toString();
-                    if (Setting.isRemoveAd()) bytes = M3u8AdFilter.filterMinorHost(bytes, base);
-                    String playlist = new String(bytes, StandardCharsets.UTF_8);
-                    if (playlist.trim().startsWith("#EXTM3U")) bytes = MpvPlaylist.rewrite(playlist, base, this::wrap).getBytes(StandardCharsets.UTF_8);
-                    upstream.close();
-                    stream = new ByteArrayInputStream(bytes);
-                    length = bytes.length;
-                } else {
-                    String location = upstream.request().url().toString();
-                    upstream.close();
-                    Response redirect = newFixedLengthResponse(Response.Status.REDIRECT, MIME_PLAINTEXT, "");
-                    redirect.addHeader("Location", location);
-                    return redirect;
+                String base = upstream.request().url().toString();
+                if (Setting.isRemoveAd()) {
+                    try {
+                        bytes = M3u8AdFilter.filterMinorHost(bytes, base);
+                    } catch (RuntimeException ignored) {
+                    }
                 }
+                String playlist = new String(bytes, StandardCharsets.UTF_8);
+                if (playlist.trim().startsWith("#EXTM3U")) bytes = MpvPlaylist.rewrite(playlist, base, this::wrap).getBytes(StandardCharsets.UTF_8);
+                upstream.close();
+                stream = new ByteArrayInputStream(bytes);
+                length = bytes.length;
             }
             final int code = upstream.code();
             Response.IStatus status = Response.Status.lookup(code);

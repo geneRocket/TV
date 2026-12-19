@@ -72,8 +72,6 @@ import okhttp3.ResponseBody;
  */
 public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource {
 
-    private static final int MAX_M3U8_FILTER_BYTES = 2 * 1024 * 1024;
-
     static {
         MediaLibraryInfo.registerModule("media3.datasource.okhttp");
     }
@@ -401,11 +399,6 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         byte[] buffer = new byte[8192];
         int read;
         while ((read = input.read(buffer)) != -1) {
-            if (output.size() + read > MAX_M3U8_FILTER_BYTES) {
-                InputStream replay = new SequenceInputStream(new ByteArrayInputStream(output.toByteArray()), new ByteArrayInputStream(Arrays.copyOf(buffer, read)));
-                responseByteStream = new SequenceInputStream(replay, input);
-                return null;
-            }
             output.write(buffer, 0, read);
         }
         return output.toByteArray();

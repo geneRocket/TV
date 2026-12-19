@@ -76,6 +76,17 @@ public class AdBlockerTest {
         assertFalse(pattern.matcher("https://cdn.example/ads/ ").find());
     }
 
+    @Test public void regexRuleWithoutSlashAlsoMatchesUrlPatterns() throws Exception {
+        Pattern pattern = configured("regex:ad\\d+", false);
+        assertTrue(pattern.matcher("https://cdn.example/video/ad123/index.m3u8").find());
+    }
+
+    @Test public void hyphenatedAndGenericWordsDoNotTriggerDefaultAdSignal() {
+        assertFalse(AdBlocker.hasDefaultAdSignal("https://cdn.example/movies/the-ad-story.m3u8"));
+        assertFalse(AdBlocker.hasDefaultAdSignal("https://cdn.example/macau/live.m3u8"));
+        assertFalse(AdBlocker.hasDefaultAdSignal("https://cdn.example/ima/movie.m3u8"));
+    }
+
     @SuppressWarnings("unchecked")
     private Pattern configured(String rule, boolean hostOnly) throws Exception {
         Method method = AdBlocker.class.getDeclaredMethod("compilePatterns", List.class, boolean.class);
