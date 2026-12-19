@@ -110,6 +110,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
     private List<Group> mHides;
     private PlaybackController mPlayers;
     private Channel mChannel;
+    private final java.util.Set<Channel> mFailedChannels = new java.util.HashSet<>();
     private boolean historicalReplay;
     private Group mGroup;
     private Runnable mR0;
@@ -881,6 +882,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
                 checkPlayImg(false);
                 break;
             case READY:
+                mFailedChannels.clear();
                 setMetadata();
 
                 hideProgress();
@@ -964,10 +966,14 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
     }
 
     private void startFlow() {
-        if (!Setting.isChange()) return;
+        if (!Setting.isChange() || mChannel == null) return;
         if (!mChannel.isLast()) {
             nextLine(true, false);
         } else if (isGone(mBinding.recycler)) {
+            if (!mFailedChannels.add(mChannel)) {
+                mFailedChannels.clear();
+                return;
+            }
             mChannel.setLine(0);
             nextChannel();
         }
