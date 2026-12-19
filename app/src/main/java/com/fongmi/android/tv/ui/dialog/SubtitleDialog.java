@@ -80,16 +80,18 @@ public final class SubtitleDialog extends BaseDialog {
     @Override
     protected void initView() {
         if (subtitleView == null) { dismiss(); return; }
-        int count = binding.getRoot().getChildCount();
         int tint = full ? MDColor.WHITE : MaterialColors.getColor(binding.search, androidx.appcompat.R.attr.colorControlNormal);
-        for (int i = 0; i < count; i++) {
-            View child = binding.getRoot().getChildAt(i);
+        for (int i = 0; i < binding.iconRow.getChildCount(); i++) {
+            View child = binding.iconRow.getChildAt(i);
             if (child instanceof ImageView) ((ImageView) child).getDrawable().mutate().setTint(tint);
-            else if (child instanceof TextView) ((TextView) child).setTextColor(tint);
         }
-        int delayVis = player != null && player.supportsSubtitleDelay() ? View.VISIBLE : View.GONE;
-        binding.delayMinus.setVisibility(delayVis);
-        binding.delayPlus.setVisibility(delayVis);
+        for (int i = 0; i < binding.delayRow.getChildCount(); i++) {
+            View child = binding.delayRow.getChildAt(i);
+            if (child instanceof TextView) ((TextView) child).setTextColor(tint);
+        }
+        boolean showDelay = player != null && player.supportsSubtitleDelay();
+        binding.delayRow.setVisibility(showDelay ? View.VISIBLE : View.GONE);
+        if (showDelay) updateDelayText(player.getSubtitleDelay());
     }
 
     @Override
@@ -107,7 +109,11 @@ public final class SubtitleDialog extends BaseDialog {
     private void adjustDelay(long deltaMs) {
         if (player == null || !player.supportsSubtitleDelay()) return;
         long next = player.addSubtitleDelay(deltaMs);
-        Notify.show(String.format(java.util.Locale.US, "字幕时间轴: %+.1fs", next / 1000.0));
+        updateDelayText(next);
+    }
+
+    private void updateDelayText(long delayMs) {
+        binding.delayValue.setText(delayMs == 0 ? "0.0s" : String.format(java.util.Locale.US, "%+.1fs", delayMs / 1000.0));
     }
 
     private void onUp(View view) {
@@ -143,7 +149,7 @@ public final class SubtitleDialog extends BaseDialog {
         Setting.resetSubtitleBottomPadding();
         if (player != null && player.supportsSubtitleDelay()) {
             player.resetSubtitleDelay();
-            Notify.show("字幕时间轴: 0.0s");
+            updateDelayText(0L);
         }
         subtitleView.setUserDefaultTextSize();
         subtitleView.setBottomPaddingFraction(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION);

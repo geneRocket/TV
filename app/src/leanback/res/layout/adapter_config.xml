@@ -24,6 +24,7 @@
         android:id="@+id/delete"
         android:layout_width="40dp"
         android:layout_height="40dp"
+        android:contentDescription="@string/dialog_negative"
         android:layout_marginStart="12dp"
         android:background="@drawable/selector_text"
         android:focusable="true"

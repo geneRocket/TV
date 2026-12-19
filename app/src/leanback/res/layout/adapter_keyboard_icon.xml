@@ -4,6 +4,7 @@
     android:id="@+id/icon"
     android:layout_width="@dimen/tv_keyboard_key_size"
     android:layout_height="@dimen/tv_keyboard_key_size"
+    android:contentDescription="@string/search"
     android:background="@drawable/selector_keyboard"
     android:focusable="true"
     android:scaleType="center"
