@@ -2439,7 +2439,7 @@ public final class M3u8AdFilter {
             if (!record.segment) {
                 if (record.line.equals("#EXT-X-DISCONTINUITY")) time = Double.NaN;
                 if (record.line.startsWith("#EXT-X-PROGRAM-DATE-TIME:")) time = parseProgramTime(record.line);
-                if (isPlaybackStateTag(record.line)) pendingState.add(record.line);
+                if (isPlaybackStateTag(record.line)) addPendingState(pendingState, record.line);
                 else if (retained.contains(record)) restored.add(record);
                 continue;
             }
@@ -2449,7 +2449,7 @@ public final class M3u8AdFilter {
             double nextTime = record.duration > 0 ? time + record.duration * 1000 : Double.NaN;
             List<String> segmentTags = new ArrayList<>();
             for (String tag : record.tags) {
-                if (isPlaybackStateTag(tag)) pendingState.add(tag);
+                if (isPlaybackStateTag(tag)) addPendingState(pendingState, tag);
                 else segmentTags.add(tag);
             }
             if (!retained.contains(record)) {
@@ -2471,6 +2471,17 @@ public final class M3u8AdFilter {
                     record.duration, record.adLikeUri, record.explicitAd, record.weakAdNumberUri));
         }
         return restored;
+    }
+
+    private static void addPendingState(List<String> pendingState, String tag) {
+        if (tag.equals("#EXT-X-DISCONTINUITY")) {
+            if (!pendingState.contains(tag)) pendingState.add(tag);
+            return;
+        }
+        String prefix = tag.startsWith("#EXT-X-KEY:") ? "#EXT-X-KEY:"
+                : tag.startsWith("#EXT-X-MAP:") ? "#EXT-X-MAP:" : "";
+        if (!prefix.isEmpty()) pendingState.removeIf(existing -> existing.startsWith(prefix));
+        pendingState.add(tag);
     }
 
     private static boolean isPlaybackStateTag(String tag) {
