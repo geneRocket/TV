@@ -44,4 +44,17 @@ public class SourceSwitchCarryOverTest {
         assertEquals(60_000L, nextHistory.getOpening());
         assertEquals(100_000L, nextHistory.getEnding());
     }
+
+    @Test
+    public void carriesOverNormalSpeedToTargetHistory() {
+        History oldHistory = new History();
+        oldHistory.setSpeed(1.0f);
+        SourceSwitchCarryOver carryOver = SourceSwitchCarryOver.capture(oldHistory, null);
+
+        History nextHistory = new History();
+        nextHistory.setSpeed(2.0f);
+        carryOver.applyToHistory(nextHistory);
+
+        assertEquals(1.0f, nextHistory.getSpeed(), 0.001f);
+    }
 }

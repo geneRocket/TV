@@ -106,13 +106,40 @@ public class Action implements Process {
     private NanoHTTPD.Response onStatus() {
         PlaybackController player = Server.get().getPlayer();
         com.google.gson.JsonObject status = new com.google.gson.JsonObject();
+        if (player == null) {
+            fillStatus(status, null);
+            return Nano.success(status.toString());
+        }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            fillStatus(status, player);
+            return Nano.success(status.toString());
+        }
+        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        App.post(() -> {
+            try {
+                fillStatus(status, Server.get().getPlayer());
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            if (!latch.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                fillStatus(status, null);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            fillStatus(status, null);
+        }
+        return Nano.success(status.toString());
+    }
+
+    private void fillStatus(com.google.gson.JsonObject status, PlaybackController player) {
         status.addProperty("active", player != null && !player.isEmpty());
         status.addProperty("playing", player != null && player.isPlaying());
         status.addProperty("position", player != null ? player.getPosition() : 0L);
         status.addProperty("duration", player != null ? player.getDuration() : 0L);
         status.addProperty("speed", player != null ? player.getSpeed() : 1.0f);
         status.addProperty("subtitleDelay", player != null ? player.getSubtitleDelay() : 0L);
-        return Nano.success(status.toString());
     }
 
     private void onSearch(Map<String, String> params) {

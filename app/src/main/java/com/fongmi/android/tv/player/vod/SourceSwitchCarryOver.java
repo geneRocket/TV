@@ -41,7 +41,7 @@ public final class SourceSwitchCarryOver {
 
     public void applyToHistory(History target) {
         if (target == null) return;
-        if (speed > 0 && speed != 1f) target.setSpeed(speed);
+        if (speed > 0) target.setSpeed(speed);
         if (scale >= 0) target.setScale(scale);
         if (opening > 0 && target.getOpening() == 0) target.setOpening(opening);
         if (ending > 0 && target.getEnding() == 0) target.setEnding(ending);
