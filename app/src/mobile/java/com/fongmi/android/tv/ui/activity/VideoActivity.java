@@ -813,9 +813,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         setOther(mBinding.other, item);
         setArtwork(item.getVodPic());
         loadRecommendations(item);
-        if (!isSourceSwitching() && mQuickAdapter.isEmpty() && !TextUtils.isEmpty(item.getVodName())) {
-            initSearch(item.getVodName(), false);
-        }
         mUiCallbacks.remove(mR4);
         checkHistory(item);
     }
@@ -2009,6 +2006,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void clearSourceSwitch() {
         clearSourceSwitchTimeout();
+        mCarryOver = null;
         mPlaybackFlow.sourceSwitch().clear();
     }
 

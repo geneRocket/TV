@@ -44,6 +44,9 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     private long subtitleDelayMs;
     private volatile List<Track> tracks = Collections.emptyList();
     private volatile String chapterListJson = "";
+    private String cachedChapterJson = "";
+    private long cachedChapterDuration = -1L;
+    private List<MediaChapter> cachedChapters = Collections.emptyList();
     private final Runnable refreshAudio = new Runnable() {
         @Override public void run() {
             if (released) return;
@@ -125,6 +128,11 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         this.loaded = false;
         this.tracks = Collections.emptyList();
         this.chapterListJson = "";
+        this.cachedChapterJson = "";
+        this.cachedChapterDuration = -1L;
+        this.cachedChapters = Collections.emptyList();
+        this.subtitleDelayMs = 0L;
+        mpv.setPropertyDouble("sub-delay", 0.0);
         this.properties.reset(request.getStartPosition());
         this.playWhenReady = request.isPlayWhenReady();
         if (attached) load();
@@ -199,7 +207,16 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     }
 
     public List<MediaChapter> getChapters() {
-        return ChapterDetector.parseMpvChapters(chapterListJson, properties.duration);
+        String json = chapterListJson;
+        long duration = properties.duration;
+        if (json.equals(cachedChapterJson) && duration == cachedChapterDuration) {
+            return cachedChapters;
+        }
+        List<MediaChapter> parsed = ChapterDetector.parseMpvChapters(json, duration);
+        cachedChapterJson = json;
+        cachedChapterDuration = duration;
+        cachedChapters = parsed;
+        return parsed;
     }
 
     public void setSubtitleDelay(long delayMs) {

@@ -50,4 +50,16 @@ public class SourceHealthRegistryTest {
         assertEquals(0, registry.failures("siteA"));
         assertEquals(80, registry.latencyMs("siteA"));
     }
+
+    @Test
+    public void clearFailuresPreservesMeasuredLatency() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        registry.recordSuccess("http://lineA", 120);
+        registry.recordFailure("http://lineA");
+        assertEquals(1, registry.failures("http://lineA"));
+
+        registry.clearFailures("http://lineA");
+        assertEquals(0, registry.failures("http://lineA"));
+        assertEquals(120, registry.latencyMs("http://lineA"));
+    }
 }

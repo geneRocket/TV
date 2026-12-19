@@ -51,11 +51,11 @@ public class Proxy implements Process {
 
         int code = result[0] instanceof Integer ? (Integer) result[0] : 0;
         InputStream body = (InputStream) result[2];
-        String mimeType = (String) result[1];
         if (code < 100 || code > 599 || (result[1] != null && !(result[1] instanceof String))) {
             if (body != null) body.close();
             return Nano.error(INVALID_RESPONSE);
         }
+        String mimeType = (String) result[1];
         if (code == 200 && body != null && isM3u8Proxy(params) && !isBinaryMediaMime(mimeType)) {
             PushbackInputStream peekStream = new PushbackInputStream(body, M3U8_PEEK_BYTES);
             if (!looksLikeM3u8OrTs(peekStream)) {
@@ -106,12 +106,22 @@ public class Proxy implements Process {
             else break;
         }
         if (i >= total) return false;
-        if (buf[i] == 0x47) return true;
+        if (i == 0 && looksLikeMpegTs(buf, total)) return true;
         if (total - i < EXTM3U.length) return false;
         for (int j = 0; j < EXTM3U.length; j++) {
             if (buf[i + j] != EXTM3U[j]) return false;
         }
         return true;
+    }
+
+    private static boolean looksLikeMpegTs(byte[] buf, int total) {
+        if (total <= 0 || buf[0] != 0x47) return false;
+        if (total >= 189) return buf[188] == 0x47;
+        for (int i = 1; i < total; i++) {
+            int b = buf[i] & 0xFF;
+            if (b < 0x20 || b > 0x7E) return true;
+        }
+        return false;
     }
 
     private static IStatus toStatus(int code) {

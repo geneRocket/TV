@@ -52,6 +52,14 @@ public final class SourceHealthRegistry {
         });
     }
 
+    public void clearFailures(String key) {
+        if (key == null || key.isEmpty()) return;
+        entries.computeIfPresent(key, (k, existing) -> {
+            existing.failures = 0;
+            return existing;
+        });
+    }
+
     public long latencyMs(String key) {
         if (key == null || key.isEmpty()) return -1L;
         Entry entry = entries.get(key);
@@ -120,10 +128,14 @@ public final class SourceHealthRegistry {
                     }
                 }
                 try (Response response = client.newCall(builder.build()).execute()) {
-                    if (response.isSuccessful() || response.code() == 206) {
+                    int code = response.code();
+                    if (response.isSuccessful() || code == 206) {
                         long elapsed = System.currentTimeMillis() - start;
                         recordSuccess(url, elapsed);
                         return elapsed;
+                    }
+                    if (code == 405 || code == 416 || code == 501) {
+                        return -1L;
                     }
                 }
                 recordFailure(url);

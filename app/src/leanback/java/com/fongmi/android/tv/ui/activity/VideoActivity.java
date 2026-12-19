@@ -345,7 +345,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
 
         @Override public void startSearch(List<Site> sites, String keyword, boolean automatic, Runnable settled) {
-            if (automatic) mPreloadingSources = false;
             mSiteSearch.start(sites, keyword, automatic, settled);
         }
 
@@ -356,10 +355,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public boolean earlyThresholdReached() { return mSourceCandidates.shouldAutoFlush(); }
         @Override public void flushCandidates() { flushQuickItems(); }
         @Override public void clearSourceSwitch() { VideoActivity.this.clearSourceSwitch(); }
-        @Override public void empty(boolean automatic) {
-            if (!automatic && !mPreloadingSources) Notify.show(R.string.play_switch_empty);
-            mPreloadingSources = false;
-        }
+        @Override public void empty(boolean automatic) { if (!automatic) Notify.show(R.string.play_switch_empty); }
     }
 
     private final class DetailPort implements VodDetailPresenter.Port {
@@ -513,13 +509,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         if (!isSourceSwitching()) mBinding.video.requestFocus();
         setArtwork(item.getVodPic());
         getPart(item.getVodName());
-        if (!isSourceSwitching()) {
-            loadRecommendations(item);
-            if (mQuickAdapter.size() == 0 && !TextUtils.isEmpty(item.getVodName())) {
-                mPreloadingSources = true;
-                mPlaybackFlow.sources().start(item.getVodName(), false);
-            }
-        }
+        if (!isSourceSwitching()) loadRecommendations(item);
         mUiCallbacks.remove(mR4);
         mSelection.selectFlag(0, mFlagAdapter.size());
         mSelection.resetEpisode();
@@ -551,7 +541,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private VodPlaybackCoordinator mPlaybackCoordinator;
     private VodPlaybackFlow mPlaybackFlow;
     private com.fongmi.android.tv.player.vod.SourceSwitchCarryOver mCarryOver;
-    private boolean mPreloadingSources;
     private VodSessionAdapter mSessionAdapter;
     private VodHistorySession mHistorySession;
     private VodPlaybackLifecycle mPlaybackLifecycle;
@@ -2405,7 +2394,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void beginSourceSwitch() {
         if (isSourceSwitching()) return;
-        mPreloadingSources = false;
         capturePlaybackPosition();
         if (mCarryOver == null) mCarryOver = com.fongmi.android.tv.player.vod.SourceSwitchCarryOver.capture(mPage.history(), mPlayers);
         mPlaybackFlow.intent().keepCurrentPositionOnNextPlay();
@@ -2414,6 +2402,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void clearSourceSwitch() {
         clearSourceSwitchTimeout();
+        mCarryOver = null;
         mPlaybackFlow.sourceSwitch().clear();
     }
 

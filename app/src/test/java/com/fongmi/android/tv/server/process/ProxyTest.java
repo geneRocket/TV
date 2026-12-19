@@ -13,6 +13,7 @@ import fi.iki.elonen.NanoHTTPD.Response.Status;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
 public class ProxyTest {
 
@@ -98,5 +99,26 @@ public class ProxyTest {
         try (Response response = Proxy.toResponse(new Object[]{200, "video/mp2t", new ByteArrayInputStream(ts)}, Map.of("do", "m3u8"))) {
             assertEquals(Status.OK, response.getStatus());
         }
+    }
+
+    @Test public void rejectsGatewayTextStartingWithGAsFakeM3u8() throws Exception {
+        ByteArrayInputStream body = new ByteArrayInputStream("Gateway Timeout".getBytes());
+        try (Response response = Proxy.toResponse(new Object[]{200, "application/vnd.apple.mpegurl", body}, Map.of("do", "m3u8"))) {
+            assertEquals(502, response.getStatus().getRequestStatus());
+        }
+    }
+
+    @Test public void invalidMimeTypeClosesStreamAndReturnsError() throws Exception {
+        java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean();
+        ByteArrayInputStream body = new ByteArrayInputStream("data".getBytes()) {
+            @Override public void close() throws java.io.IOException {
+                closed.set(true);
+                super.close();
+            }
+        };
+        try (Response response = Proxy.toResponse(new Object[]{200, 12345, body}, Map.of("do", "m3u8"))) {
+            assertEquals(Status.INTERNAL_ERROR, response.getStatus());
+        }
+        assertTrue(closed.get());
     }
 }

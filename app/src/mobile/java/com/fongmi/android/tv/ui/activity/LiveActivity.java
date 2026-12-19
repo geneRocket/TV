@@ -888,7 +888,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
                 break;
             case READY:
                 mFailedChannels.clear();
-                if (mChannel != null) com.fongmi.android.tv.player.SourceHealthRegistry.get().recordSuccess(mChannel.getCurrent(), 1);
+                if (mChannel != null) com.fongmi.android.tv.player.SourceHealthRegistry.get().clearFailures(mChannel.getCurrent());
                 setMetadata();
 
                 hideProgress();
