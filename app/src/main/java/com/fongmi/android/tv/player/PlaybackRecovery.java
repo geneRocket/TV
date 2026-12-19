@@ -1,5 +1,7 @@
 package com.fongmi.android.tv.player;
 
+import androidx.media3.common.PlaybackException;
+
 import com.fongmi.android.tv.event.ErrorEvent;
 
 public final class PlaybackRecovery {
@@ -50,6 +52,7 @@ public final class PlaybackRecovery {
                 && allowPlayerSwitch
                 && error.isUrl()
                 && error.getRetry() > 0
+                && !isNonSwitchableSourceError(error)
                 && playerSwitches < MAX_PLAYER_SWITCHES
                 && player != PlayerType.SYSTEM) {
             playerSwitches++;
@@ -61,6 +64,12 @@ public final class PlaybackRecovery {
         decodeToggled = false;
         playerSwitches = 0;
         return Action.ADVANCE;
+    }
+
+    private static boolean isNonSwitchableSourceError(ErrorEvent error) {
+        int code = error.getCode();
+        return code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+                || code == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED;
     }
 
     public void reset() {

@@ -72,4 +72,31 @@ public class ProxyTest {
             assertSame(response, Proxy.toResponse(new Object[]{response}));
         }
     }
+
+    @Test public void rejectsFakeOkNonM3u8ManifestForM3u8Proxy() throws Exception {
+        ByteArrayInputStream body = new ByteArrayInputStream("<html>403 Forbidden</html>".getBytes());
+        try (Response response = Proxy.toResponse(new Object[]{200, "application/vnd.apple.mpegurl", body}, Map.of("do", "m3u8"))) {
+            assertEquals(502, response.getStatus().getRequestStatus());
+        }
+    }
+
+    @Test public void allowsValidM3u8ManifestWithBomAndWhitespace() throws Exception {
+        byte[] bom = new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF, '\n', ' '};
+        byte[] content = "#EXTM3U\n#EXT-X-VERSION:3\n".getBytes();
+        byte[] payload = new byte[bom.length + content.length];
+        System.arraycopy(bom, 0, payload, 0, bom.length);
+        System.arraycopy(content, 0, payload, bom.length, content.length);
+        try (Response response = Proxy.toResponse(new Object[]{200, "application/vnd.apple.mpegurl", new ByteArrayInputStream(payload)}, Map.of("do", "m3u8"))) {
+            assertEquals(Status.OK, response.getStatus());
+            byte[] actual = response.getData().readAllBytes();
+            assertEquals(payload.length, actual.length);
+        }
+    }
+
+    @Test public void allowsBinaryTsSegmentThroughM3u8Proxy() throws Exception {
+        byte[] ts = new byte[]{0x47, 0x40, 0x11, 0x10};
+        try (Response response = Proxy.toResponse(new Object[]{200, "video/mp2t", new ByteArrayInputStream(ts)}, Map.of("do", "m3u8"))) {
+            assertEquals(Status.OK, response.getStatus());
+        }
+    }
 }

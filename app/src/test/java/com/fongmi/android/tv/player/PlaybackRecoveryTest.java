@@ -41,4 +41,17 @@ public class PlaybackRecoveryTest {
         assertEquals(PlaybackRecovery.Action.TOGGLE_DECODE, recovery.next(error, true, PlayerType.EXO, true, true));
         assertEquals(PlaybackRecovery.Action.SWITCH_PLAYER, recovery.next(error, true, PlayerType.EXO, true, true));
     }
+
+    @Test public void badHttpStatusSkipsEngineSwitchAndAdvances() {
+        PlaybackRecovery recovery = new PlaybackRecovery();
+        ErrorEvent error = new ErrorEvent(ErrorEvent.Type.URL, 1, 2004);
+        assertEquals(PlaybackRecovery.Action.RELOAD_EXO, recovery.next(error, true, PlayerType.EXO, true, true));
+        assertEquals(PlaybackRecovery.Action.ADVANCE, recovery.next(error, true, PlayerType.EXO, true, true));
+    }
+
+    @Test public void malformedManifestSkipsRetryAndEngineSwitch() {
+        PlaybackRecovery recovery = new PlaybackRecovery();
+        ErrorEvent error = new ErrorEvent(ErrorEvent.Type.URL, 0, 3002);
+        assertEquals(PlaybackRecovery.Action.ADVANCE, recovery.next(error, true, PlayerType.EXO, true, true));
+    }
 }
