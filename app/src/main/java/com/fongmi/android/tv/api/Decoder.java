@@ -2,6 +2,8 @@ package com.fongmi.android.tv.api;
 
 import android.util.Base64;
 
+import com.fongmi.android.tv.api.loader.JarCache;
+import com.fongmi.android.tv.utils.ThreadPools;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.github.catvod.net.OkHttp;
 import com.github.catvod.utils.Asset;
@@ -80,13 +82,14 @@ public class Decoder {
     }
 
     public static File getSpider(String url) {
+        File file = Path.jar(url);
         try {
-            File file = Path.jar(url);
             String data = extract(getData(url.substring(4)));
-            return data.isEmpty() ? file : Path.write(file, Base64.decode(data, Base64.DEFAULT));
-        } catch (Exception ignored) {
-            return Path.jar(url);
+            if (!data.isEmpty()) JarCache.replace(file, Base64.decode(data, Base64.DEFAULT), "");
+        } catch (Exception error) {
+            ThreadPools.log(error, "Spider JAR decode failed.");
         }
+        return file;
     }
 
     private static String getData(String url) {

@@ -49,8 +49,17 @@ final class ConfigMerger {
     }
 
     private static void copyIfEmpty(JsonObject target, JsonObject source, String key) {
-        if (target.has(key)) return;
-        if (source.has(key)) target.add(key, source.get(key).deepCopy());
+        if (hasValue(target, key)) return;
+        if (hasValue(source, key)) target.add(key, source.get(key).deepCopy());
+    }
+
+    private static boolean hasValue(JsonObject object, String key) {
+        if (!object.has(key) || object.get(key).isJsonNull()) return false;
+        JsonElement element = object.get(key);
+        if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+            return !element.getAsString().trim().isEmpty();
+        }
+        return true;
     }
 
     static void lives(JsonObject target, JsonObject source) {

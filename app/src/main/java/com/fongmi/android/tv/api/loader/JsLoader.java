@@ -26,6 +26,10 @@ public class JsLoader {
         spiders.clear(key);
     }
 
+    public void clearSites() {
+        spiders.clearByPrefix("site:");
+    }
+
     public void setRecent(String recent) {
         spiders.setRecent(recent);
     }

@@ -17,6 +17,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -51,29 +52,33 @@ public class JarLoader {
     }
 
     public synchronized void clear(String key) {
-        ConcurrentHashMap<String, Boolean> jars = new ConcurrentHashMap<>();
         for (String lockKey : locks.keySet()) {
             if (lockKey.length() > 32 && lockKey.substring(32).equals(key)) {
                 locks.remove(lockKey);
-                jars.put(lockKey.substring(0, 32), true);
             }
         }
         spiders.entrySet().removeIf(entry -> {
             Spider spider = entry.getValue();
             if (spider == null || !key.equals(spider.siteKey)) return false;
             locks.remove(entry.getKey());
-            if (entry.getKey().length() > 32) jars.put(entry.getKey().substring(0, 32), true);
             ThreadPools.loader().execute(spider::destroy);
             return true;
         });
-        for (String jarKey : jars.keySet()) {
-            if (spiders.keySet().stream().noneMatch(spiderKey -> spiderKey.startsWith(jarKey))) {
-                loaders.remove(jarKey);
-                methods.remove(jarKey);
-                locks.remove(jarKey);
-                if (jarKey.equals(recent)) recent = null;
+    }
+
+    public synchronized void clearSites() {
+        for (String lockKey : locks.keySet()) {
+            if (lockKey.length() > 32 && lockKey.substring(32).startsWith("site:")) {
+                locks.remove(lockKey);
             }
         }
+        spiders.entrySet().removeIf(entry -> {
+            Spider spider = entry.getValue();
+            if (spider == null || spider.siteKey == null || !spider.siteKey.startsWith("site:")) return false;
+            locks.remove(entry.getKey());
+            ThreadPools.loader().execute(spider::destroy);
+            return true;
+        });
     }
 
     public void setRecent(String recent) {
@@ -92,15 +97,37 @@ public class JarLoader {
         if (Thread.interrupted()) return;
         if (!ownsLock(key, lock)) return;
         if (!file.exists()) return;
-        file.setReadOnly();
-        String cachePath = Path.jar().getAbsolutePath();
-        DexClassLoader loader = new DexClassLoader(file.getAbsolutePath(), cachePath, cachePath, App.get().getClassLoader());
+        File jarDir = Path.jar().getAbsoluteFile();
+        File loadFile = file.getAbsoluteFile();
+        if (!isInsideDir(loadFile, jarDir)) {
+            File cached = new File(jarDir, key + ".jar");
+            try {
+                JarCache.replace(cached, Files.readAllBytes(loadFile.toPath()), "");
+                loadFile = cached;
+            } catch (IOException error) {
+                ThreadPools.log(error, "Cannot cache local JAR.");
+                return;
+            }
+        } else {
+            loadFile.setReadOnly();
+        }
+        String cachePath = jarDir.getAbsolutePath();
+        DexClassLoader loader = new DexClassLoader(loadFile.getAbsolutePath(), cachePath, cachePath, App.get().getClassLoader());
         invokeInit(loader);
         Method proxy = getProxy(loader);
         synchronized (this) {
             if (!ownsLock(key, lock)) return;
             if (proxy != null) methods.put(key, proxy);
             loaders.put(key, loader);
+        }
+    }
+
+    private static boolean isInsideDir(File file, File dir) {
+        try {
+            String dirPath = dir.getCanonicalPath() + File.separator;
+            return file.getCanonicalPath().startsWith(dirPath);
+        } catch (IOException ignored) {
+            return false;
         }
     }
 
@@ -157,7 +184,7 @@ public class JarLoader {
         synchronized (lock) {
             if (!ownsLock(key, lock)) return;
             if (loaders.containsKey(key)) return;
-            String md5 = md5Url.startsWith("http") ? sanitizeRemoteMd5(OkHttp.string(md5Url, 5000)) : md5Url;
+            String md5 = sanitizeRemoteMd5(md5Url.startsWith("http") ? OkHttp.string(md5Url, 5000) : md5Url);
             if (jarUrl.startsWith("http")) {
                 loadHttpJar(key, jarUrl, md5Url, md5, file, lock);
             } else if (jarUrl.startsWith("img+") || jarUrl.startsWith("file")) {

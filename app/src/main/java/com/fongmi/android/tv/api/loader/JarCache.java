@@ -12,7 +12,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /** Stage and validate remote dex archives before replacing the last working cache. */
-final class JarCache {
+public final class JarCache {
     static boolean promote(File legacy, File target, String expectedMd5) throws IOException {
         if (!legacy.isFile() || expectedMd5.isEmpty()) return false;
         try (okio.BufferedSource source = okio.Okio.buffer(okio.Okio.source(legacy))) {
@@ -23,7 +23,7 @@ final class JarCache {
         }
     }
 
-    static void replace(File target, byte[] data, String expectedMd5) throws IOException {
+    public static void replace(File target, byte[] data, String expectedMd5) throws IOException {
         if (data.length == 0) throw new IOException("Empty JAR response");
         if (!expectedMd5.isEmpty() && (!expectedMd5.matches("(?i)[0-9a-f]{32}")
                 || !expectedMd5.equalsIgnoreCase(md5(data)))) throw new IOException("JAR MD5 mismatch");

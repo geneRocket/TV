@@ -479,7 +479,7 @@ public class LiveConfig {
         ConfigLoadTask.commit(() -> {
             for (Depot item : items) sources.add(ConfigRepository.get().find(item, 1));
         });
-        ConfigRepository.get().delete(config.getUrl(), 1);
+        String depotUrl = config.getUrl();
         Throwable error = null;
         for (Config target : sources) {
             try {
@@ -487,6 +487,7 @@ public class LiveConfig {
                 clear();
                 config(target);
                 parseResolvedPayload(payload);
+                if (!depotUrl.equals(target.getUrl())) ConfigRepository.get().delete(depotUrl, 1);
                 return;
             } catch (Throwable e) {
                 ConfigLoadTask.check();

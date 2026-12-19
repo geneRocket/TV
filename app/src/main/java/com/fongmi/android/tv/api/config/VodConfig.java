@@ -58,6 +58,7 @@ public class VodConfig {
     private volatile Map<String, Parse> parseMap = Collections.emptyMap();
     private boolean loadLive = true;
     private boolean persistCache = true;
+    private String depotUrlToDelete;
     private final Map<Integer, JsonObject> loadedObjects = new HashMap<>();
     private List<Config> selectedConfigs = new ArrayList<>();
     private final VodConfigLoader documents = new VodConfigLoader();
@@ -256,6 +257,7 @@ public class VodConfig {
             if (!object.has("urls")) ConfigPayloadValidator.vod(object);
             checkJson(object, callback);
         } catch (Throwable e) {
+            depotUrlToDelete = null;
             ConfigLoadTask.check();
             if (config.isEmpty() || TextValues.isEmpty(config.getUrl())) ConfigLoadTask.post(() -> callback.error(""));
             else loadCache(callback, e);
@@ -463,6 +465,7 @@ public class VodConfig {
     private void checkJson(JsonObject object, Callback callback) {
         ConfigLoadTask.check();
         if (object.has("msg") && callback != null) {
+            depotUrlToDelete = null;
             ConfigLoadTask.post(() -> callback.error(object.get("msg").getAsString()));
         } else if (object.has("urls")) {
             parseDepot(object, callback);
@@ -481,16 +484,18 @@ public class VodConfig {
         ConfigLoadTask.commit(() -> {
             for (Depot item : items) sources.add(ConfigRepository.get().find(item, 0));
         });
-        ConfigRepository.get().delete(config.getUrl(), 0);
+        String depotUrl = config.getUrl();
         Throwable error = null;
         for (Config target : sources) {
             try {
                 JsonObject loaded = loadDepotObject(target);
                 config = target;
+                depotUrlToDelete = depotUrl;
                 setLoadUrls(Collections.singletonList(target.getUrl()));
                 checkJson(loaded, callback);
                 return;
             } catch (Throwable e) {
+                depotUrlToDelete = null;
                 ConfigLoadTask.check();
                 error = e;
                 ThreadPools.log(e, "VOD config operation failed.");
@@ -517,6 +522,7 @@ public class VodConfig {
         try {
             parseConfig(Json.parse(text).getAsJsonObject(), callback);
         } catch (Throwable e) {
+            depotUrlToDelete = null;
             ConfigLoadTask.check();
             ThreadPools.log(e, "VOD config operation failed.");
             if (callback != null) ConfigLoadTask.post(() -> callback.error(Notify.getError(R.string.error_config_parse, e)));
@@ -534,6 +540,7 @@ public class VodConfig {
             ConfigLoadTransaction.execute(() -> buildConfig(object), document -> ConfigApplicationService.replaceVod(this, document));
             postSuccess(callback, notice);
         } catch (Throwable e) {
+            depotUrlToDelete = null;
             ConfigLoadTask.check();
             ThreadPools.log(e, "VOD config operation failed.");
             if (callback != null) ConfigLoadTask.post(() -> callback.error(Notify.getError(R.string.error_config_parse, e)));
@@ -550,11 +557,24 @@ public class VodConfig {
     }
 
     void persistSelection(ConfigDocument document) {
+        persistSelection(document, true);
+    }
+
+    void persistSelection(ConfigDocument document, boolean persistMeta) {
         if (config.isUrlEdit() && persistCache) config.json(document.object().toString()).time(System.currentTimeMillis());
         ConfigApplicationService.commitUrlEdit(config, selectedConfigs);
         if (persistCache) config.json(document.object().toString()).update();
         if (selection != null) selection.commit(config);
-        config.saveHome(config.getHome()); config.saveParse(config.getParse()); config.activate();
+        if (persistMeta) {
+            config.saveHome(config.getHome());
+            config.saveParse(config.getParse());
+            config.activate();
+        }
+        String deleteUrl = depotUrlToDelete;
+        depotUrlToDelete = null;
+        if (deleteUrl != null && !deleteUrl.equals(config.getUrl())) {
+            ConfigRepository.get().delete(deleteUrl, 0);
+        }
     }
 
     private void postSuccess(Callback callback, String notice) {

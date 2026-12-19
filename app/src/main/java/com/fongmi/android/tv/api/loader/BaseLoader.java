@@ -59,6 +59,12 @@ public class BaseLoader {
         this.jsLoader.clear(key);
     }
 
+    public void clearSites() {
+        this.jarLoader.clearSites();
+        this.pyLoader.clearSites();
+        this.jsLoader.clearSites();
+    }
+
     public void clearLive(String key, String api, String ext, String jar) {
         clear(liveKey(key, api, ext, jar));
     }

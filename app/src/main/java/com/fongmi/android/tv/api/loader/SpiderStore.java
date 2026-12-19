@@ -79,4 +79,16 @@ final class SpiderStore {
         if (spider != null) destroy.accept(spider);
         if (key != null && key.equals(recent)) recent = null;
     }
+
+    synchronized void clearByPrefix(String prefix) {
+        if (prefix == null || prefix.isEmpty()) return;
+        locks.keySet().removeIf(key -> key.startsWith(prefix));
+        spiders.entrySet().removeIf(entry -> {
+            if (!entry.getKey().startsWith(prefix)) return false;
+            Spider spider = entry.getValue();
+            if (spider != null) destroy.accept(spider);
+            return true;
+        });
+        if (recent != null && recent.startsWith(prefix)) recent = null;
+    }
 }

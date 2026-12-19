@@ -31,9 +31,9 @@ final class ConfigApplicationService {
             synchronized (APPLY_LOCK) {
                 ConfigRuntime.Snapshot previous = ConfigRuntime.snapshot();
                 LinkedLive linked = prepareLinkedLive(candidate, document.object(), previous);
-                candidate.persistSelection(document);
+                candidate.persistSelection(document, change == VodChange.REPLACE);
                 if (linked != null) linked.candidate.persistSelection();
-                if (change == VodChange.REPLACE) BaseLoader.get().clear();
+                if (change == VodChange.REPLACE) BaseLoader.get().clearSites();
                 candidate.document(document);
                 ConfigRuntime.publish(candidate, linked == null ? previous.live : linked.candidate);
                 candidate.preloadJars(document.object());

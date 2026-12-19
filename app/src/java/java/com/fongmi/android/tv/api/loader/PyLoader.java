@@ -13,6 +13,9 @@ public class PyLoader {
     public void clear(String key) {
     }
 
+    public void clearSites() {
+    }
+
     public void setRecent(String recent) {
     }
 
