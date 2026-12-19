@@ -48,7 +48,7 @@ public class MediaSourceFactory implements MediaSource.Factory {
 
     public MediaSourceFactory() {
         defaultMediaSourceFactory = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(App.get(),
-                buildHttpDataSourceFactory(Setting.getHttp(), null)), getExtractorsFactory(), subtitleParserFactory);
+                buildHttpDataSourceFactory(Setting.getHttp(), null, Setting.isRemoveAd())), getExtractorsFactory(), subtitleParserFactory);
     }
 
     @NonNull
@@ -165,14 +165,19 @@ public class MediaSourceFactory implements MediaSource.Factory {
     }
 
     private DataSource.Factory buildDataSourceFactory(Map<String, String> headers, HttpUrl mediaUrl) {
-        HttpDataSource.Factory httpFactory = buildHttpDataSourceFactory(Setting.getHttp(), mediaUrl);
+        HttpDataSource.Factory httpFactory = buildHttpDataSourceFactory(Setting.getHttp(), mediaUrl, Setting.isRemoveAd());
         if (!headers.isEmpty()) httpFactory.setDefaultRequestProperties(headers);
         return new DefaultDataSource.Factory(App.get(), httpFactory);
     }
 
     static HttpDataSource.Factory buildHttpDataSourceFactory(int httpSetting, HttpUrl mediaUrl) {
-        // Keep playlist credentials scoped to same-origin requests and use OkHttp's redirect handling.
-        if (httpSetting == 0 && mediaUrl == null) {
+        return buildHttpDataSourceFactory(httpSetting, mediaUrl, false);
+    }
+
+    static HttpDataSource.Factory buildHttpDataSourceFactory(int httpSetting, HttpUrl mediaUrl, boolean removeAd) {
+        // Keep playlist credentials scoped to same-origin requests and ensure M3U8 ad filtering
+        // runs whenever removeAd is enabled (M3u8AdFilter is wired through MyOkhttpDataSource).
+        if (httpSetting == 0 && mediaUrl == null && !removeAd) {
             return new DefaultHttpDataSource.Factory();
         }
         return new MyOkhttpDataSource.Factory(request ->

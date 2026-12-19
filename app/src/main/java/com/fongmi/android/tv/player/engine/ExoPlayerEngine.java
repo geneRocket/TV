@@ -62,7 +62,6 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         MediaItem item = ExoUtil.getMediaItem(request.getHeaders(), UrlUtil.uri(request.getUrl()), request.getFormat(), request.getDrm(), request.getSubtitles(), decode, request.isForceLive());
         player.setPlayWhenReady(request.isPlayWhenReady());
         player.setMediaItem(item, request.getStartPosition());
-        if (requestedStartPosition > 0) player.seekTo(requestedStartPosition);
         player.prepare();
     }
 
@@ -190,7 +189,9 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     private void ensureStartPositionApplied() {
         if (!pendingStartSeek) return;
         pendingStartSeek = false;
-        player.seekTo(requestedStartPosition);
+        if (Math.abs(player.getCurrentPosition() - requestedStartPosition) > 2000) {
+            player.seekTo(requestedStartPosition);
+        }
     }
 
     private void requireActive() {

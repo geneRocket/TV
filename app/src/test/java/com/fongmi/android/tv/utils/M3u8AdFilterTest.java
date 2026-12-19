@@ -2149,4 +2149,28 @@ public class M3u8AdFilterTest {
         assertTrue(result.contains("content-after-1.ts"));
         assertTrue(result.contains("content-after-2.ts"));
     }
+
+    @Test
+    public void removingAdPreservesMultipleDrmKeyFormats() {
+        String widevineKey = "#EXT-X-KEY:METHOD=SAMPLE-AES-CTR,KEYFORMAT=\"urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed\",URI=\"data:text/plain;base64,WV\"";
+        String playreadyKey = "#EXT-X-KEY:METHOD=SAMPLE-AES-CTR,KEYFORMAT=\"com.microsoft.playready\",URI=\"data:text/plain;base64,PR\"";
+        String identityKeyOld = "#EXT-X-KEY:METHOD=AES-128,URI=\"old.key\",IV=0x1";
+        String identityKeyNew = "#EXT-X-KEY:METHOD=AES-128,URI=\"new.key\",IV=0x2";
+        String playlist = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:5\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+                + segment(5, "main0.m4s")
+                + identityKeyOld + "\n"
+                + widevineKey + "\n"
+                + playreadyKey + "\n"
+                + identityKeyNew + "\n"
+                + segment(5, "ads/ad.m4s")
+                + segment(5, "main1.m4s")
+                + segment(5, "main2.m4s")
+                + "#EXT-X-ENDLIST\n";
+        String filtered = filter(playlist);
+        assertFalse(filtered.contains("ads/ad.m4s"));
+        assertFalse(filtered.contains("old.key"));
+        assertTrue(filtered.contains(identityKeyNew));
+        assertTrue(filtered.contains(widevineKey));
+        assertTrue(filtered.contains(playreadyKey));
+    }
 }

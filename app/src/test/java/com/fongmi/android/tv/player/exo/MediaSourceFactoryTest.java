@@ -21,4 +21,10 @@ public class MediaSourceFactoryTest {
         assertTrue(MediaSourceFactory.buildHttpDataSourceFactory(0, null) instanceof DefaultHttpDataSource.Factory);
         assertTrue(MediaSourceFactory.buildHttpDataSourceFactory(1, null) instanceof MyOkhttpDataSource.Factory);
     }
+
+    @Test
+    public void removeAdUsesOkHttpFactoryEvenWithDefaultHttpSetting() {
+        assertTrue(MediaSourceFactory.buildHttpDataSourceFactory(0, null, true) instanceof MyOkhttpDataSource.Factory);
+        assertTrue(MediaSourceFactory.buildHttpDataSourceFactory(0, null, false) instanceof DefaultHttpDataSource.Factory);
+    }
 }

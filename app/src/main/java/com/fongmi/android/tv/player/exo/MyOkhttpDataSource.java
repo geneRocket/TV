@@ -45,9 +45,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
-import java.io.SequenceInputStream;
 import java.util.Collections;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -343,12 +341,8 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
                 throw HttpDataSourceException.createForIOException(
                         e, dataSpec, HttpDataSourceException.TYPE_OPEN);
             }
-            // Large or malformed responses can advertise an m3u8 MIME type. Keep playback
-            // available and skip filtering instead of allocating an unbounded byte array.
-            byte[] filtered = bodyBytes == null ? null : filterM3u8Safely(bodyBytes, response.request().url().toString());
-            if (bodyBytes == null) {
-                // readM3u8ForFilter restores the original stream when the safety limit is hit.
-            } else if (filtered == bodyBytes) {
+            byte[] filtered = filterM3u8Safely(bodyBytes, response.request().url().toString());
+            if (filtered == bodyBytes) {
                 // Filtering consumed the response stream, so replay an unchanged playlist too.
                 responseByteStream = new ByteArrayInputStream(bodyBytes);
             } else {
@@ -393,7 +387,6 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         return M3u8AdFilter.isLikelyM3u8(contentType, dataSpec.uri.toString());
     }
 
-    @Nullable
     private byte[] readM3u8ForFilter(InputStream input) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];

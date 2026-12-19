@@ -36,8 +36,7 @@ public class NextRenderersFactory extends DynamicVolumeRenderersFactory {
         // 先让父类添加标准的 MediaCodec (硬件) 渲染器
         super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener, out);
 
-        // 修改点 2: 移除原来的 index 计算逻辑，直接 add 到列表末尾。
-        // 列表末尾意味着优先级最低 (Fallback)。
+        // 软解优先插到列表首位，硬解追加到末尾作为兜底 (Fallback)。
         try {
             Renderer renderer = new FfmpegAudioRenderer(eventHandler, eventListener, audioSink);
             out.add(decode == DecodeMode.SOFTWARE ? 0 : out.size(), renderer);

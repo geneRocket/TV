@@ -27,6 +27,16 @@ public final class M3u8AdFilter {
     private static final int MAX_LOG_CONTENT_CHARS = 8000;
     private static final java.util.regex.Pattern ISO_DATE_TIME = java.util.regex.Pattern.compile(
             "^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})(?:\\.(\\d{1,9}))?(Z|[+-]\\d{2}:?\\d{2})$");
+    private static final ThreadLocal<java.text.SimpleDateFormat> ISO_DATE_PARSER = ThreadLocal.withInitial(() -> {
+        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.US);
+        format.setLenient(false);
+        return format;
+    });
+    private static final ThreadLocal<java.text.SimpleDateFormat> UTC_DATE_FORMATTER = ThreadLocal.withInitial(() -> {
+        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+        format.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        return format;
+    });
     private static final int URI_AD_LIKE = 1;
     private static final int URI_STRONG_AD = 1 << 1;
     // Frame-verified on 2026-09-26; see m3u8/research/README.md. Match these
@@ -741,10 +751,8 @@ public final class M3u8AdFilter {
         String fraction = match.group(2) == null ? "000" : (match.group(2) + "000").substring(0, 3);
         String zone = "Z".equals(match.group(3)) ? "+0000" : match.group(3).replace(":", "");
         String normalized = match.group(1) + "." + fraction + zone;
-        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.US);
-        format.setLenient(false);
         java.text.ParsePosition position = new java.text.ParsePosition(0);
-        java.util.Date date = format.parse(normalized, position);
+        java.util.Date date = ISO_DATE_PARSER.get().parse(normalized, position);
         return date != null && position.getIndex() == normalized.length() ? date.getTime() : Long.MIN_VALUE;
     }
 
@@ -2459,9 +2467,7 @@ public final class M3u8AdFilter {
             }
             List<String> tags = new ArrayList<>(pendingState);
             if (needsTimeAnchor && isEmpty(anchor) && !Double.isNaN(time)) {
-                java.text.SimpleDateFormat format = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
-                format.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
-                tags.add("#EXT-X-PROGRAM-DATE-TIME:" + format.format(new java.util.Date(Math.round(time))));
+                tags.add("#EXT-X-PROGRAM-DATE-TIME:" + UTC_DATE_FORMATTER.get().format(new java.util.Date(Math.round(time))));
             }
             tags.addAll(segmentTags);
             time = nextTime;
@@ -2478,10 +2484,22 @@ public final class M3u8AdFilter {
             if (!pendingState.contains(tag)) pendingState.add(tag);
             return;
         }
-        String prefix = tag.startsWith("#EXT-X-KEY:") ? "#EXT-X-KEY:"
-                : tag.startsWith("#EXT-X-MAP:") ? "#EXT-X-MAP:" : "";
-        if (!prefix.isEmpty()) pendingState.removeIf(existing -> existing.startsWith(prefix));
+        if (tag.startsWith("#EXT-X-KEY:")) {
+            // Preserve distinct DRM key formats (e.g. Widevine, PlayReady, FairPlay).
+            String keyFormat = keyFormatOf(tag);
+            pendingState.removeIf(existing -> existing.startsWith("#EXT-X-KEY:") && keyFormatOf(existing).equals(keyFormat));
+            pendingState.add(tag);
+            return;
+        }
+        if (tag.startsWith("#EXT-X-MAP:")) {
+            pendingState.removeIf(existing -> existing.startsWith("#EXT-X-MAP:"));
+        }
         pendingState.add(tag);
+    }
+
+    private static String keyFormatOf(String keyTag) {
+        String format = parseAttributeString(keyTag, "KEYFORMAT");
+        return isEmpty(format) ? "identity" : format;
     }
 
     private static boolean isPlaybackStateTag(String tag) {
