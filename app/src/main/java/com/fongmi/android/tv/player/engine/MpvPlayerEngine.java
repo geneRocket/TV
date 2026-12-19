@@ -91,7 +91,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             mpv.setOptionString("dscale", "bilinear");
             mpv.setOptionString("framedrop", "vo");
             mpv.setOptionString("vd-lavc-threads", "0");
-            mpv.setOptionString("hwdec", decode == DecodeMode.HARDWARE ? "mediacodec,mediacodec-copy" : "no");
+            mpv.setOptionString("hwdec", decode == DecodeMode.HARDWARE ? "mediacodec-copy,mediacodec" : "no");
             mpv.setOptionString("ao", "audiotrack,opensles");
             mpv.setOptionString("idle", "yes");
             mpv.setOptionString("keep-open", "yes");
@@ -267,7 +267,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             mpv.setPropertyString("android-surface-size", frame.width() + "x" + frame.height());
         }
         mpv.setPropertyString("force-window", "yes");
-        mpv.setPropertyString("vo", decode == DecodeMode.HARDWARE ? "mediacodec_embed,gpu" : "gpu");
+        mpv.setPropertyString("vo", "gpu");
         if (phase == EnginePhase.PREPARING) load();
     }
     @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) { if (!released && width > 0 && height > 0) mpv.setPropertyString("android-surface-size", width + "x" + height); }
