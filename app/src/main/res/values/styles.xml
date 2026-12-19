@@ -35,4 +35,8 @@
         <item name="keep_content_on_player_reset">true</item>
     </style>
 
+    <style name="ShapeAppearance.App.LargeComponent" parent="ShapeAppearance.Material3.LargeComponent">
+        <item name="cornerSize">16dp</item>
+    </style>
+
 </resources>
