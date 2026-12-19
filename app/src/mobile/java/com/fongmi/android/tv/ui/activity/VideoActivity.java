@@ -953,6 +953,13 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         startActivityForResult(Intent.createChooser(intent, ""), REQUEST_DANMAKU_FILE);
     }
 
+    private String getDanmakuScope() {
+        com.fongmi.android.tv.player.vod.VodEpisode stateEp = mPlaybackFlow.state().getEpisode();
+        Episode uiEp = getEpisode();
+        String epName = stateEp != null ? stateEp.getName() : (uiEp != null ? uiEp.getName() : "");
+        return getKey() + "|" + getId() + "|" + epName;
+    }
+
     private void prepareDanmaku(Danmaku item) {
         boolean blocked = !Setting.isDanmuLoad() || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode());
         if (blocked) {
@@ -970,7 +977,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             mPlayers.resetDanmu();
             return;
         }
-        final long requestId = mDanmakuLoad.begin(mPlaybackFlow.requestGeneration(), item.getUrl());
+        final long requestId = mDanmakuLoad.begin(getDanmakuScope(), item.getUrl());
         if (requestId == 0) {
             showDanmu();
             mPlayers.prepared();

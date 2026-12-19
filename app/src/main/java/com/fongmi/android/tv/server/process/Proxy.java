@@ -25,7 +25,9 @@ public class Proxy implements Process {
     public NanoHTTPD.Response doResponse(NanoHTTPD.IHTTPSession session, String path, Map<String, String> files) {
         try {
             Map<String, String> params = session.getParms();
-            params.putAll(session.getHeaders());
+            for (Map.Entry<String, String> entry : session.getHeaders().entrySet()) {
+                params.putIfAbsent(entry.getKey(), entry.getValue());
+            }
             return toResponse(BaseLoader.get().proxyLocal(params));
         } catch (Exception e) {
             return Nano.error(e.getMessage() == null ? INVALID_RESPONSE : e.getMessage());

@@ -58,4 +58,17 @@ public class DanmakuLoadGateTest {
         assertFalse(gate.accepts(first));
         assertNotEquals(0, gate.begin(1, "source"));
     }
+
+    @Test public void sameEpisodeScopeReusesIdenticalSourceAcrossRetriesButReloadsNextEpisode() {
+        DanmakuLoadGate gate = new DanmakuLoadGate();
+        long first = gate.begin("site|vod|ep1", "https://danmu.example/ep1");
+        assertNotEquals(0, first);
+        assertEquals(0, gate.begin("site|vod|ep1", "https://danmu.example/ep1"));
+        assertTrue(gate.accepts(first));
+
+        long nextEp = gate.begin("site|vod|ep2", "https://danmu.example/ep1");
+        assertNotEquals(0, nextEp);
+        assertFalse(gate.accepts(first));
+        assertTrue(gate.accepts(nextEp));
+    }
 }
