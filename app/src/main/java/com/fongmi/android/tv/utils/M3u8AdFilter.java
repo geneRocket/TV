@@ -2074,14 +2074,7 @@ public final class M3u8AdFilter {
         if (lower.startsWith("#ext-cue-out")) return true;
         if (lower.startsWith("#ext-vl-cue-out")) return true;
         if (lower.startsWith("#ext-x-cue-span")) return true;
-        if (lower.startsWith("#ext-oatcls-scte35")) return true;
-        if (lower.startsWith("#ext-x-scte35")) return true;
-        if (lower.startsWith("#ext-x-splicepoint-scte35")) return true;
-        if (lower.startsWith("#ext-x-asset:")) return true;
-        if (lower.startsWith("#ext-x-ad-end")) return false;
-        if (lower.startsWith("#ext-x-ad")) return true;
-        if (lower.startsWith("#ext-x-vast")) return true;
-        if (lower.startsWith("#ext-x-vmap")) return true;
+        if (isAdSignalLine(tag)) return true;
 
         if (lower.startsWith("#ext-x-daterange")) return isAdDateRangeTag(tag);
 
@@ -2444,9 +2437,15 @@ public final class M3u8AdFilter {
         List<String> pendingState = new ArrayList<>();
         double time = Double.NaN;
         boolean needsTimeAnchor = false;
+        boolean seenRetainedSegment = false;
+        int droppedLeadingDiscontinuities = 0;
+        int maxSegmentCeil = 0;
         for (Record record : original) {
             if (!record.segment) {
-                if (record.line.equals("#EXT-X-DISCONTINUITY")) time = Double.NaN;
+                if (record.line.equals("#EXT-X-DISCONTINUITY")) {
+                    time = Double.NaN;
+                    if (!seenRetainedSegment) droppedLeadingDiscontinuities++;
+                }
                 if (record.line.startsWith("#EXT-X-PROGRAM-DATE-TIME:")) time = parseProgramTime(record.line);
                 if (isPlaybackStateTag(record.line)) addPendingState(pendingState, record.line);
                 else if (retained.contains(record)) restored.add(record);
@@ -2458,6 +2457,9 @@ public final class M3u8AdFilter {
             double nextTime = record.duration > 0 ? time + record.duration * 1000 : Double.NaN;
             List<String> segmentTags = new ArrayList<>();
             for (String tag : record.tags) {
+                if (!seenRetainedSegment && tag.equals("#EXT-X-DISCONTINUITY")) {
+                    droppedLeadingDiscontinuities++;
+                }
                 if (isPlaybackStateTag(tag)) addPendingState(pendingState, tag);
                 else segmentTags.add(tag);
             }
@@ -2467,17 +2469,57 @@ public final class M3u8AdFilter {
                 continue;
             }
             List<String> tags = new ArrayList<>(pendingState);
+            if (!seenRetainedSegment) {
+                tags.removeIf(tag -> tag.equals("#EXT-X-DISCONTINUITY"));
+                seenRetainedSegment = true;
+            }
             if (needsTimeAnchor && isEmpty(anchor) && !Double.isNaN(time)) {
                 tags.add("#EXT-X-PROGRAM-DATE-TIME:" + UTC_DATE_FORMATTER.get().format(new java.util.Date(Math.round(time))));
             }
             tags.addAll(segmentTags);
+            if (record.duration > 0) {
+                int ceil = (int) Math.ceil(record.duration);
+                if (ceil > maxSegmentCeil) maxSegmentCeil = ceil;
+            }
             time = nextTime;
             needsTimeAnchor = false;
             pendingState.clear();
             restored.add(new Record(true, record.line, record.host, record.resolvedUri, tags,
                     record.duration, record.adLikeUri, record.explicitAd, record.weakAdNumberUri));
         }
+        applyHeaderGuards(restored, droppedLeadingDiscontinuities, maxSegmentCeil);
         return restored;
+    }
+
+    private static void applyHeaderGuards(List<Record> records, int droppedLeadingDiscontinuities, int maxSegmentCeil) {
+        for (int i = 0; i < records.size(); i++) {
+            Record record = records.get(i);
+            if (record.segment) break;
+            if (droppedLeadingDiscontinuities > 0 && record.line.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE:")) {
+                int current = parseIntAfterColon(record.line);
+                if (current >= 0) {
+                    records.set(i, new Record(false, "#EXT-X-DISCONTINUITY-SEQUENCE:" + (current + droppedLeadingDiscontinuities),
+                            record.host, record.resolvedUri, record.tags, record.duration, record.adLikeUri, record.explicitAd, record.weakAdNumberUri));
+                }
+            } else if (maxSegmentCeil > 0 && record.line.startsWith("#EXT-X-TARGETDURATION:")) {
+                int current = parseIntAfterColon(record.line);
+                if (current >= 0 && current < maxSegmentCeil) {
+                    records.set(i, new Record(false, "#EXT-X-TARGETDURATION:" + maxSegmentCeil,
+                            record.host, record.resolvedUri, record.tags, record.duration, record.adLikeUri, record.explicitAd, record.weakAdNumberUri));
+                }
+            }
+        }
+    }
+
+    private static int parseIntAfterColon(String line) {
+        int colon = line.indexOf(':');
+        if (colon < 0 || colon >= line.length() - 1) return -1;
+        try {
+            int value = Integer.parseInt(line.substring(colon + 1).trim());
+            return Math.max(value, -1);
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
     }
 
     private static void addPendingState(List<String> pendingState, String tag) {

@@ -2202,4 +2202,32 @@ public class M3u8AdFilterTest {
         assertTrue(filtered.contains("https://cdn.example/segment/ads/en.vtt"));
         assertTrue(filtered.contains("https://cdn.example/part/ads/en.vtt"));
     }
+
+    @Test
+    public void removingPrerollWithDiscontinuityDropsLeadingTagAndIncrementsSequence() {
+        String playlist = "#EXTM3U\n#EXT-X-TARGETDURATION:5\n"
+                + "#EXT-X-DISCONTINUITY-SEQUENCE:7\n"
+                + segment(5, "ads/ad.ts")
+                + "#EXT-X-DISCONTINUITY\n"
+                + segment(5, "main0.ts")
+                + "#EXT-X-DISCONTINUITY\n"
+                + segment(5, "main1.ts")
+                + "#EXT-X-ENDLIST\n";
+        String filtered = filter(playlist);
+        assertOnlyAdsRemoved("preroll discontinuity", playlist, filtered, "ads/ad.ts");
+        assertTrue(filtered.contains("#EXT-X-DISCONTINUITY-SEQUENCE:8"));
+        assertTrue(filtered.indexOf("#EXT-X-DISCONTINUITY\n") > filtered.indexOf("main0.ts"));
+    }
+
+    @Test
+    public void targetDurationIsRaisedWhenBelowMaxRetainedSegmentDuration() {
+        String playlist = "#EXTM3U\n#EXT-X-TARGETDURATION:3\n"
+                + segment(5, "ads/ad.ts")
+                + segment(4.2, "main0.ts")
+                + segment(3, "main1.ts")
+                + "#EXT-X-ENDLIST\n";
+        String filtered = filter(playlist);
+        assertOnlyAdsRemoved("target duration guard", playlist, filtered, "ads/ad.ts");
+        assertTrue(filtered.contains("#EXT-X-TARGETDURATION:5"));
+    }
 }
