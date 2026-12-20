@@ -127,7 +127,6 @@ public final class M3u8AdFilter {
         add("tracking");
         add("beacon");
         add("measurement");
-        add("czad");
         add("guanggao");
         add("adjump");
         add("adslice");
@@ -135,11 +134,6 @@ public final class M3u8AdFilter {
         add("popad");
         add("popads");
         add("splashad");
-        add("kudad");
-        add("chaboad");
-        add("kaipianad");
-        add("piantouad");
-        add("bet365");
     }};
 
     private static final Set<String> STRONG_AD_KEYWORDS = new HashSet<>(java.util.Arrays.asList(
@@ -149,9 +143,8 @@ public final class M3u8AdFilter {
             "googleads", "gampad", "pubads", "adsystem", "adsystems", "adservice",
             "adservices", "videoad", "videoads", "videoadd", "playad",
             "preroll", "midroll", "postroll", "scte35", "ssai", "csai",
-            "czad", "guanggao", "adjump", "adslice", "slicead", "popad",
-            "popads", "splashad", "kudad", "chaboad",
-            "kaipianad", "piantouad"));
+            "guanggao", "adjump", "adslice", "slicead", "popad",
+            "popads", "splashad"));
 
     private static final Set<String> WEAK_AD_KEYWORDS = new HashSet<>(AD_SIGNAL_KEYWORDS);
 
@@ -194,7 +187,6 @@ public final class M3u8AdFilter {
         add("csai");
         add("vmap");
         add("vast");
-        add("czad");
         add("guanggao");
         add("adjump");
     }};
@@ -227,7 +219,6 @@ public final class M3u8AdFilter {
         add("freewheel");
         add("spotx");
         add("ima");
-        add("czad");
         add("guanggao");
         add("imads");
         add("adjump");
@@ -236,11 +227,6 @@ public final class M3u8AdFilter {
         add("popad");
         add("popads");
         add("splashad");
-        add("kudad");
-        add("chaboad");
-        add("kaipianad");
-        add("piantouad");
-        add("bet365");
     }};
 
     private M3u8AdFilter() {

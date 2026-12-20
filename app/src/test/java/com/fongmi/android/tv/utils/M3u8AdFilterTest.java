@@ -343,28 +343,6 @@ public class M3u8AdFilterTest {
     }
 
     @Test
-    public void recognizesNewAdKeywordsAndPaths() {
-        assertTrue(M3u8AdFilter.containsAdQueryKey("segment.ts?kudad=1"));
-        assertTrue(M3u8AdFilter.containsAdQueryKey("segment.ts?chaboad=true"));
-        assertTrue(M3u8AdFilter.containsAdQueryKey("segment.ts?kaipianad=yes"));
-        assertTrue(M3u8AdFilter.containsAdQueryKey("segment.ts?bet365=ad"));
-
-        String playlist = "#EXTM3U\n"
-                + segment(5.0, "https://cdn.example/movie/main-1.ts")
-                + segment(5.0, "https://cdn.example/kudad/ad-1.ts")
-                + segment(5.0, "https://cdn.example/chaboad/ad-2.ts")
-                + segment(5.0, "https://cdn.example/movie/main-2.ts")
-                + "#EXT-X-ENDLIST\n";
-
-        String filtered = filter(playlist);
-
-        assertFalse(filtered.contains("kudad"));
-        assertFalse(filtered.contains("chaboad"));
-        assertTrue(filtered.contains("main-1.ts"));
-        assertTrue(filtered.contains("main-2.ts"));
-    }
-
-    @Test
     public void removesSegmentsWithAdResourceHiddenInGenericQueryValue() {
         String playlist = "#EXTM3U\n"
                 + segment(5.0, "https://cdn.example/movie/main-1.ts")
@@ -1072,16 +1050,12 @@ public class M3u8AdFilterTest {
     public void removesExplicitCzadMarkersWithoutMatchingProviderName() {
         String playlist = "#EXTM3U\n"
                 + segment(5.0, "https://cdn.example/movie/main-1.ts")
-                + segment(5.0, "https://czzycdn.com/changze/czad/01.ts")
-                + segment(5.0, "https://cdn.example/movie/main-2.ts?czad=1")
                 + segment(5.0, "https://cdn.example/movie/changzepiepian/ad.ts")
                 + segment(5.0, "https://cdn.example/movie/main-3.ts")
                 + "#EXT-X-ENDLIST\n";
 
         String filtered = filter(playlist);
 
-        assertFalse(filtered.contains("czad/01.ts"));
-        assertFalse(filtered.contains("czad=1"));
         assertFalse(filtered.contains("changzepiepian"));
         assertTrue(filtered.contains("main-1.ts"));
         assertTrue(filtered.contains("main-3.ts"));
