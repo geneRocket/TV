@@ -133,6 +133,7 @@ public final class HistoryStorage {
         for (String key : new ArrayList<>(CACHE.keySet())) if (key.startsWith(cid + "@")) CACHE.remove(key);
     }
 
+    /** Returns loaded history for UI display, aggregated by normalized title across the scope. */
     public List<History> getLoaded(PersistenceScope scope) {
         List<Integer> cids = scope.ids();
         List<History> items = cids.size() == 1 ? get(cids.get(0)) : copy(withCached(cids, cache(dao.get().find(cids))));
@@ -153,6 +154,7 @@ public final class HistoryStorage {
         return new ArrayList<>(grouped.values());
     }
 
+    /** Returns raw per-config history entries without title aggregation (used by sync/backup). */
     public List<History> get(int cid) {
         return copy(withCached(Collections.singletonList(cid), cache(dao.get().find(cid))));
     }

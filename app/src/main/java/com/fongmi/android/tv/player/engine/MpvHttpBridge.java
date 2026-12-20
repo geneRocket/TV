@@ -9,7 +9,9 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
@@ -21,6 +23,7 @@ import okhttp3.ResponseBody;
 
 /** Loopback-only adapter between libmpv and the application's OkHttp network policy. */
 final class MpvHttpBridge extends NanoHTTPD {
+    private static final int MAX_M3U8_FILTER_BYTES = 2 * 1024 * 1024;
     private final String token = UUID.randomUUID().toString();
     private final Map<String, String> headers;
     private final okhttp3.HttpUrl origin;
@@ -74,21 +77,34 @@ final class MpvHttpBridge extends NanoHTTPD {
                 ByteArrayOutputStream buffer = new ByteArrayOutputStream();
                 byte[] chunk = new byte[8192];
                 int n;
-                while ((n = stream.read(chunk)) != -1) buffer.write(chunk, 0, n);
-                byte[] bytes = buffer.toByteArray();
-                String base = upstream.request().url().toString();
-                if (Setting.isRemoveAd()) {
-                    try {
-                        bytes = M3u8AdFilter.filterMinorHost(bytes, base);
-                    } catch (RuntimeException ignored) {
+                boolean exceeded = false;
+                while ((n = stream.read(chunk)) != -1) {
+                    if (buffer.size() + n > MAX_M3U8_FILTER_BYTES) {
+                        InputStream replay = new SequenceInputStream(
+                                new ByteArrayInputStream(buffer.toByteArray()),
+                                new ByteArrayInputStream(Arrays.copyOf(chunk, n)));
+                        stream = new SequenceInputStream(replay, stream);
+                        exceeded = true;
+                        break;
                     }
+                    buffer.write(chunk, 0, n);
                 }
-                String playlist = new String(bytes, StandardCharsets.UTF_8);
-                if (!playlist.isEmpty() && playlist.charAt(0) == '\uFEFF') playlist = playlist.substring(1);
-                if (playlist.trim().startsWith("#EXTM3U")) bytes = MpvPlaylist.rewrite(playlist, base, this::wrap).getBytes(StandardCharsets.UTF_8);
-                upstream.close();
-                stream = new ByteArrayInputStream(bytes);
-                length = bytes.length;
+                if (!exceeded) {
+                    byte[] bytes = buffer.toByteArray();
+                    String base = upstream.request().url().toString();
+                    if (Setting.isRemoveAd()) {
+                        try {
+                            bytes = M3u8AdFilter.filterMinorHost(bytes, base);
+                        } catch (RuntimeException ignored) {
+                        }
+                    }
+                    String playlist = new String(bytes, StandardCharsets.UTF_8);
+                    if (!playlist.isEmpty() && playlist.charAt(0) == '\uFEFF') playlist = playlist.substring(1);
+                    if (playlist.trim().startsWith("#EXTM3U")) bytes = MpvPlaylist.rewrite(playlist, base, this::wrap).getBytes(StandardCharsets.UTF_8);
+                    upstream.close();
+                    stream = new ByteArrayInputStream(bytes);
+                    length = bytes.length;
+                }
             }
             final int code = upstream.code();
             Response.IStatus status = Response.Status.lookup(code);

@@ -45,6 +45,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
+import java.io.SequenceInputStream;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -69,6 +71,8 @@ import okhttp3.ResponseBody;
  * construct the instance.
  */
 public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource {
+
+    private static final int MAX_M3U8_FILTER_BYTES = 2 * 1024 * 1024;
 
     static {
         MediaLibraryInfo.registerModule("media3.datasource.okhttp");
@@ -332,7 +336,8 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
             throw new InvalidContentTypeException(contentType, dataSpec);
         }
 
-        if (responseCode == 200 && shouldFilterM3u8(dataSpec, contentType)) {
+        String finalUrl = response.request().url().toString();
+        if (responseCode == 200 && shouldFilterM3u8(dataSpec, contentType, finalUrl)) {
             byte[] bodyBytes;
             try {
                 bodyBytes = readM3u8ForFilter(castNonNull(responseByteStream));
@@ -341,16 +346,18 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
                 throw HttpDataSourceException.createForIOException(
                         e, dataSpec, HttpDataSourceException.TYPE_OPEN);
             }
-            byte[] filtered = filterM3u8Safely(bodyBytes, response.request().url().toString());
-            if (filtered == bodyBytes) {
-                // Filtering consumed the response stream, so replay an unchanged playlist too.
-                responseByteStream = new ByteArrayInputStream(bodyBytes);
-            } else {
-                responseBody.close();
-                responseBody = ResponseBody.create(mediaType, filtered);
-                responseByteStream = responseBody.byteStream();
-                this.response = response.newBuilder().body(responseBody).build();
-                response = this.response;
+            if (bodyBytes != null) {
+                byte[] filtered = filterM3u8Safely(bodyBytes, finalUrl);
+                if (filtered == bodyBytes) {
+                    // Filtering consumed the response stream, so replay an unchanged playlist too.
+                    responseByteStream = new ByteArrayInputStream(bodyBytes);
+                } else {
+                    responseBody.close();
+                    responseBody = ResponseBody.create(mediaType, filtered);
+                    responseByteStream = responseBody.byteStream();
+                    this.response = response.newBuilder().body(responseBody).build();
+                    response = this.response;
+                }
             }
         }
 
@@ -380,18 +387,26 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         return bytesToRead;
     }
 
-    private boolean shouldFilterM3u8(DataSpec dataSpec, String contentType) {
+    private boolean shouldFilterM3u8(DataSpec dataSpec, String contentType, String finalUrl) {
         if (!Setting.isRemoveAd()) return false;
         if (dataSpec.position != 0) return false;
         if (dataSpec.length != C.LENGTH_UNSET) return false;
-        return M3u8AdFilter.isLikelyM3u8(contentType, dataSpec.uri.toString());
+        return M3u8AdFilter.isLikelyM3u8(contentType, finalUrl);
     }
 
+    @Nullable
     private byte[] readM3u8ForFilter(InputStream input) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
         int read;
         while ((read = input.read(buffer)) != -1) {
+            if (output.size() + read > MAX_M3U8_FILTER_BYTES) {
+                InputStream replay = new SequenceInputStream(
+                        new ByteArrayInputStream(output.toByteArray()),
+                        new ByteArrayInputStream(Arrays.copyOf(buffer, read)));
+                responseByteStream = new SequenceInputStream(replay, input);
+                return null;
+            }
             output.write(buffer, 0, read);
         }
         return output.toByteArray();

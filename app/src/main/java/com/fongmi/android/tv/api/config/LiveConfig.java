@@ -480,9 +480,12 @@ public class LiveConfig {
             for (Depot item : items) sources.add(ConfigRepository.get().find(item, 1));
         });
         String depotUrl = config.getUrl();
+        Config previousConfig = config;
+        boolean previousPersistCache = persistCache;
         Throwable error = null;
         for (Config target : sources) {
             try {
+                persistCache = previousPersistCache;
                 LiveConfigLoader.Payload payload = loadDepotConfig(target);
                 clear();
                 config(target);
@@ -490,6 +493,9 @@ public class LiveConfig {
                 if (!depotUrl.equals(target.getUrl())) ConfigRepository.get().delete(depotUrl, 1);
                 return;
             } catch (Throwable e) {
+                clear();
+                config(previousConfig);
+                persistCache = previousPersistCache;
                 ConfigLoadTask.check();
                 error = e;
                 ThreadPools.log(e, "Live config operation failed.");
