@@ -135,22 +135,10 @@ public final class M3u8AdFilter {
         add("popad");
         add("popads");
         add("splashad");
-        add("casino");
-        add("gambling");
         add("kudad");
-        add("kudianad");
-        add("chabo");
         add("chaboad");
-        add("kaipian");
         add("kaipianad");
-        add("piantou");
         add("piantouad");
-        add("pianwei");
-        add("pianweiad");
-        add("paomadeng");
-        add("macau");
-        add("pujing");
-        add("xinpujing");
         add("bet365");
     }};
 
@@ -162,8 +150,8 @@ public final class M3u8AdFilter {
             "adservices", "videoad", "videoads", "videoadd", "playad",
             "preroll", "midroll", "postroll", "scte35", "ssai", "csai",
             "czad", "guanggao", "adjump", "adslice", "slicead", "popad",
-            "popads", "splashad", "kudad", "kudianad", "chaboad",
-            "kaipianad", "piantouad", "pianweiad"));
+            "popads", "splashad", "kudad", "chaboad",
+            "kaipianad", "piantouad"));
 
     private static final Set<String> WEAK_AD_KEYWORDS = new HashSet<>(AD_SIGNAL_KEYWORDS);
 
@@ -248,22 +236,10 @@ public final class M3u8AdFilter {
         add("popad");
         add("popads");
         add("splashad");
-        add("casino");
-        add("gambling");
         add("kudad");
-        add("kudianad");
-        add("chabo");
         add("chaboad");
-        add("kaipian");
         add("kaipianad");
-        add("piantou");
         add("piantouad");
-        add("pianwei");
-        add("pianweiad");
-        add("paomadeng");
-        add("macau");
-        add("pujing");
-        add("xinpujing");
         add("bet365");
     }};
 
