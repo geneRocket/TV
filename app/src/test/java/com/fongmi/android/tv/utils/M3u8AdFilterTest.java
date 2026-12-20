@@ -2230,4 +2230,65 @@ public class M3u8AdFilterTest {
         assertOnlyAdsRemoved("target duration guard", playlist, filtered, "ads/ad.ts");
         assertTrue(filtered.contains("#EXT-X-TARGETDURATION:5"));
     }
+
+    @Test
+    public void removesModuRepeatedMethodNonePodsFrom20261220Sample() {
+        StringBuilder playlist = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MEDIA-SEQUENCE:0\n");
+        for (int i = 0; i < 20; i++) {
+            playlist.append(segment(3, "https://bf.modujx17.com/20261220/2HZS1rXk/1053kb/hls/main_a_" + i + ".ts"));
+        }
+        appendModuSamplePod(playlist);
+        for (int i = 0; i < 20; i++) {
+            playlist.append(segment(3, "https://bf.modujx17.com/20261220/2HZS1rXk/1053kb/hls/main_b_" + i + ".ts"));
+        }
+        appendModuSamplePod(playlist);
+        for (int i = 0; i < 20; i++) {
+            playlist.append(segment(3, "https://bf.modujx17.com/20261220/2HZS1rXk/1053kb/hls/main_c_" + i + ".ts"));
+        }
+        playlist.append("#EXT-X-ENDLIST\n");
+        String filtered = filter(playlist.toString(), "https://play.modujx17.com/20261220/2HZS1rXk/1053kb/hls/index.m3u8");
+        assertOnlyAdsRemoved("modu 2026-12-20", playlist.toString(), filtered, "/20261218/8XVYoBgJ/10123kb/hls/");
+    }
+
+    @Test
+    public void removes360CrossOriginMethodNonePodsInsideAes128Playlist() {
+        String keyTag = "#EXT-X-KEY:METHOD=AES-128,URI=\"/20261205/hlVGZslR/3416kb/hls/key.key\",IV=0x00000000000000000000000000000000\n";
+        StringBuilder playlist = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MEDIA-SEQUENCE:0\n");
+        playlist.append(keyTag);
+        for (int i = 0; i < 25; i++) {
+            playlist.append(segment(2, "/20261205/hlVGZslR/3416kb/hls/main_a_" + i + ".ts"));
+        }
+        append360SamplePod(playlist);
+        playlist.append("#EXT-X-DISCONTINUITY\n").append(keyTag);
+        for (int i = 0; i < 32; i++) {
+            playlist.append(segment(2, "/20261205/hlVGZslR/3416kb/hls/main_b_" + i + ".ts"));
+        }
+        append360SamplePod(playlist);
+        playlist.append("#EXT-X-DISCONTINUITY\n").append(keyTag);
+        for (int i = 0; i < 28; i++) {
+            playlist.append(segment(2, "/20261205/hlVGZslR/3416kb/hls/main_c_" + i + ".ts"));
+        }
+        playlist.append("#EXT-X-ENDLIST\n");
+        String filtered = filter(playlist.toString(), "https://vod1.maowushi.com/20261205/hlVGZslR/3416kb/hls/index.m3u8");
+        assertOnlyAdsRemoved("360 2026-12-20", playlist.toString(), filtered, "https://vod.360zyx.vip/20261216/6QMSajwo/hls/");
+    }
+
+    private static void appendModuSamplePod(StringBuilder playlist) {
+        playlist.append("#EXT-X-DISCONTINUITY\n#EXT-X-KEY:METHOD=NONE\n");
+        playlist.append(segment(3, "/20261218/8XVYoBgJ/10123kb/hls/f7A9006l.ts"));
+        playlist.append(segment(3, "/20261218/8XVYoBgJ/10123kb/hls/57cAI3jK.ts"));
+        playlist.append(segment(5, "/20261218/8XVYoBgJ/10123kb/hls/I96bpWzM.ts"));
+        playlist.append(segment(3, "/20261218/8XVYoBgJ/10123kb/hls/aheEk7Br.ts"));
+        playlist.append(segment(3, "/20261218/8XVYoBgJ/10123kb/hls/yDo2barZ.ts"));
+        playlist.append(segment(0.64, "/20261218/8XVYoBgJ/10123kb/hls/ILhbWLrw.ts"));
+        playlist.append("#EXT-X-DISCONTINUITY\n");
+    }
+
+    private static void append360SamplePod(StringBuilder playlist) {
+        playlist.append("#EXT-X-DISCONTINUITY\n#EXT-X-KEY:METHOD=NONE\n");
+        playlist.append(segment(5, "https://vod.360zyx.vip/20261216/6QMSajwo/hls/jubNruHZ.ts"));
+        playlist.append(segment(5, "https://vod.360zyx.vip/20261216/6QMSajwo/hls/K999lVtY.ts"));
+        playlist.append(segment(5, "https://vod.360zyx.vip/20261216/6QMSajwo/hls/0DU2bUSO.ts"));
+        playlist.append(segment(2.567, "https://vod.360zyx.vip/20261216/6QMSajwo/hls/ecD9Rdm6.ts"));
+    }
 }
