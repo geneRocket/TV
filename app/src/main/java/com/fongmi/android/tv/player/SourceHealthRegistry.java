@@ -25,6 +25,9 @@ public final class SourceHealthRegistry {
 
     private static final long UNKNOWN_LATENCY_MS = 5_000L;
     private static final long LATENCY_BUCKET_MS = 250L;
+    private static final long BUFFER_PENALTY_MS = 1_500L;
+    private static final double EMA_OLD_WEIGHT = 0.7d;
+    private static final double EMA_NEW_WEIGHT = 0.3d;
     private static final long FAILURE_PENALTY = 10_000L;
     private static final long CIRCUIT_OPEN_PENALTY = 1_000_000L;
     private static final int CIRCUIT_FAILURE_THRESHOLD = 3;
@@ -51,8 +54,20 @@ public final class SourceHealthRegistry {
         long clamped = Math.max(1L, Math.min(latencyMs, 9_999L));
         entries.compute(key, (k, existing) -> {
             Entry next = existing == null ? new Entry() : existing;
-            next.latencyMs = clamped;
+            if (next.latencyMs < 0) next.latencyMs = clamped;
+            else next.latencyMs = Math.max(1L, Math.min(9_999L, Math.round(next.latencyMs * EMA_OLD_WEIGHT + clamped * EMA_NEW_WEIGHT)));
             next.failures = 0;
+            next.probedAt = System.currentTimeMillis();
+            return next;
+        });
+    }
+
+    public void recordBufferPenalty(String key) {
+        if (key == null || key.isEmpty()) return;
+        entries.compute(key, (k, existing) -> {
+            Entry next = existing == null ? new Entry() : existing;
+            long base = next.latencyMs < 0 ? UNKNOWN_LATENCY_MS : next.latencyMs;
+            next.latencyMs = Math.min(9_999L, base + BUFFER_PENALTY_MS);
             next.probedAt = System.currentTimeMillis();
             return next;
         });
@@ -103,19 +118,93 @@ public final class SourceHealthRegistry {
         return siteKey + "#" + flag;
     }
 
+    public static String hostKey(String url) {
+        if (url == null || url.isEmpty()) return "";
+        try {
+            URI uri = URI.create(url.trim());
+            String host = uri.getHost();
+            if (host == null || host.isEmpty()) return "";
+            return "host:" + host.toLowerCase(java.util.Locale.ROOT);
+        } catch (IllegalArgumentException ignored) {
+            return "";
+        }
+    }
+
     public void recordFlagSuccess(String siteKey, String flag, long latencyMs) {
+        recordFlagSuccess(siteKey, flag, latencyMs, null);
+    }
+
+    public void recordFlagSuccess(String siteKey, String flag, long latencyMs, String url) {
         String key = flagKey(siteKey, flag);
-        if (!key.isEmpty()) recordSuccess(key, latencyMs);
+        String host = hostKey(url);
+        if (!key.isEmpty()) {
+            recordSuccess(key, latencyMs);
+            if (!host.isEmpty()) {
+                entries.computeIfPresent(key, (k, existing) -> {
+                    existing.lastHost = host;
+                    return existing;
+                });
+            }
+        }
+        if (!host.isEmpty()) recordSuccess(host, latencyMs);
+        clearFailures(siteKey);
     }
 
     public void recordFlagFailure(String siteKey, String flag) {
+        recordFlagFailure(siteKey, flag, null);
+    }
+
+    public void recordFlagFailure(String siteKey, String flag, String url) {
         String key = flagKey(siteKey, flag);
-        if (!key.isEmpty()) recordFailure(key);
+        String host = hostKey(url);
+        if (!key.isEmpty()) {
+            recordFailure(key);
+            if (!host.isEmpty()) {
+                entries.computeIfPresent(key, (k, existing) -> {
+                    existing.lastHost = host;
+                    return existing;
+                });
+            }
+        }
+        if (!host.isEmpty()) recordFailure(host);
+    }
+
+    public void recordFlagBufferPenalty(String siteKey, String flag, String url) {
+        String key = flagKey(siteKey, flag);
+        String host = hostKey(url);
+        if (!key.isEmpty()) recordBufferPenalty(key);
+        if (!host.isEmpty()) recordBufferPenalty(host);
+    }
+
+    public boolean isFlagCircuitOpen(String siteKey, String flag) {
+        String key = flagKey(siteKey, flag);
+        if (!key.isEmpty()) {
+            if (isCircuitOpen(key)) return true;
+            Entry entry = entries.get(key);
+            if (entry != null && entry.lastHost != null && isCircuitOpen(entry.lastHost)) return true;
+        }
+        return false;
+    }
+
+    public boolean hasHealthyFlag(String siteKey, List<Flag> flags) {
+        if (flags == null || flags.isEmpty()) return false;
+        for (Flag flag : flags) {
+            if (flag == null || flag.getEpisodes().isEmpty()) continue;
+            if (!isFlagCircuitOpen(siteKey, flag.getFlag())) return true;
+        }
+        return false;
     }
 
     public long flagScoreRank(String siteKey, String flag) {
         String key = flagKey(siteKey, flag);
-        if (!key.isEmpty() && entries.containsKey(key)) return scoreRank(key);
+        if (!key.isEmpty() && entries.containsKey(key)) {
+            long rank = scoreRank(key);
+            Entry entry = entries.get(key);
+            if (entry != null && entry.lastHost != null && entries.containsKey(entry.lastHost)) {
+                rank = Math.max(rank, scoreRank(entry.lastHost));
+            }
+            return rank;
+        }
         return scoreRank(siteKey);
     }
 
@@ -234,5 +323,6 @@ public final class SourceHealthRegistry {
         volatile long latencyMs = -1L;
         volatile int failures;
         volatile long probedAt;
+        volatile String lastHost;
     }
 }

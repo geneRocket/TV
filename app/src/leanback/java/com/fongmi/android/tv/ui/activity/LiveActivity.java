@@ -105,6 +105,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     private CustomKeyDownLive mKeyDown;
     private LiveViewModel mViewModel;
     private boolean mHistoricalReplay;
+    private long mLiveStartMs;
     private LiveDataConnection mLiveData;
     private LiveChannelNavigator mNavigation;
     private LiveListLayout mListLayout;
@@ -796,6 +797,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     private void fetch() {
         if (mChannel == null) return;
         mHistoricalReplay = false;
+        mLiveStartMs = 0L;
         if (mChannel.getUrls().size() > 1) {
             int best = com.fongmi.android.tv.player.SourceHealthRegistry.get().bestIndex(mChannel.getUrls(), mChannel.getLine());
             if (best != mChannel.getLine() && mFailedChannels.isEmpty()) mChannel.setLine(best);
@@ -902,6 +904,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
         if (!isCurrentPlayer()) return;
         switch (state.getPhase()) {
             case PREPARING:
+                mLiveStartMs = System.currentTimeMillis();
                 setTrackVisible(false);
                 mClock.setCallback(this);
                 break;
@@ -916,7 +919,19 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
                 break;
             case READY:
                 mFailedChannels.clear();
-                if (mChannel != null) com.fongmi.android.tv.player.SourceHealthRegistry.get().clearFailures(mChannel.getCurrent());
+                if (mChannel != null) {
+                    com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
+                    String url = mChannel.getCurrent();
+                    if (mLiveStartMs > 0) {
+                        long elapsed = System.currentTimeMillis() - mLiveStartMs;
+                        health.recordSuccess(url, elapsed);
+                        String host = com.fongmi.android.tv.player.SourceHealthRegistry.hostKey(url);
+                        if (!host.isEmpty()) health.recordSuccess(host, elapsed);
+                        mLiveStartMs = 0L;
+                    } else {
+                        health.clearFailures(url);
+                    }
+                }
                 setMetadata();
                 hideProgress();
                 mPlayers.reset();
@@ -999,7 +1014,14 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     }
 
     private void onError(ErrorEvent event) {
-        if (mChannel != null) com.fongmi.android.tv.player.SourceHealthRegistry.get().recordFailure(mChannel.getCurrent());
+        mLiveStartMs = 0L;
+        if (mChannel != null) {
+            com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
+            String url = mChannel.getCurrent();
+            health.recordFailure(url);
+            String host = com.fongmi.android.tv.player.SourceHealthRegistry.hostKey(url);
+            if (!host.isEmpty()) health.recordFailure(host);
+        }
         onErrorPlayer(event);
         startFlow();
     }

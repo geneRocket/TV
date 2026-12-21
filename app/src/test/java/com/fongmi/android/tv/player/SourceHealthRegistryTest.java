@@ -118,4 +118,43 @@ public class SourceHealthRegistryTest {
         assertEquals("untested", sorted.get(1).getFlag());
         assertEquals("bad", sorted.get(2).getFlag());
     }
+
+    @Test
+    public void recordSuccessUsesEmaSmoothing() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        registry.recordSuccess("siteEma", 100);
+        assertEquals(100L, registry.latencyMs("siteEma"));
+
+        registry.recordSuccess("siteEma", 1100);
+        // 0.7 * 100 + 0.3 * 1100 = 400
+        assertEquals(400L, registry.latencyMs("siteEma"));
+    }
+
+    @Test
+    public void bufferPenaltyIncreasesLatencyWithoutOpeningCircuit() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        registry.recordFlagSuccess("siteBuf", "line1", 100, "https://cdn-buf.example/a.m3u8");
+        long before = registry.flagScoreRank("siteBuf", "line1");
+
+        registry.recordFlagBufferPenalty("siteBuf", "line1", "https://cdn-buf.example/a.m3u8");
+        assertTrue(registry.flagScoreRank("siteBuf", "line1") > before);
+        assertEquals(0, registry.failures(SourceHealthRegistry.flagKey("siteBuf", "line1")));
+        assertTrue(!registry.isFlagCircuitOpen("siteBuf", "line1"));
+    }
+
+    @Test
+    public void hostHealthPropagatesToFlagCircuitAndSiteFeedbackClearsFailures() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        assertEquals("host:cdn.example.com", SourceHealthRegistry.hostKey("https://CDN.Example.com:8443/live/test.m3u8"));
+        assertEquals("", SourceHealthRegistry.hostKey("not a valid url"));
+
+        registry.recordFailure("siteHost");
+        registry.recordFlagSuccess("siteHost", "f1", 100, "https://cdn.example.com/a.m3u8");
+        assertEquals(0, registry.failures("siteHost"));
+
+        registry.recordFlagFailure("otherSite", "f2", "https://cdn.example.com/b.m3u8");
+        registry.recordFlagFailure("otherSite", "f2", "https://cdn.example.com/b.m3u8");
+        registry.recordFlagFailure("otherSite", "f2", "https://cdn.example.com/b.m3u8");
+        assertTrue(registry.isFlagCircuitOpen("siteHost", "f1"));
+    }
 }

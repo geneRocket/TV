@@ -3,6 +3,7 @@ package com.fongmi.android.tv.player.vod;
 import com.fongmi.android.tv.bean.Flag;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 /** Small explicit state machine for automatic source replacement. */
 public final class VodSourceSwitchState {
@@ -18,9 +19,19 @@ public final class VodSourceSwitchState {
     public boolean isLoading() { return phase == Phase.LOADING; }
 
     public Flag findTargetFlag(List<Flag> flags) {
+        return findTargetFlag(flags, flag -> false);
+    }
+
+    public Flag findTargetFlag(List<Flag> flags, Predicate<Flag> isCircuitOpen) {
         if (flags == null) return null;
-        for (Flag flag : flags) if (matchesTargetFlag(flag)) return flag;
-        return isActive() ? null : firstPlayableFlag(flags);
+        Flag fallback = null;
+        for (Flag flag : flags) {
+            if (!matchesTargetFlag(flag)) continue;
+            if (isCircuitOpen == null || !isCircuitOpen.test(flag)) return flag;
+            if (fallback == null) fallback = flag;
+        }
+        if (fallback != null) return fallback;
+        return isActive() ? null : firstPlayableFlag(flags, isCircuitOpen);
     }
 
     public void search(String episode, Flag currentFlag) {
@@ -59,8 +70,13 @@ public final class VodSourceSwitchState {
         return flag != null && flag.getEpisodes().size() == 1;
     }
 
-    private Flag firstPlayableFlag(List<Flag> flags) {
-        for (Flag flag : flags) if (flag != null && !flag.getEpisodes().isEmpty()) return flag;
-        return null;
+    private Flag firstPlayableFlag(List<Flag> flags, Predicate<Flag> isCircuitOpen) {
+        Flag fallback = null;
+        for (Flag flag : flags) {
+            if (flag == null || flag.getEpisodes().isEmpty()) continue;
+            if (isCircuitOpen == null || !isCircuitOpen.test(flag)) return flag;
+            if (fallback == null) fallback = flag;
+        }
+        return fallback;
     }
 }
