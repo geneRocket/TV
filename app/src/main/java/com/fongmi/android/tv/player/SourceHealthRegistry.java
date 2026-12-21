@@ -124,7 +124,12 @@ public final class SourceHealthRegistry {
             URI uri = URI.create(url.trim());
             String host = uri.getHost();
             if (host == null || host.isEmpty()) return "";
-            return "host:" + host.toLowerCase(java.util.Locale.ROOT);
+            String lower = host.toLowerCase(java.util.Locale.ROOT);
+            if ("localhost".equals(lower) || "0.0.0.0".equals(lower) || "::1".equals(lower)
+                    || "[::1]".equals(lower) || lower.startsWith("127.")) {
+                return "";
+            }
+            return "host:" + lower;
         } catch (IllegalArgumentException ignored) {
             return "";
         }
@@ -241,12 +246,13 @@ public final class SourceHealthRegistry {
         if (keys == null || keys.isEmpty()) return 0;
         int safeCurrent = Math.max(0, Math.min(currentIndex, keys.size() - 1));
         int best = safeCurrent;
-        long bestRank = scoreRank(keys.get(safeCurrent));
-        boolean bestOpen = isCircuitOpen(keys.get(safeCurrent));
+        String currentKey = keys.get(safeCurrent);
+        long bestRank = urlScoreRank(currentKey);
+        boolean bestOpen = isUrlCircuitOpen(currentKey);
         for (int i = 0; i < keys.size(); i++) {
             String candidate = keys.get(i);
-            boolean open = isCircuitOpen(candidate);
-            long rank = scoreRank(candidate);
+            boolean open = isUrlCircuitOpen(candidate);
+            long rank = urlScoreRank(candidate);
             if ((bestOpen && !open) || (bestOpen == open && rank < bestRank)) {
                 bestOpen = open;
                 bestRank = rank;
@@ -254,6 +260,21 @@ public final class SourceHealthRegistry {
             }
         }
         return best;
+    }
+
+    private long urlScoreRank(String url) {
+        long rank = scoreRank(url);
+        String host = hostKey(url);
+        if (!host.isEmpty() && entries.containsKey(host)) {
+            rank = Math.max(rank, scoreRank(host));
+        }
+        return rank;
+    }
+
+    private boolean isUrlCircuitOpen(String url) {
+        if (isCircuitOpen(url)) return true;
+        String host = hostKey(url);
+        return !host.isEmpty() && isCircuitOpen(host);
     }
 
     public void probeAll(List<String> urls, Map<String, String> headers, long timeoutMs) {

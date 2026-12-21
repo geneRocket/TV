@@ -212,6 +212,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             mFlagStartMs = System.currentTimeMillis();
             mHasPlayedReady = false;
             mBufferCount = 0;
+            mLastSeekMs = 0L;
             setInitTrack(true);
             setTrackVisible(false);
             mClock.setCallback(VideoActivity.this);
@@ -623,6 +624,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private final Runnable mQuickFlush = this::flushQuickItems;
     private boolean mQuickFlushScheduled;
     private long mFlagStartMs;
+    private long mLastSeekMs;
     private boolean mHasPlayedReady;
     private int mBufferCount;
     private final VodDetailPresenter mDetail = new VodDetailPresenter(new DetailPort());
@@ -2244,7 +2246,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             case BUFFERING:
                 if (mPlaybackCoordinator.wantsPlayback()) {
                     mPlaybackState.onBuffering();
-                    if (mHasPlayedReady && ++mBufferCount == 3) {
+                    if (mHasPlayedReady && System.currentTimeMillis() - mLastSeekMs >= 3_000L && ++mBufferCount == 3) {
                         mBufferCount = 0;
                         Flag flag = getFlag();
                         if (flag != null) {
@@ -2542,6 +2544,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             health.recordFailure(getKey());
         }
         mFlagStartMs = 0L;
+        mLastSeekMs = 0L;
         mHasPlayedReady = false;
         mBufferCount = 0;
         mSourceCandidates.markBroken(getCurrentBrokenKey());
@@ -2761,6 +2764,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     @Override
     public void onSeekTo(int time) {
+        mLastSeekMs = System.currentTimeMillis();
+        mBufferCount = 0;
         mPlaybackFlow.dispatch(PlaybackInput.seek(mSeekGesture.commit(mPlayers.getPosition(), mPlayers.getDuration(), time)));
         mKeyDown.resetTime();
         updateRecommendationReadiness();

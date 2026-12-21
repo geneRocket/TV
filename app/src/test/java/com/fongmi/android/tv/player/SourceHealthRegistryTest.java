@@ -157,4 +157,22 @@ public class SourceHealthRegistryTest {
         registry.recordFlagFailure("otherSite", "f2", "https://cdn.example.com/b.m3u8");
         assertTrue(registry.isFlagCircuitOpen("siteHost", "f1"));
     }
+
+    @Test
+    public void hostKeyIgnoresLoopbackAndBestIndexConsidersHostHealth() {
+        assertEquals("", SourceHealthRegistry.hostKey("http://127.0.0.1:9978/proxy?url=a"));
+        assertEquals("", SourceHealthRegistry.hostKey("http://localhost:8080/live.m3u8"));
+        assertEquals("", SourceHealthRegistry.hostKey("http://[::1]:8080/live.m3u8"));
+        assertEquals("", SourceHealthRegistry.hostKey("http://0.0.0.0:8080/live.m3u8"));
+
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        String badHostUrl = "https://bad-cdn.example/ch1.m3u8";
+        String goodHostUrl = "https://good-cdn.example/ch1.m3u8";
+        registry.recordSuccess(badHostUrl, 50);
+        registry.recordFailure(SourceHealthRegistry.hostKey("https://bad-cdn.example/other.m3u8"));
+        registry.recordFailure(SourceHealthRegistry.hostKey("https://bad-cdn.example/other.m3u8"));
+        registry.recordFailure(SourceHealthRegistry.hostKey("https://bad-cdn.example/other.m3u8"));
+
+        assertEquals(1, registry.bestIndex(Arrays.asList(badHostUrl, goodHostUrl), 0));
+    }
 }

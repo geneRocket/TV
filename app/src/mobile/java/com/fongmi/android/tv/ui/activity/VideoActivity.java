@@ -270,6 +270,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private com.fongmi.android.tv.player.vod.SourceSwitchCarryOver mCarryOver;
     private long mPendingSubtitleDelayMs;
     private long mFlagStartMs;
+    private long mLastSeekMs;
     private boolean mHasPlayedReady;
     private int mBufferCount;
     private Clock mClock;
@@ -1732,7 +1733,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             case RESOLVING:
             case BUFFERING:
                 renderPlaybackProgress();
-                if (mHasPlayedReady && ++mBufferCount == 3) {
+                if (mHasPlayedReady && System.currentTimeMillis() - mLastSeekMs >= 3_000L && ++mBufferCount == 3) {
                     mBufferCount = 0;
                     Flag flag = getFlag();
                     if (flag != null) {
@@ -1745,6 +1746,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 mFlagStartMs = System.currentTimeMillis();
                 mHasPlayedReady = false;
                 mBufferCount = 0;
+                mLastSeekMs = 0L;
                 setInitTrack(true);
                 setTrackVisible(false);
                 mClock.setCallback(this);
@@ -1894,6 +1896,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             health.recordFailure(getKey());
         }
         mFlagStartMs = 0L;
+        mLastSeekMs = 0L;
         mHasPlayedReady = false;
         mBufferCount = 0;
         String key = getBrokenKey();
@@ -2286,6 +2289,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             updateRecommendationReadiness();
             return;
         }
+        mLastSeekMs = System.currentTimeMillis();
+        mBufferCount = 0;
         // Seeking preserves the engine's play intent, including while buffering.
         mPlaybackFlow.dispatch(PlaybackInput.seek(mSeekGesture.commit(mPlayers.getPosition(), mPlayers.getDuration(), time)));
         if (isBuffering()) renderPlaybackProgress();
