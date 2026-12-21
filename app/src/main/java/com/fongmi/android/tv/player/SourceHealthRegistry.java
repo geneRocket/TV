@@ -1,11 +1,15 @@
 package com.fongmi.android.tv.player;
 
+import com.fongmi.android.tv.bean.Flag;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.github.catvod.net.OkHttp;
 
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -113,6 +117,25 @@ public final class SourceHealthRegistry {
         String key = flagKey(siteKey, flag);
         if (!key.isEmpty() && entries.containsKey(key)) return scoreRank(key);
         return scoreRank(siteKey);
+    }
+
+    public List<Flag> sortFlags(String siteKey, List<Flag> flags) {
+        if (flags == null || flags.isEmpty()) return Collections.emptyList();
+        if (flags.size() < 2) return flags;
+        List<Flag> sorted = new ArrayList<>(flags);
+        Map<String, Long> ranks = new HashMap<>(sorted.size());
+        for (Flag flag : sorted) {
+            if (flag == null) continue;
+            ranks.putIfAbsent(flag.getFlag(), flagScoreRank(siteKey, flag.getFlag()));
+        }
+        sorted.sort((a, b) -> {
+            if (a == null && b == null) return 0;
+            if (a == null) return 1;
+            if (b == null) return -1;
+            return Long.compare(ranks.getOrDefault(a.getFlag(), UNKNOWN_LATENCY_MS),
+                    ranks.getOrDefault(b.getFlag(), UNKNOWN_LATENCY_MS));
+        });
+        return sorted;
     }
 
     public long scoreRank(String key) {

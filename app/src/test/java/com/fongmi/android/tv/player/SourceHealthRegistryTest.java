@@ -103,4 +103,19 @@ public class SourceHealthRegistryTest {
         assertTrue(registry.flagScoreRank("siteA", "badFlag") > registry.flagScoreRank("siteA", "goodFlag"));
         assertEquals(0, registry.failures("siteA"));
     }
+
+    @Test
+    public void sortFlagsPlacesHealthyLinesFirstAndPreservesTieOrder() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        com.fongmi.android.tv.bean.Flag bad = com.fongmi.android.tv.bean.Flag.create("bad");
+        com.fongmi.android.tv.bean.Flag untested = com.fongmi.android.tv.bean.Flag.create("untested");
+        com.fongmi.android.tv.bean.Flag fast = com.fongmi.android.tv.bean.Flag.create("fast");
+        registry.recordFlagFailure("siteA", "bad");
+        registry.recordFlagSuccess("siteA", "fast", 50);
+
+        List<com.fongmi.android.tv.bean.Flag> sorted = registry.sortFlags("siteA", Arrays.asList(bad, untested, fast));
+        assertEquals("fast", sorted.get(0).getFlag());
+        assertEquals("untested", sorted.get(1).getFlag());
+        assertEquals("bad", sorted.get(2).getFlag());
+    }
 }

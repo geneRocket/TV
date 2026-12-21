@@ -488,7 +488,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             else mPlayers.reportError(ErrorEvent.flag());
             return;
         }
-        Flag target = findTargetFlag(mPage.flags());
+        Flag target = findTargetFlag(com.fongmi.android.tv.player.SourceHealthRegistry.get().sortFlags(getKey(), mPage.flags()));
         if (target == null) { resumeSourceSearch(); continueSourceSwitch(); return; }
         resumeSourceSearch();
         mPlaybackNavigation.switchFlag(target, false);
@@ -516,7 +516,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 mBinding.content.setMaxLines(getMaxLines());
             });
         });
-        mFlagAdapter.setItems(mPage.flags(), null);
+        mFlagAdapter.setItems(com.fongmi.android.tv.player.SourceHealthRegistry.get().sortFlags(getKey(), mPage.flags()), null);
         if (!isSourceSwitching()) mBinding.video.requestFocus();
         setArtwork(item.getVodPic());
         getPart(item.getVodName());
