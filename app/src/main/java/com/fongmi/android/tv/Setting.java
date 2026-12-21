@@ -94,7 +94,7 @@ public class Setting {
     }
 
     public static int getDecode(int player) {
-        return Math.min(Math.max(Prefers.getInt("decode_" + player, player == PlayerType.MPV ? DecodeMode.SOFTWARE : DecodeMode.HARDWARE), DecodeMode.SOFTWARE), DecodeMode.HARDWARE);
+        return Math.min(Math.max(Prefers.getInt("decode_" + player, DecodeMode.HARDWARE), DecodeMode.SOFTWARE), DecodeMode.HARDWARE);
     }
 
     public static void putDecode(int player, int decode) {
