@@ -73,13 +73,24 @@ public final class SiteSearchSession implements AutoCloseable {
         cancel();
         String query = keyword == null ? "" : keyword.trim();
         Map<String, Site> unique = new LinkedHashMap<>();
+        Map<String, Site> circuitOpenFallback = auto ? new LinkedHashMap<>() : null;
         if (!query.isEmpty() && sites != null) {
             SourceHealthRegistry health = SourceHealthRegistry.get();
             for (Site site : sites) {
                 if (site == null || site.getKey().isEmpty()) continue;
-                if (auto && (!site.isChangeable() || health.isCircuitOpen(site.getKey()))) continue;
+                if (auto) {
+                    if (!site.isChangeable()) continue;
+                    if (health.isCircuitOpen(site.getKey())) {
+                        circuitOpenFallback.putIfAbsent(site.getKey(), site);
+                        continue;
+                    }
+                }
                 unique.putIfAbsent(site.getKey(), site);
             }
+        }
+        // Never leave automatic source switching completely dead when a transient blip trips every site.
+        if (unique.isEmpty() && circuitOpenFallback != null && !circuitOpenFallback.isEmpty()) {
+            unique.putAll(circuitOpenFallback);
         }
         List<Site> requests = new ArrayList<>(unique.values());
         if (requests.size() > 1) {

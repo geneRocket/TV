@@ -20,6 +20,7 @@ import okhttp3.Response;
 public final class SourceHealthRegistry {
 
     private static final long UNKNOWN_LATENCY_MS = 5_000L;
+    private static final long LATENCY_BUCKET_MS = 250L;
     private static final long FAILURE_PENALTY = 10_000L;
     private static final long CIRCUIT_OPEN_PENALTY = 1_000_000L;
     private static final int CIRCUIT_FAILURE_THRESHOLD = 3;
@@ -93,11 +94,32 @@ public final class SourceHealthRegistry {
         return entry.failures >= CIRCUIT_FAILURE_THRESHOLD && now - entry.probedAt < CIRCUIT_COOLDOWN_MS;
     }
 
+    public static String flagKey(String siteKey, String flag) {
+        if (siteKey == null || siteKey.isEmpty() || flag == null || flag.isEmpty()) return "";
+        return siteKey + "#" + flag;
+    }
+
+    public void recordFlagSuccess(String siteKey, String flag, long latencyMs) {
+        String key = flagKey(siteKey, flag);
+        if (!key.isEmpty()) recordSuccess(key, latencyMs);
+    }
+
+    public void recordFlagFailure(String siteKey, String flag) {
+        String key = flagKey(siteKey, flag);
+        if (!key.isEmpty()) recordFailure(key);
+    }
+
+    public long flagScoreRank(String siteKey, String flag) {
+        String key = flagKey(siteKey, flag);
+        if (!key.isEmpty() && entries.containsKey(key)) return scoreRank(key);
+        return scoreRank(siteKey);
+    }
+
     public long scoreRank(String key) {
         if (key == null || key.isEmpty()) return UNKNOWN_LATENCY_MS;
         Entry entry = entries.get(key);
         if (entry == null) return UNKNOWN_LATENCY_MS;
-        long base = entry.latencyMs < 0 ? UNKNOWN_LATENCY_MS : entry.latencyMs;
+        long base = entry.latencyMs < 0 ? UNKNOWN_LATENCY_MS : (entry.latencyMs / LATENCY_BUCKET_MS) * LATENCY_BUCKET_MS;
         long penalty = entry.failures * FAILURE_PENALTY;
         if (isCircuitOpen(entry, System.currentTimeMillis())) penalty += CIRCUIT_OPEN_PENALTY;
         return penalty + base;

@@ -224,6 +224,24 @@ public class SiteSearchSessionTest {
         };
     }
 
+    @Test public void automaticSearchFallsBackToCircuitOpenSourcesWhenAllAreOpen() {
+        com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
+        health.clear();
+        try {
+            for (int i = 0; i < 3; i++) {
+                health.recordFailure("openA");
+                health.recordFailure("openB");
+            }
+            session.start(Arrays.asList(site("openA"), site("openB")), "film", true, () -> completed++);
+            executors.get(0).runAll();
+            scheduler.runImmediate();
+            assertEquals(Arrays.asList("openA:film", "openB:film"), backend.searches);
+            assertEquals(1, completed);
+        } finally {
+            health.clear();
+        }
+    }
+
     private static final class Backend implements SiteSearchSession.Backend {
         final List<String> searches = new ArrayList<>();
         final List<String> cancelled = new ArrayList<>();

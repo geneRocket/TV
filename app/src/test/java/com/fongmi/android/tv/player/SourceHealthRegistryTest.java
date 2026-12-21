@@ -81,4 +81,26 @@ public class SourceHealthRegistryTest {
         registry.clearFailures("http://broken");
         assertTrue(!registry.isCircuitOpen("http://broken"));
     }
+
+    @Test
+    public void latencyBucketingPreventsMinorJitterReordering() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        registry.recordSuccess("siteA", 80);
+        registry.recordSuccess("siteB", 190);
+        registry.recordSuccess("siteC", 320);
+
+        assertEquals(registry.scoreRank("siteA"), registry.scoreRank("siteB"));
+        assertTrue(registry.scoreRank("siteB") < registry.scoreRank("siteC"));
+    }
+
+    @Test
+    public void flagHealthTracksIndependentlyAndFallsBackToSiteScore() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        registry.recordSuccess("siteA", 80);
+        assertEquals(registry.scoreRank("siteA"), registry.flagScoreRank("siteA", "untestedFlag"));
+
+        registry.recordFlagFailure("siteA", "badFlag");
+        assertTrue(registry.flagScoreRank("siteA", "badFlag") > registry.flagScoreRank("siteA", "goodFlag"));
+        assertEquals(0, registry.failures("siteA"));
+    }
 }
