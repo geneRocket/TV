@@ -209,6 +209,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public boolean wantsPlayback() { return mPlaybackCoordinator == null || mPlaybackCoordinator.wantsPlayback(); }
 
         @Override public void beginPreparing() {
+            mFlagStartMs = System.currentTimeMillis();
             setInitTrack(true);
             setTrackVisible(false);
             mClock.setCallback(VideoActivity.this);
@@ -219,7 +220,16 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void stopContentSearch() { mPlaybackFlow.sources().finish(); }
         @Override public void clearPlaybackTimeout() { VideoActivity.this.clearPlaybackTimeout(); }
         @Override public void updateMetadata() { setMetadata(); }
-        @Override public void clearBrokenSources() { mSourceCandidates.clearBroken(); }
+        @Override public void clearBrokenSources() {
+            if (mFlagStartMs > 0) {
+                Flag flag = getFlag();
+                if (flag != null) {
+                    com.fongmi.android.tv.player.SourceHealthRegistry.get().recordFlagSuccess(getKey(), flag.getFlag(), System.currentTimeMillis() - mFlagStartMs);
+                }
+                mFlagStartMs = 0L;
+            }
+            mSourceCandidates.clearBroken();
+        }
         @Override public void hideProgress() { VideoActivity.this.hideProgress(); }
         @Override public void resetTransientPlayerState() { mPlayers.reset(); }
         @Override public void applyDefaultTrack() { setDefaultTrack(); }
@@ -603,6 +613,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private final TvVodSourceCandidates mSourceCandidates = new TvVodSourceCandidates();
     private final Runnable mQuickFlush = this::flushQuickItems;
     private boolean mQuickFlushScheduled;
+    private long mFlagStartMs;
     private final VodDetailPresenter mDetail = new VodDetailPresenter(new DetailPort());
     private final PlaybackSeekGesture mSeekGesture = new PlaybackSeekGesture();
     private final TvVodPlaybackNavigation mPlaybackNavigation = new TvVodPlaybackNavigation(new NavigationPort());
@@ -2504,7 +2515,11 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void markCurrentSourceBroken() {
-        com.fongmi.android.tv.player.SourceHealthRegistry.get().recordFailure(getKey());
+        com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
+        health.recordFailure(getKey());
+        Flag flag = getFlag();
+        if (flag != null) health.recordFlagFailure(getKey(), flag.getFlag());
+        mFlagStartMs = 0L;
         mSourceCandidates.markBroken(getCurrentBrokenKey());
     }
 
@@ -2570,8 +2585,19 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private Flag firstPlayableFlag(List<Flag> flags) {
-        for (Flag flag : flags) if (!flag.getEpisodes().isEmpty()) return flag;
-        return null;
+        Flag best = null;
+        long bestRank = Long.MAX_VALUE;
+        com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
+        String siteKey = getKey();
+        for (Flag flag : flags) {
+            if (flag.getEpisodes().isEmpty()) continue;
+            long rank = health.flagScoreRank(siteKey, flag.getFlag());
+            if (best == null || rank < bestRank) {
+                best = flag;
+                bestRank = rank;
+            }
+        }
+        return best;
     }
 
     private Flag getCurrentSwitchFlag() {

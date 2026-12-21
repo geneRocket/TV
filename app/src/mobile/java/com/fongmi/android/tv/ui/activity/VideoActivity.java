@@ -269,6 +269,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private Runnable mR6;
     private com.fongmi.android.tv.player.vod.SourceSwitchCarryOver mCarryOver;
     private long mPendingSubtitleDelayMs;
+    private long mFlagStartMs;
     private Clock mClock;
     private PiP mPiP;
 
@@ -1732,6 +1733,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 break;
             case PREPARING:
                 setPlayerView();
+                mFlagStartMs = System.currentTimeMillis();
                 setInitTrack(true);
                 setTrackVisible(false);
                 mClock.setCallback(this);
@@ -1757,6 +1759,13 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 mBinding.display.titleLayout.setVisibility(View.GONE);
                 clearPlaybackTimeout();
                 stopSearch();
+                if (mFlagStartMs > 0) {
+                    Flag flag = getFlag();
+                    if (flag != null) {
+                        com.fongmi.android.tv.player.SourceHealthRegistry.get().recordFlagSuccess(getKey(), flag.getFlag(), System.currentTimeMillis() - mFlagStartMs);
+                    }
+                    mFlagStartMs = 0L;
+                }
                 mBroken.clear();
                 checkRotate();
                 setMetadata();
@@ -1865,7 +1874,11 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void markBrokenCurrent(ErrorEvent event) {
         if (event == null || (!event.isUrl() && !event.isExtract() && !event.isTimeout())) return;
-        com.fongmi.android.tv.player.SourceHealthRegistry.get().recordFailure(getKey());
+        com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
+        health.recordFailure(getKey());
+        Flag flag = getFlag();
+        if (flag != null) health.recordFlagFailure(getKey(), flag.getFlag());
+        mFlagStartMs = 0L;
         String key = getBrokenKey();
         if (!TextUtils.isEmpty(key)) mBroken.add(key);
     }
