@@ -34,7 +34,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         this.tunnel = tunnel;
         this.player = new ExoPlayer.Builder(App.get())
                 .setLoadControl(ExoUtil.buildLoadControl())
-                .setTrackSelector(ExoUtil.buildTrackSelector())
+                .setTrackSelector(ExoUtil.buildTrackSelector(decode))
                 .setRenderersFactory(ExoUtil.buildRenderersFactory(decode))
                 .setMediaSourceFactory(ExoUtil.buildMediaSourceFactory())
                 .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)

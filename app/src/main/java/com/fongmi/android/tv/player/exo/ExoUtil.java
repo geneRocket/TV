@@ -26,6 +26,7 @@ import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.Setting;
 import com.fongmi.android.tv.bean.Drm;
 import com.fongmi.android.tv.bean.Sub;
+import com.fongmi.android.tv.player.DecodeMode;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +40,7 @@ public class ExoUtil {
     public static LoadControl buildLoadControl() {
         return new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
-                        DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                        15_000,
                         DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
                         DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
                         DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS)
@@ -47,16 +48,20 @@ public class ExoUtil {
                 // Stop loading when the configured byte cap is reached; high-bitrate streams
                 // can otherwise keep allocating until the time target is met.
                 .setPrioritizeTimeOverSizeThresholds(false)
-                .setBackBuffer(0, false)
+                .setBackBuffer(15_000, true)
                 .build();
     }
 
     public static TrackSelector buildTrackSelector() {
+        return buildTrackSelector(DecodeMode.HARDWARE);
+    }
+
+    public static TrackSelector buildTrackSelector(int decode) {
         DefaultTrackSelector trackSelector = new DefaultTrackSelector(App.get());
         trackSelector.setParameters(trackSelector.buildUponParameters()
                 .setPreferredTextLanguage(Locale.getDefault().getISO3Language())
                 .setForceHighestSupportedBitrate(true)
-                .setTunnelingEnabled(Setting.isTunnel())
+                .setTunnelingEnabled(Setting.isTunnel() && decode != DecodeMode.SOFTWARE)
                 .setAllowVideoMixedMimeTypeAdaptiveness(true)
                 .setAllowVideoNonSeamlessAdaptiveness(true));
         return trackSelector;

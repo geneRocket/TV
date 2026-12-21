@@ -355,7 +355,10 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
                     responseBody.close();
                     responseBody = ResponseBody.create(mediaType, filtered);
                     responseByteStream = responseBody.byteStream();
-                    this.response = response.newBuilder().body(responseBody).build();
+                    this.response = response.newBuilder()
+                            .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(filtered.length))
+                            .body(responseBody)
+                            .build();
                     response = this.response;
                 }
             }

@@ -41,20 +41,25 @@ import okhttp3.HttpUrl;
 public class MediaSourceFactory implements MediaSource.Factory {
 
     private final DefaultMediaSourceFactory defaultMediaSourceFactory;
+    private final int initialHttpSetting;
+    private final boolean initialRemoveAd;
     private final SubtitleParser.Factory subtitleParserFactory = new CharsetSubtitleParserFactory();
     private ExtractorsFactory extractorsFactory;
     private DrmSessionManagerProvider drmSessionManagerProvider;
     private LoadErrorHandlingPolicy loadErrorHandlingPolicy;
 
     public MediaSourceFactory() {
+        initialHttpSetting = Setting.getHttp();
+        initialRemoveAd = Setting.isRemoveAd();
         defaultMediaSourceFactory = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(App.get(),
-                buildHttpDataSourceFactory(Setting.getHttp(), null, Setting.isRemoveAd())), getExtractorsFactory(), subtitleParserFactory);
+                buildHttpDataSourceFactory(initialHttpSetting, null, initialRemoveAd)), getExtractorsFactory(), subtitleParserFactory);
     }
 
     @NonNull
     @Override
     public MediaSource.Factory setDrmSessionManagerProvider(@NonNull DrmSessionManagerProvider drmSessionManagerProvider) {
         this.drmSessionManagerProvider = drmSessionManagerProvider;
+        defaultMediaSourceFactory.setDrmSessionManagerProvider(drmSessionManagerProvider);
         return this;
     }
 
@@ -62,6 +67,7 @@ public class MediaSourceFactory implements MediaSource.Factory {
     @Override
     public MediaSource.Factory setLoadErrorHandlingPolicy(@NonNull LoadErrorHandlingPolicy loadErrorHandlingPolicy) {
         this.loadErrorHandlingPolicy = loadErrorHandlingPolicy;
+        defaultMediaSourceFactory.setLoadErrorHandlingPolicy(loadErrorHandlingPolicy);
         return this;
     }
 
@@ -157,6 +163,11 @@ public class MediaSourceFactory implements MediaSource.Factory {
     }
 
     private MediaSource.Factory buildMediaSourceFactory(Map<String, String> headers, HttpUrl mediaUrl) {
+        if (headers.isEmpty() && mediaUrl == null
+                && Setting.getHttp() == initialHttpSetting
+                && Setting.isRemoveAd() == initialRemoveAd) {
+            return defaultMediaSourceFactory;
+        }
         MediaSource.Factory factory = new DefaultMediaSourceFactory(buildDataSourceFactory(headers, mediaUrl),
                 getExtractorsFactory(), subtitleParserFactory);
         if (drmSessionManagerProvider != null) factory.setDrmSessionManagerProvider(drmSessionManagerProvider);

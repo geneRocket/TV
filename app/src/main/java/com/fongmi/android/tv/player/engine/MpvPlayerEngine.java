@@ -61,8 +61,8 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
                 mpv.setPropertyDouble("volume", 100 * Math.cbrt(volume));
                 lastVolume = volume;
             }
-            if (Math.abs(threshold - lastThreshold) > 0.00001) {
-                String filter = String.format(Locale.US,
+            if (Math.abs(threshold - lastThreshold) > 0.0005) {
+                String filter = threshold >= 0.9999 ? "" : String.format(Locale.US,
                         "lavfi=[acompressor=threshold=%.8f:ratio=20:knee=1:detection=rms:attack=0.01:release=250]", threshold);
                 int result = mpv.commandWithResult(new String[]{"set", "af", filter});
                 if (result < 0) {
@@ -91,7 +91,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             mpv.setOptionString("dscale", "bilinear");
             mpv.setOptionString("framedrop", "vo");
             mpv.setOptionString("vd-lavc-threads", "0");
-            mpv.setOptionString("hwdec", decode == DecodeMode.HARDWARE ? "mediacodec-copy,mediacodec" : "no");
+            mpv.setOptionString("hwdec", decode == DecodeMode.HARDWARE ? "mediacodec,mediacodec-copy" : "no");
             mpv.setOptionString("ao", "audiotrack,opensles");
             mpv.setOptionString("idle", "yes");
             mpv.setOptionString("keep-open", "yes");
@@ -120,7 +120,9 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     @Override public void prepare(EngineRequest request, Listener listener) {
         requireActive();
         // Settings can change while this engine remains alive between items.
-        mpv.setPropertyString("options/demuxer-max-bytes", Integer.toString(Setting.getBufferBytes()));
+        int bufferBytes = Setting.getBufferBytes();
+        mpv.setPropertyString("options/demuxer-max-bytes", Integer.toString(bufferBytes));
+        mpv.setPropertyString("options/demuxer-max-back-bytes", Integer.toString(MpvCacheSettings.backBytes(bufferBytes)));
         if (bridge != null) { bridge.stop(); bridge = null; }
         this.request = request;
         this.listener = listener;
