@@ -36,6 +36,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     private final MpvProperties properties = new MpvProperties();
     private MpvHttpBridge bridge;
     private float speed = 1f;
+    private boolean highSpeedMode;
     private Listener listener;
     private volatile EngineRequest request;
     private EnginePhase phase = EnginePhase.IDLE;
@@ -91,7 +92,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             mpv.setOptionString("dscale", "bilinear");
             mpv.setOptionString("framedrop", "vo");
             mpv.setOptionString("vd-lavc-threads", "0");
-            mpv.setOptionString("hwdec", decode == DecodeMode.HARDWARE ? "mediacodec,mediacodec-copy" : "no");
+            mpv.setOptionString("hwdec", decode == DecodeMode.HARDWARE ? "mediacodec-copy,mediacodec" : "no");
             mpv.setOptionString("ao", "audiotrack,opensles");
             mpv.setOptionString("idle", "yes");
             mpv.setOptionString("keep-open", "yes");
@@ -178,7 +179,17 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     }
     @Override public void seekTo(long position) { requireActive(); properties.position = Math.max(0, position); mpv.command(new String[]{"seek", Double.toString(Math.max(0, position) / 1000.0), "absolute+exact"}); }
     @Override public void stop() { if (released) return; phase = EnginePhase.STOPPED; loaded = false; mpv.command(new String[]{"stop"}); if (bridge != null) { bridge.stop(); bridge = null; } }
-    @Override public void setSpeed(float speed) { requireActive(); this.speed = speed; mpv.setPropertyDouble("speed", speed); }
+    @Override public void setSpeed(float speed) {
+        requireActive();
+        this.speed = speed;
+        boolean highSpeed = speed >= 2.5f;
+        if (highSpeed != highSpeedMode) {
+            highSpeedMode = highSpeed;
+            mpv.setPropertyString("framedrop", highSpeed ? "decoder+vo" : "vo");
+            mpv.setPropertyString("audio-pitch-correction", highSpeed ? "no" : "yes");
+        }
+        mpv.setPropertyDouble("speed", speed);
+    }
     public void setScale(int scale) {
         if (released) return;
         String keepAspect = scale == 3 ? "no" : "yes";
