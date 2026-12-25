@@ -56,6 +56,27 @@ public final class SourceSwitchCarryOver {
         if (danmaku != null) players.setDanmaku(danmaku);
     }
 
+    /** A one-shot restore for engines that reset subtitle timing during prepare. */
+    public static final class PendingSubtitleDelay {
+        private String target;
+        private long delayMs;
+
+        public void prepare(SourceSwitchCarryOver source, String site, String flag, String episode) {
+            delayMs = source == null ? 0 : source.getSubtitleDelayMs();
+            target = delayMs == 0 ? null : VodEpisode.resumeIdentity(site, flag, episode);
+        }
+
+        public void restore(VodPlaybackState state, PlaybackController players) {
+            if (target == null) return;
+            if (state.getPhase() != VodPlaybackPhase.READY && state.getPhase() != VodPlaybackPhase.PAUSED) return;
+            boolean matches = state.getEpisode() != null && target.equals(state.getEpisode().getIdentity());
+            target = null;
+            if (matches && players.supportsSubtitleDelay()) {
+                players.addSubtitleDelay(delayMs - players.getSubtitleDelay());
+            }
+        }
+    }
+
     public float getSpeed() { return speed; }
     public int getScale() { return scale; }
     public long getOpening() { return opening; }
