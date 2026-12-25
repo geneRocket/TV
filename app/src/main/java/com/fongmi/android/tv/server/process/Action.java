@@ -195,9 +195,10 @@ public class Action implements Process {
     private void onFile(Map<String, String> params) {
         String path = params.get("path");
         if (TextUtils.isEmpty(path)) return;
-        if (path.endsWith(".xml")) onPlaybackCommand(PlaybackCommand.fromRefresh("danmaku", path));
-        else if (path.endsWith(".apk")) FileUtil.openFile(Path.local(path));
-        else if (path.endsWith(".srt") || path.endsWith(".ssa") || path.endsWith(".ass")) onPlaybackCommand(PlaybackCommand.fromRefresh("subtitle", path));
+        String lower = path.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".xml")) onPlaybackCommand(PlaybackCommand.fromRefresh("danmaku", path));
+        else if (lower.endsWith(".apk")) FileUtil.openFile(Path.local(path));
+        else if (lower.endsWith(".srt") || lower.endsWith(".ssa") || lower.endsWith(".ass") || lower.endsWith(".vtt") || lower.endsWith(".ttml")) onPlaybackCommand(PlaybackCommand.fromRefresh("subtitle", path));
         else ServerEvent.setting(path);
     }
 
