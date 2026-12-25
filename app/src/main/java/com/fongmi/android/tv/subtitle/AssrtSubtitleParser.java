@@ -15,6 +15,7 @@ public final class AssrtSubtitleParser {
     public static final String DOWNLOAD = "https://assrt.net";
     private static final String ASSRT_DOWNLOAD_URL = DOWNLOAD;
     private static final Pattern REGEX_SHOOTER_FILE_ONCLICK = Pattern.compile("onthefly\\(\"(\\d+)\",\"(\\d+)\",\"([\\s\\S]*)\"\\)");
+    private static final Pattern REGEX_LANGUAGE = Pattern.compile("(?:语言|語言)[：:]\\s*(.*?)(?:来源|來源|制作|製作|校订|校訂|上传|上傳|日期|$)");
     private AssrtSubtitleParser() {}
 
     public static SubtitleGateway.Page search(String html, String keyword, int page) {
@@ -64,7 +65,7 @@ public final class AssrtSubtitleParser {
             one.setSource("ASSRT");
             Element card = item.closest(".resultcard");
             if (card != null) {
-                Matcher languages = Pattern.compile("语言[：:]\\s*(.*?)(?:来源|制作|校订|上传|日期|$)").matcher(card.text());
+                Matcher languages = REGEX_LANGUAGE.matcher(card.text());
                 if (languages.find()) one.setLanguage(languages.group(1).trim());
             }
             data.add(one);
@@ -110,7 +111,8 @@ public final class AssrtSubtitleParser {
                 || file.endsWith(".vtt") || file.endsWith(".ttml") || file.endsWith(".xml")
                 || file.endsWith(".dfxp") || file.endsWith(".scc");
         // Preserve existing query-based download endpoints such as ?format=srt.
-        boolean legacyEndpoint = lower.endsWith("srt") || lower.endsWith("ass") || lower.endsWith("scc") || lower.endsWith("ttml");
+        boolean legacyEndpoint = lower.endsWith("srt") || lower.endsWith("ass") || lower.endsWith("ssa")
+                || lower.endsWith("vtt") || lower.endsWith("scc") || lower.endsWith("ttml");
         if (!knownFile && !legacyEndpoint) return null;
         Subtitle subtitle = new Subtitle();
         subtitle.setUrl(url.toString());

@@ -34,12 +34,13 @@ public class DanmuSizeDialog {
     }
 
     private void initDialog() {
-        dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         dialog.show();
     }
 
     private void initView() {
-        binding.slider.setValue(Setting.getDanmuSize());
+        float clamped = Math.max(binding.slider.getValueFrom(), Math.min(binding.slider.getValueTo(), Setting.getDanmuSize()));
+        binding.slider.setValue(clamped);
     }
 
     private void initEvent() {

@@ -34,12 +34,13 @@ public class DanmuAlphaDialog {
     }
 
     private void initDialog() {
-        dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         dialog.show();
     }
 
     private void initView() {
-        binding.slider.setValue(Setting.getDanmuAlpha());
+        float clamped = Math.max(binding.slider.getValueFrom(), Math.min(binding.slider.getValueTo(), Setting.getDanmuAlpha()));
+        binding.slider.setValue(clamped);
     }
 
     private void initEvent() {
