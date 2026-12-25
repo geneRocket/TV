@@ -248,6 +248,27 @@ public class SiteSearchSessionTest {
         }
     }
 
+    @Test public void fullSearchKeepsHomeFirstAndRanksEachEligibleKeyOnce() {
+        Site blocked = site("fast");
+        blocked.setSearchable(Integer.valueOf(0));
+        Site slow = site("slow"), fast = site("fast"), tie = site("tie"), home = site("home");
+        List<String> reads = new ArrayList<>();
+        List<Site> ordered = SiteSearchSession.searchSites(
+                Arrays.asList(null, site(""), blocked, slow, fast, tie, home, site("slow")), site("home"),
+                key -> { reads.add(key); return key.equals("slow") ? 5000L : 100L; });
+        assertEquals(Arrays.asList(home, fast, tie, slow), ordered);
+        assertTrue(ordered.get(1) == fast);
+        assertEquals(Arrays.asList("slow", "fast", "tie"), reads);
+    }
+
+    @Test public void fullSearchDoesNotReinsertDisabledHomeOrDropScopedKeys() {
+        Site disabled = site("home");
+        disabled.setSearchable(Integer.valueOf(2));
+        Site left = site("a/x"), right = site("b/x");
+        assertEquals(Arrays.asList(left, right), SiteSearchSession.searchSites(
+                Arrays.asList(disabled, left, right), disabled, key -> 1L));
+    }
+
     private static Result result(String token) {
         return new Result() { @Override public String getRequestToken() { return token; } };
     }
