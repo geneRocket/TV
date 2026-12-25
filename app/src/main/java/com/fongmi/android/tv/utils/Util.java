@@ -37,6 +37,7 @@ import java.util.regex.Pattern;
 
 public class Util {
 
+    private static final Pattern TITLE_SEPARATORS = Pattern.compile("[\\p{Punct}\\p{P}\\p{Z}\\s]+");
     private static final Pattern PATTERN_DIGIT = Pattern.compile("\\D+");
     private static final Pattern PATTERN_VERSION = Pattern.compile("(?i)(mp4|H264|H265|x264|x265|720p|1080p|2160p|2K|4K|8K)");
 
@@ -232,7 +233,9 @@ public class Util {
     }
 
     public static String normalize(String text) {
-        return text == null || text.isEmpty() ? "" : Normalizer.normalize(text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("[\\p{Punct}\\p{P}\\p{Z}\\s]+", " ").trim();
+        if (text == null || text.isEmpty()) return "";
+        String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+        return TITLE_SEPARATORS.matcher(normalized).replaceAll(" ").trim();
     }
 
     public static double similarity(String s1, String s2) {
