@@ -33,3 +33,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Run app unit tests
         run: ./gradlew :app:testMobileJavaArm64_v8aDebugUnitTest --stacktrace
+      - name: Run Android TV unit tests
+        run: ./gradlew :app:testLeanbackJavaArm64_v8aDebugUnitTest --stacktrace
+      - name: Assemble Android TV debug APK
+        run: ./gradlew :app:assembleLeanbackJavaArm64_v8aDebug --stacktrace
