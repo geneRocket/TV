@@ -84,7 +84,9 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     private int mPendingSearchCount;
     private boolean mFlushScheduled;
     private final List<Result> mPendingResults = new ArrayList<>();
-    private final Runnable mAddRecord = () -> mRecordAdapter.add(mBinding.keyword.getText().toString().trim());
+    private final Runnable mAddRecord = () -> {
+        if (!Setting.isIncognito() && !isFinishing() && !isDestroyed()) mRecordAdapter.add(mSearchKeyword);
+    };
     private final Runnable mShowSite = () -> SiteDialog.create(this).search().show();
     private final Runnable mRequestRecordLayout = () -> mBinding.recordRecycler.requestLayout();
     private final Runnable mFlushResults = this::flushResults;
@@ -257,7 +259,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
         String token = mSearchToken;
         for (Site site : mSites) mExecutor.execute(() -> search(site, keyword, token));
         if (mPendingSearchCount == 0) mBinding.result.showEmpty();
-        App.post(mAddRecord, 250);
+        if (!Setting.isIncognito()) App.post(mAddRecord, 250);
     }
 
     private void search(Site site, String keyword, String token) {
