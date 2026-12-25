@@ -50,12 +50,14 @@ public class DanmuDialog extends BaseDialog {
 
     @Override
     protected void initView() {
+        danmuSpeed = ResUtil.getStringArray(R.array.select_danmu_speed);
+        speed = Math.max(0, Math.min(danmuSpeed.length - 1, Setting.getDanmuSpeed()));
         binding.list.setVisibility(View.VISIBLE);
-        binding.speed.setValue(speed = Setting.getDanmuSpeed());
+        binding.speed.setValue(speed);
         binding.size.setValue(Setting.getDanmuSize());
         binding.line.setValue(Setting.getDanmuLine(2));
         binding.alpha.setValue(Setting.getDanmuAlpha());
-        binding.speedText.setText((danmuSpeed = ResUtil.getStringArray(R.array.select_danmu_speed))[speed]);
+        binding.speedText.setText(danmuSpeed[speed]);
         binding.lineText.setText(String.valueOf(Setting.getDanmuLine(2)));
         binding.alphaText.setText(Setting.getDanmuAlpha() + "%");
         setSourceList(activity == null ? List.of() : activity.getDanmakus());
@@ -68,24 +70,24 @@ public class DanmuDialog extends BaseDialog {
             safeDismiss();
         });
         binding.speed.addOnChangeListener((@NonNull Slider slider, float value, boolean fromUser) -> {
-            int val = (int) slider.getValue();
+            int val = Math.max(0, Math.min(danmuSpeed.length - 1, (int) slider.getValue()));
             binding.speedText.setText(danmuSpeed[val]);
             Setting.putDanmuSpeed(val);
-            this.activity.setDanmuViewSettings();
+            if (this.activity != null) this.activity.setDanmuViewSettings();
         });
         binding.size.addOnChangeListener((@NonNull Slider slider, float value, boolean fromUser) -> {
             Setting.putDanmuSize(slider.getValue());
-            this.activity.setDanmuViewSettings();
+            if (this.activity != null) this.activity.setDanmuViewSettings();
         });
         binding.line.addOnChangeListener((@NonNull Slider slider, float value, boolean fromUser) -> {
             Setting.putDanmuLine((int) slider.getValue());
             binding.lineText.setText(String.valueOf((int) slider.getValue()));
-            this.activity.setDanmuViewSettings();
+            if (this.activity != null) this.activity.setDanmuViewSettings();
         });
         binding.alpha.addOnChangeListener((@NonNull Slider slider, float value, boolean fromUser) -> {
             Setting.putDanmuAlpha((int) slider.getValue());
             binding.alphaText.setText((int) slider.getValue() + "%");
-            this.activity.setDanmuViewSettings();
+            if (this.activity != null) this.activity.setDanmuViewSettings();
         });
     }
 
@@ -98,12 +100,16 @@ public class DanmuDialog extends BaseDialog {
 
     private View createSourceView(Danmaku item) {
         TextView view = new TextView(requireContext());
+        int vPad = ResUtil.dp2px(12);
         view.setText(item.isSelected() ? "• " + item.getName() : item.getName());
-        view.setPadding(0, 12, 0, 12);
+        view.setPadding(0, vPad, 0, vPad);
         view.setTextSize(14);
-        view.setTextColor(ResUtil.getColor(item.isSelected() ? R.color.blue_500 : android.R.color.white));
+        int textColor = item.isSelected()
+                ? ResUtil.getColor(R.color.blue_500)
+                : com.google.android.material.color.MaterialColors.getColor(view, android.R.attr.textColorPrimary);
+        view.setTextColor(textColor);
         view.setOnClickListener(v -> {
-            activity.setDanmaku(item);
+            if (activity != null) activity.setDanmaku(item);
             safeDismiss();
         });
         return view;

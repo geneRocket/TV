@@ -99,7 +99,10 @@ public class EpisodeGridDialog extends BaseDialog {
         int total = 0;
         spanCount = 5;
         int row = ResUtil.isLand(getActivity()) ? 5 : 10;
-        for (Episode item : episodes) total += item.getName().length();
+        for (Episode item : episodes) {
+            String name = item == null ? null : item.getName();
+            if (name != null) total += name.length();
+        }
         int offset = (int) Math.ceil((double) total / Math.max(1, episodes.size()));
         if (offset >= 12) spanCount = 1;
         else if (offset >= 8) spanCount = 2;
@@ -123,7 +126,7 @@ public class EpisodeGridDialog extends BaseDialog {
     private void setCurrentPage() {
         for (int i = 0; i < episodes.size(); i++) {
             if (episodes.get(i).isActivated()) {
-                binding.pager.setCurrentItem(i / itemCount);
+                binding.pager.setCurrentItem(i / itemCount, false);
                 break;
             }
         }
