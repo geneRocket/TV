@@ -1331,6 +1331,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void setEpisodeAdapter(List<Episode> items) {
+        cancelEpisodeInput();
         int visibility = items.isEmpty() ? View.GONE : View.VISIBLE;
         if (getEpisodeView().getVisibility() != visibility) getEpisodeView().setVisibility(visibility);
         if (isVisible(mBinding.episodeVert)) setEpisodeView(items);
@@ -2655,8 +2656,9 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     public boolean dispatchKeyEvent(KeyEvent event) {
         hasKeyEvent = true;
         boolean up = event.getAction() == KeyEvent.ACTION_UP;
+        if (handleEpisodeInput(event)) return true;
         if (!isFullscreen() && getEpisodeView().hasFocus() && KeyUtil.isDigitKey(event)) {
-            if (up) appendEpisodeNumber(event.getKeyCode());
+            if (up && !event.isCanceled()) appendEpisodeNumber(event.getKeyCode());
             return true;
         }
         if (mBinding.progressLayout.isContent() && !isFullscreen() && KeyUtil.isBackKey(event) && Setting.getSmallWindowBackKey() == 1 && getCurrentFocus() != mBinding.video) {
@@ -2683,6 +2685,30 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         return super.dispatchKeyEvent(event);
     }
 
+    private boolean handleEpisodeInput(KeyEvent event) {
+        if (mEpisodeInput.length() == 0) return false;
+        if (isFullscreen() || !getEpisodeView().hasFocus()) {
+            cancelEpisodeInput();
+            return false;
+        }
+        if (KeyUtil.isEnterKey(event) || KeyUtil.isBackKey(event)) {
+            // Never let the timeout select an episode between key down and key up.
+            mUiCallbacks.remove(mEpisodeInputCommit);
+            if (event.getAction() == KeyEvent.ACTION_UP) {
+                if (KeyUtil.isEnterKey(event) && !event.isCanceled()) playNumberedEpisode();
+                else cancelEpisodeInput();
+            }
+            return true;
+        }
+        if (KeyUtil.isLeftKey(event) || KeyUtil.isRightKey(event) || KeyUtil.isUpKey(event) || KeyUtil.isDownKey(event)) cancelEpisodeInput();
+        return false;
+    }
+
+    private void cancelEpisodeInput() {
+        mUiCallbacks.remove(mEpisodeInputCommit);
+        mEpisodeInput.setLength(0);
+    }
+
     private void appendEpisodeNumber(int keyCode) {
         if (mEpisodeInput.length() >= 4) return;
         mEpisodeInput.append(keyCode >= KeyEvent.KEYCODE_NUMPAD_0 ? keyCode - KeyEvent.KEYCODE_NUMPAD_0 : keyCode - KeyEvent.KEYCODE_0);
@@ -2695,7 +2721,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         if (mEpisodeInput.length() == 0) return;
         String number = mEpisodeInput.toString();
         mEpisodeInput.setLength(0);
-        if (mEpisodeAdapter.size() == 0) return;
+        if (isFullscreen() || !getEpisodeView().hasFocus() || mEpisodeAdapter.size() == 0) return;
         List<String> names = new ArrayList<>();
         for (int i = 0; i < mEpisodeAdapter.size(); i++) names.add(((Episode) mEpisodeAdapter.get(i)).getName());
         int position = EpisodeMatcher.find(names, number, true, -1);
@@ -2842,6 +2868,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     @Override
     protected void onPause() {
+        cancelEpisodeInput();
         mKeyDown.release();
         mSeekGesture.reset();
         super.onPause();
@@ -2889,8 +2916,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mArtwork.close();
         mPlaybackFlow.recovery().close();
         mRecommendations.close();
-        mUiCallbacks.remove(mEpisodeInputCommit);
-        mEpisodeInput.setLength(0);
+        cancelEpisodeInput();
         mKeyDown.release();
         saveHistoryNow();
         mPage.close();
