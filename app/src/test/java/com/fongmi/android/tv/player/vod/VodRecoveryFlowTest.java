@@ -75,6 +75,30 @@ public class VodRecoveryFlowTest {
         assertTrue(f.tasks.isEmpty());
     }
 
+    @Test public void briefReadyDoesNotRestartRetriesOnTheSameFailure() {
+        Fixture f = new Fixture();
+        f.recovery.recover(ErrorEvent.url(1));
+        f.recovery.onPhase(VodPlaybackPhase.READY);
+        f.recovery.onPhase(VodPlaybackPhase.BUFFERING);
+        f.calls.clear();
+        f.recovery.recover(ErrorEvent.url(1));
+        assertEquals(java.util.Collections.singletonList("switchPlayer"), f.calls);
+        assertEquals(1, f.tasks.size());
+    }
+
+    @Test public void stablePlaybackGrantsFreshRetriesForALaterOutage() {
+        Fixture f = new Fixture();
+        f.recovery.recover(ErrorEvent.url(1));
+        f.recovery.onPhase(VodPlaybackPhase.READY);
+        for (Runnable task : new ArrayList<>(f.tasks.keySet())) {
+            if (Long.valueOf(5_000L).equals(f.tasks.get(task))) task.run();
+        }
+        assertFalse(f.recovery.isActive());
+        f.calls.clear();
+        f.recovery.recover(ErrorEvent.url(1));
+        assertEquals(java.util.Arrays.asList("started", "retry"), f.calls);
+    }
+
     private static class Fixture {
         final TestVodFlow core = new TestVodFlow();
         final VodPlaybackCoordinator coordinator = core.coordinator;
