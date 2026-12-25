@@ -368,4 +368,14 @@
     <string name="live_history_loading">正在加载 %1$s 的节目单…</string>
     <string name="live_history_empty">%1$s 暂无节目单</string>
     <string name="error_config_exists">此配置地址已存在。</string>
+    <string name="dialog_reset">重置</string>
+    <string name="player_health">线路健康 / 清除熔断</string>
+    <string name="player_health_empty">无记录</string>
+    <string name="player_health_ok">正常 (%1$d)</string>
+    <string name="player_health_open">已熔断 %1$d / %2$d</string>
+    <string name="player_health_cleared">已清除线路健康与熔断记录</string>
+    <string name="skip_opening_notice">已跳过片头</string>
+    <string name="skip_opening_tv_notice">已跳过片头，按左键可回看</string>
+    <string name="skip_ending_notice">已跳过片尾</string>
+    <string name="skip_undo">撤销</string>
 </resources>

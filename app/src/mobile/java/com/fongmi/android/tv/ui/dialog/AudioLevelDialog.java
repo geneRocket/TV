@@ -48,7 +48,7 @@ public final class AudioLevelDialog {
         new MaterialAlertDialogBuilder(context)
                 .setTitle(loudness ? R.string.play_loudness : R.string.play_volume)
                 .setView(content)
-                .setNeutralButton(R.string.subtitle_reset, (dialog, which) -> applyValue(defaultValue, loudness))
+                .setNeutralButton(R.string.dialog_reset, (dialog, which) -> applyValue(defaultValue, loudness))
                 .setPositiveButton(android.R.string.ok, null)
                 .show();
     }

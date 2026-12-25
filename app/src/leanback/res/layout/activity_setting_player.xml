@@ -352,7 +352,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="@dimen/tv_page_gap"
-                android:text="線路健康 / 清除熔斷"
+                android:text="@string/player_health"
                 android:textColor="@color/white"
                 android:textSize="@dimen/tv_setting_text_size" />
 

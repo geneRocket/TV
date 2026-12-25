@@ -585,6 +585,9 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 if (!moved) onEpisodeBoundary(next != reversePlayback() ? R.string.error_play_next : R.string.error_play_prev);
             }
             @Override public void saveBeforeStop() { saveHistoryNow(); }
+            @Override public void onAutoSkip(boolean opening, long positionMs) {
+                Notify.show(opening ? R.string.skip_opening_tv_notice : R.string.skip_ending_notice);
+            }
             @Override public void finish() { VideoActivity.this.finish(); }
         }, MainThreadExecutor.get());
         mPlaybackFlow.installRecovery(new RecoveryPort(), com.fongmi.android.tv.utils.AppTaskScheduler.get());

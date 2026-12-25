@@ -381,4 +381,14 @@
     <string name="live_history_loading">Loading programme guide for %1$s…</string>
     <string name="live_history_empty">No programme guide for %1$s</string>
     <string name="error_config_exists">This configuration URL already exists.</string>
+    <string name="dialog_reset">Reset</string>
+    <string name="player_health">Source health / Clear circuit</string>
+    <string name="player_health_empty">No records</string>
+    <string name="player_health_ok">Healthy (%1$d)</string>
+    <string name="player_health_open">Tripped %1$d / %2$d</string>
+    <string name="player_health_cleared">Source health and circuit state cleared</string>
+    <string name="skip_opening_notice">Skipped opening</string>
+    <string name="skip_opening_tv_notice">Skipped opening — press Left to rewind</string>
+    <string name="skip_ending_notice">Skipped ending</string>
+    <string name="skip_undo">Undo</string>
 </resources>

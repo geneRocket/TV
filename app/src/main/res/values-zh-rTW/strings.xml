@@ -358,4 +358,14 @@
     <string name="live_history_loading">正在載入 %1$s 的節目表…</string>
     <string name="live_history_empty">%1$s 暫無節目表</string>
     <string name="error_config_exists">此設定網址已存在。</string>
+    <string name="dialog_reset">重設</string>
+    <string name="player_health">線路健康 / 清除熔斷</string>
+    <string name="player_health_empty">無記錄</string>
+    <string name="player_health_ok">正常 (%1$d)</string>
+    <string name="player_health_open">已熔斷 %1$d / %2$d</string>
+    <string name="player_health_cleared">已清除線路健康與熔斷記錄</string>
+    <string name="skip_opening_notice">已跳過片頭</string>
+    <string name="skip_opening_tv_notice">已跳過片頭，按左鍵可回看</string>
+    <string name="skip_ending_notice">已跳過片尾</string>
+    <string name="skip_undo">復原</string>
 </resources>

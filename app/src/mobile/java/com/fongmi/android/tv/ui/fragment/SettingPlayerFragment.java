@@ -93,15 +93,15 @@ public class SettingPlayerFragment extends BaseFragment implements UaCallback, B
         com.fongmi.android.tv.player.SourceHealthRegistry registry = com.fongmi.android.tv.player.SourceHealthRegistry.get();
         int open = registry.circuitOpenCount();
         int tracked = registry.trackedCount();
-        if (tracked == 0) mBinding.healthText.setText("無記錄");
-        else if (open > 0) mBinding.healthText.setText("已熔斷 " + open + " / " + tracked);
-        else mBinding.healthText.setText("正常 (" + tracked + ")");
+        if (tracked == 0) mBinding.healthText.setText(R.string.player_health_empty);
+        else if (open > 0) mBinding.healthText.setText(getString(R.string.player_health_open, open, tracked));
+        else mBinding.healthText.setText(getString(R.string.player_health_ok, tracked));
     }
 
     private void onClearHealth(View view) {
         com.fongmi.android.tv.player.SourceHealthRegistry.get().clear();
         updateHealthText();
-        com.fongmi.android.tv.utils.Notify.show("已清除線路健康與熔斷記錄");
+        com.fongmi.android.tv.utils.Notify.show(R.string.player_health_cleared);
     }
 
     private void setVisible() {
