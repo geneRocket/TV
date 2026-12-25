@@ -21,7 +21,7 @@ public final class TitleNormalizer {
             "[\\p{Z}\\s]*[（(\\[【{][\\p{Z}\\s]*((?:19|20)\\d{2})[\\p{Z}\\s]*[）)\\]】}][\\p{Z}\\s]*$");
 
     private static final Pattern HISTORY_END = Pattern.compile("(?i)[\\s\\p{P}\\p{S}]+$");
-    private static final Pattern HISTORY_VERSION = Pattern.compile("(?i)" + VERSION_SUFFIX + "$");
+    private static final Pattern HISTORY_VERSION = Pattern.compile("(?i)(?<![a-z])" + VERSION_SUFFIX + "$");
     private static final Pattern HISTORY_ALL = Pattern.compile("[\\s\\p{P}\\p{S}]+");
 
     private TitleNormalizer() {}
@@ -60,7 +60,7 @@ public final class TitleNormalizer {
     public static String normalizeHistoryKey(String name, UnaryOperator<String> translate) {
         if (TextValues.isEmpty(name)) return "";
         String translated = translate == null ? name : translate.apply(name);
-        String value = translated.trim().toLowerCase(Locale.US);
+        String value = java.text.Normalizer.normalize(translated, java.text.Normalizer.Form.NFKC).trim().toLowerCase(Locale.US);
         String old;
         do {
             old = value;
