@@ -113,7 +113,9 @@ public final class VodSourceSearch implements AutoCloseable {
         List<Site> sites = new ArrayList<>();
         Set<String> keys = new HashSet<>();
         for (Site site : this.sites.get()) {
-            if (site.isSearchable() && keys.add(site.getKey())) sites.add(site);
+            if (site == null || !site.isSearchable() || (automatic && !site.isChangeable())) continue;
+            String key = site.getKey();
+            if (key != null && !key.isEmpty() && keys.add(key)) sites.add(site);
         }
         long expected = generation;
         port.startSearch(sites, keyword, automatic, () -> callbackDelivery.execute(() -> {
