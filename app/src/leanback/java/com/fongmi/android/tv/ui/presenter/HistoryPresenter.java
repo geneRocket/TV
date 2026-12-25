@@ -1,14 +1,12 @@
 package com.fongmi.android.tv.ui.presenter;
 
 import android.view.LayoutInflater;
-import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 import androidx.leanback.widget.Presenter;
 
 import com.fongmi.android.tv.Product;
-import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.databinding.AdapterVodBinding;
 import com.fongmi.android.tv.utils.ImgUtil;
@@ -62,13 +60,7 @@ public class HistoryPresenter extends Presenter {
         History item = (History) object;
         ViewHolder holder = (ViewHolder) viewHolder;
         holder.item = item;
-        holder.binding.name.setText(item.getVodName());
-        holder.binding.site.setText(item.getSiteName());
-        holder.binding.site.setVisibility(item.getSiteVisible());
-        holder.binding.remark.setVisibility(delete ? View.GONE : View.VISIBLE);
-        holder.binding.delete.setVisibility(!delete ? View.GONE : View.VISIBLE);
-        holder.binding.remark.setText(item.formatProgressLabel(ResUtil.getString(R.string.vod_last, item.getVodRemarks()), ResUtil.getString(R.string.vod_finished)));
-        ImgUtil.loadVod(item.getVodName(), item.getVodPic(), holder.binding.image);
+        holder.card.bind(item, delete);
     }
 
     @Override
@@ -81,11 +73,13 @@ public class HistoryPresenter extends Presenter {
     public class ViewHolder extends Presenter.ViewHolder {
 
         private final AdapterVodBinding binding;
+        private final HistoryCard card;
         private History item;
 
         public ViewHolder(@NonNull AdapterVodBinding binding) {
             super(binding.getRoot());
             this.binding = binding;
+            this.card = new HistoryCard(binding);
             this.binding.getRoot().setOnLongClickListener(view -> mListener.onLongClick());
             this.binding.getRoot().setOnClickListener(view -> {
                 if (item == null) return;
