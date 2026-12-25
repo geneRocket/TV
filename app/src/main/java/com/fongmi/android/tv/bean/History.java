@@ -210,6 +210,20 @@ public class History {
         this.duration = Math.max(0, duration);
     }
 
+    public int getProgressPercent() {
+        long dur = getDuration();
+        long pos = getPosition();
+        if (dur <= 0 || pos <= 0) return -1;
+        return Math.min(100, Math.max(0, (int) Math.round(pos * 100.0 / dur)));
+    }
+
+    public String formatProgressLabel(String base, String finishedLabel) {
+        int percent = getProgressPercent();
+        if (percent < 1) return base;
+        if (percent >= 95) return base + " · " + finishedLabel;
+        return base + " · " + percent + "%";
+    }
+
     public float getSpeed() {
         return speed;
     }

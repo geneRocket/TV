@@ -114,4 +114,20 @@ public class HistoryTest {
 
         assertEquals("movie name", history.getVodId());
     }
+
+    @Test
+    public void formatsProgressPercentAndFinishedLabel() {
+        History history = new History();
+        assertEquals(-1, history.getProgressPercent());
+        assertEquals("上次看到第03集", history.formatProgressLabel("上次看到第03集", "已看完"));
+
+        history.setDuration(100_000L);
+        history.setPosition(42_000L);
+        assertEquals(42, history.getProgressPercent());
+        assertEquals("上次看到第03集 · 42%", history.formatProgressLabel("上次看到第03集", "已看完"));
+
+        history.setPosition(96_000L);
+        assertEquals(96, history.getProgressPercent());
+        assertEquals("上次看到第03集 · 已看完", history.formatProgressLabel("上次看到第03集", "已看完"));
+    }
 }
