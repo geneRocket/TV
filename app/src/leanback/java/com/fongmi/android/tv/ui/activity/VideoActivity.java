@@ -87,6 +87,7 @@ import com.fongmi.android.tv.player.resolver.VodPlaybackResolver;
 import com.fongmi.android.tv.player.resolver.SpiderPlaybackGateway;
 import com.fongmi.android.tv.player.vod.StartPolicy;
 import com.fongmi.android.tv.player.vod.DefaultPlaybackItemFactory;
+import com.fongmi.android.tv.player.vod.VodEpisode;
 import com.fongmi.android.tv.player.vod.VodEpisodeCatalog;
 import com.fongmi.android.tv.player.vod.VodSourceMatcher;
 import com.fongmi.android.tv.player.vod.VodPlaybackCoordinator;
@@ -474,10 +475,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void applyDetailHistory() {
         if (mPage.history() == null) return;
         if (mCarryOver != null) {
-            mPendingSubtitleDelayMs = mCarryOver.getSubtitleDelayMs();
             mCarryOver.applyToHistory(mPage.history());
             mCarryOver.applyToPlayer(mPlayers);
-            mCarryOver = null;
         }
         setPlainTextIfChanged(mBinding.control.opening, mPage.history().getOpening() == 0 ? getString(R.string.play_op) : mPlayers.stringToTime(mPage.history().getOpening()));
         setPlainTextIfChanged(mBinding.control.ending, mPage.history().getEnding() == 0 ? getString(R.string.play_ed) : mPlayers.stringToTime(mPage.history().getEnding()));
@@ -561,6 +560,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private VodPlaybackFlow mPlaybackFlow;
     private com.fongmi.android.tv.player.vod.SourceSwitchCarryOver mCarryOver;
     private long mPendingSubtitleDelayMs;
+    private String mPendingSubtitleEpisode;
     private VodSessionAdapter mSessionAdapter;
     private VodHistorySession mHistorySession;
     private VodPlaybackLifecycle mPlaybackLifecycle;
@@ -1148,6 +1148,10 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mSeekGesture.reset();
         StartPolicy policy = mPlaybackFlow.intent().consumeStartPolicy(replay, isSourceSwitching());
         Source.get().cancelPreloads();
+        // MPV resets sub-delay during prepare. Bind the restore to the accepted episode.
+        mPendingSubtitleDelayMs = isSourceSwitching() && mCarryOver != null ? mCarryOver.getSubtitleDelayMs() : 0L;
+        mPendingSubtitleEpisode = mPendingSubtitleDelayMs == 0 ? null
+                : VodEpisode.resumeIdentity(getKey(), flag.getFlag(), episode.getName());
         mPlaybackFlow.playEpisode(index, policy);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         clearDanmakuView();
@@ -2253,12 +2257,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 else showPausedState();
                 break;
             case READY:
-                if (mPendingSubtitleDelayMs != 0) {
-                    if (mPlayers.supportsSubtitleDelay()) {
-                        mPlayers.addSubtitleDelay(mPendingSubtitleDelayMs - mPlayers.getSubtitleDelay());
-                    }
-                    mPendingSubtitleDelayMs = 0L;
-                }
                 showPlayingState();
                 mPlaybackState.onReady();
                 break;
@@ -2274,6 +2272,18 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
     }
 
+    private void restoreSubtitleDelay(VodPlaybackPhase phase, String identity) {
+        if (mPendingSubtitleEpisode == null) return;
+        if (phase != VodPlaybackPhase.READY && phase != VodPlaybackPhase.PAUSED) return;
+        boolean matches = mPendingSubtitleEpisode.equals(identity);
+        long delay = mPendingSubtitleDelayMs;
+        mPendingSubtitleEpisode = null;
+        mPendingSubtitleDelayMs = 0L;
+        if (matches && mPlayers.supportsSubtitleDelay()) {
+            mPlayers.addSubtitleDelay(delay - mPlayers.getSubtitleDelay());
+        }
+    }
+
     private void renderPlayback(VodPlaybackState state) {
         updateRecommendationReadiness();
         if (state.getPhase() == VodPlaybackPhase.RESOLVING || state.getPhase() == VodPlaybackPhase.BUFFERING) {
@@ -2283,6 +2293,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         boolean commitHistory = canCommitCurrentHistory();
         if (commitHistory) mHistoryController.updateFields(mPage.history(), state.getPosition(), state.getDuration());
         String identity = state.getEpisode() == null ? "" : state.getEpisode().getIdentity();
+        restoreSubtitleDelay(state.getPhase(), identity);
         if (!identity.equals(mRenderedEpisode) && state.getEpisodeIndex() >= 0 && state.getEpisodeIndex() < mEpisodeAdapter.size()) {
             mRenderedEpisode = identity;
             Episode episode = (Episode) mEpisodeAdapter.get(state.getEpisodeIndex());
@@ -2440,7 +2451,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void clearSourceSwitch() {
         clearSourceSwitchTimeout();
         mCarryOver = null;
-        mPendingSubtitleDelayMs = 0L;
         mPlaybackFlow.sourceSwitch().clear();
     }
 
