@@ -34,9 +34,9 @@ public class Sniffer {
 
     static boolean isVideoFormat(String url, Rule rule) {
         String lowerUrl = url.toLowerCase(Locale.ROOT);
-        for (String exclude : rule.getExclude()) if (lowerUrl.contains(exclude.toLowerCase(Locale.ROOT))) return false;
+        for (String exclude : rule.getExclude()) if (exclude != null && !exclude.trim().isEmpty() && lowerUrl.contains(exclude.toLowerCase(Locale.ROOT))) return false;
         for (Pattern pattern : rule.getExcludePatterns()) if (pattern.matcher(url).find()) return false;
-        for (String regex : rule.getRegex()) if (lowerUrl.contains(regex.toLowerCase(Locale.ROOT))) return true;
+        for (String regex : rule.getRegex()) if (regex != null && !regex.trim().isEmpty() && lowerUrl.contains(regex.toLowerCase(Locale.ROOT))) return true;
         for (Pattern pattern : rule.getRegexPatterns()) if (pattern.matcher(url).find()) return true;
         if (lowerUrl.contains("url=http") || lowerUrl.contains("v=http") || lowerUrl.contains(".html")) return false;
         if (lowerUrl.endsWith(".m3u8") || lowerUrl.endsWith(".mp4") || lowerUrl.endsWith(".mkv") || lowerUrl.endsWith(".flv")) return true;
@@ -60,6 +60,7 @@ public class Sniffer {
         if (exact != null) return exact;
         for (Rule rule : rules) {
             for (String pattern : rule.getHosts()) {
+                if (pattern == null || pattern.trim().isEmpty()) continue;
                 if (Util.containOrMatch(host, pattern) || Util.containOrMatch(query, pattern)) return rule;
             }
         }
