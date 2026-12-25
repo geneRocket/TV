@@ -43,8 +43,7 @@ public class Source {
     private static final int MAX_PARSE_CACHE_SIZE = 64;
 
     private final List<Extractor> extractors;
-    private final Map<String, List<Episode>> parseCache;
-    private final Map<String, Long> cacheTimes = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, CachedEpisodes> parseCache;
     private final java.util.Set<Future<?>> preloadTasks = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final java.util.concurrent.atomic.AtomicLong preloadGeneration = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong playbackGeneration = new java.util.concurrent.atomic.AtomicLong();
@@ -66,9 +65,9 @@ public class Source {
 
     Source(List<Extractor> extractors) {
         this.extractors = new ArrayList<>(extractors);
-        parseCache = Collections.synchronizedMap(new LinkedHashMap<String, List<Episode>>(MAX_PARSE_CACHE_SIZE, 0.75f, true) {
+        parseCache = Collections.synchronizedMap(new LinkedHashMap<String, CachedEpisodes>(MAX_PARSE_CACHE_SIZE, 0.75f, true) {
             @Override
-            protected boolean removeEldestEntry(Map.Entry<String, List<Episode>> eldest) {
+            protected boolean removeEldestEntry(Map.Entry<String, CachedEpisodes> eldest) {
                 return size() > MAX_PARSE_CACHE_SIZE;
             }
         });
@@ -294,24 +293,33 @@ public class Source {
         }
     }
 
-    private List<Episode> getCachedEpisodes(String url) {
-        Long at = cacheTimes.get(url);
-        if (at == null || System.nanoTime() - at > TimeUnit.MINUTES.toNanos(2)) {
-            parseCache.remove(url);
-            cacheTimes.remove(url);
-            return null;
+    private static final class CachedEpisodes {
+        final List<Episode> items;
+        final long storedAt;
+
+        CachedEpisodes(List<Episode> items) {
+            this.items = items;
+            this.storedAt = System.nanoTime();
         }
-        List<Episode> items = parseCache.get(url);
-        return items == null ? null : copyEpisodes(items);
+    }
+
+    private List<Episode> getCachedEpisodes(String url) {
+        if (url == null || url.isEmpty()) return null;
+        CachedEpisodes cached;
+        synchronized (parseCache) {
+            cached = parseCache.get(url);
+            if (cached == null) return null;
+            if (System.nanoTime() - cached.storedAt > TimeUnit.MINUTES.toNanos(2)) {
+                parseCache.remove(url);
+                return null;
+            }
+        }
+        return copyEpisodes(cached.items);
     }
 
     private void putCachedEpisodes(String url, List<Episode> episodes) {
         if (url == null || url.isEmpty() || episodes == null || episodes.isEmpty()) return;
-        synchronized (parseCache) {
-            cacheTimes.keySet().retainAll(parseCache.keySet());
-            cacheTimes.put(url, System.nanoTime());
-            parseCache.put(url, copyEpisodes(episodes));
-        }
+        parseCache.put(url, new CachedEpisodes(copyEpisodes(episodes)));
     }
 
     private List<Episode> copyEpisodes(List<Episode> episodes) {
