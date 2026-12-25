@@ -2408,6 +2408,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void setFullscreen(boolean fullscreen) {
+        if (this.fullscreen != fullscreen) cancelEpisodeInput();
         this.fullscreen = fullscreen;
     }
 
@@ -2697,11 +2698,17 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         return super.dispatchKeyEvent(event);
     }
 
+    private boolean canInputEpisodeNumber() {
+        if (!isFullscreen()) return getEpisodeView().hasFocus();
+        return mEpisodeAdapter != null && mEpisodeAdapter.size() > 1
+                && isGone(mBinding.control.getRoot()) && !isSourceSwitching();
+    }
+
     private boolean handleEpisodeInput(KeyEvent event) {
         boolean pending = mEpisodeInput.length() > 0;
         boolean digit = KeyUtil.isDigitKey(event);
         if (!pending && !digit) return false;
-        if (isFullscreen() || !getEpisodeView().hasFocus()) {
+        if (!canInputEpisodeNumber()) {
             if (pending) cancelEpisodeInput();
             return false;
         }
@@ -2723,7 +2730,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             }
             return true;
         }
-        if (KeyUtil.isLeftKey(event) || KeyUtil.isRightKey(event) || KeyUtil.isUpKey(event) || KeyUtil.isDownKey(event)) cancelEpisodeInput();
+        if (KeyUtil.isMenuKey(event) || KeyUtil.isLeftKey(event) || KeyUtil.isRightKey(event) || KeyUtil.isUpKey(event) || KeyUtil.isDownKey(event)) cancelEpisodeInput();
         return false;
     }
 
@@ -2752,7 +2759,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         if (mEpisodeInput.length() == 0) return;
         String number = mEpisodeInput.toString();
         mEpisodeInput.setLength(0);
-        if (isFullscreen() || !getEpisodeView().hasFocus() || mEpisodeAdapter.size() == 0) return;
+        if (!hasWindowFocus() || !canInputEpisodeNumber() || mEpisodeAdapter.size() == 0) return;
+        boolean fullscreenAtInput = isFullscreen();
         List<String> names = new ArrayList<>();
         for (int i = 0; i < mEpisodeAdapter.size(); i++) names.add(((Episode) mEpisodeAdapter.get(i)).getName());
         List<Integer> matches = EpisodeMatcher.remoteCandidates(names, number);
@@ -2772,7 +2780,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                     .setTitle(getString(R.string.play_episodes) + " · " + number)
                     .setItems(labels, (dialog, which) -> {
                         int row = matches.get(which);
-                        if (dialog != episodeChoices || isFullscreen() || row >= mEpisodeAdapter.size()) return;
+                        if (dialog != episodeChoices || isFullscreen() != fullscreenAtInput || row >= mEpisodeAdapter.size()) return;
                         if (mEpisodeAdapter.get(row) == choices.get(which)) playEpisodeAt(row);
                     }).create();
             episodeChoices.setOnDismissListener(dialog -> {
