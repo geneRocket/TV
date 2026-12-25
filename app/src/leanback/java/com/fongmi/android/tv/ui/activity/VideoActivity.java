@@ -2724,14 +2724,11 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         if (isFullscreen() || !getEpisodeView().hasFocus() || mEpisodeAdapter.size() == 0) return;
         List<String> names = new ArrayList<>();
         for (int i = 0; i < mEpisodeAdapter.size(); i++) names.add(((Episode) mEpisodeAdapter.get(i)).getName());
-        int position = EpisodeMatcher.find(names, number, true, -1);
+        int position = EpisodeMatcher.findByRemoteNumber(names, number);
         if (position < 0) {
-            try {
-                position = Integer.parseInt(number) - 1;
-            } catch (NumberFormatException ignored) {
-            }
+            Notify.show(R.string.no_results);
+            return;
         }
-        if (position < 0 || position >= mEpisodeAdapter.size()) return;
         setEpisodeSelectedPosition(position);
         setEpisodeActivated((Episode) mEpisodeAdapter.get(position));
     }
