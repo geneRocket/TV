@@ -259,15 +259,51 @@ public class SourceHealthRegistryTest {
     }
 
     @Test
+    public void lateStartupRestoreCannotUndoALiveRecovery() {
+        SourceHealthRegistry registry = new SourceHealthRegistry();
+        long now = System.currentTimeMillis();
+        registry.recordFlagSuccess("site", "line", 110, "https://fresh.example/video");
+        registry.importSnapshotJson("[{\"k\":\"site#line\",\"l\":8500,\"f\":3,\"fa\":" + (now - 50)
+                + ",\"p\":" + (now - 50) + "}]", now);
+        assertEquals(110L, registry.latencyMs("site#line"));
+        assertEquals(0, registry.failures("site#line"));
+    }
+
+    @Test
+    public void corruptRecordCannotHideLaterLinesOrRestoreImpossibleMeasurements() {
+        SourceHealthRegistry registry = new SourceHealthRegistry();
+        long now = System.currentTimeMillis();
+        registry.importSnapshotJson("[{\"k\":\"bad\",\"p\":\"invalid\"},"
+                + "{\"k\":\"future\",\"p\":" + (now + 1000) + ",\"l\":1},"
+                + "{\"k\":\"expired\",\"p\":5000000,\"l\":1},"
+                + "{\"k\":\"valid\",\"p\":" + (now - 1) + ",\"l\":175}]", now);
+        assertEquals(175L, registry.latencyMs("valid"));
+        assertEquals(1, registry.trackedCount());
+    }
+
+    @Test
+    public void newestSavedMeasurementWinsRegardlessOfOrder() {
+        SourceHealthRegistry registry = new SourceHealthRegistry();
+        long now = System.currentTimeMillis();
+        String fresh = "{\"k\":\"line\",\"p\":" + (now - 10) + ",\"l\":175}";
+        String stale = "{\"k\":\"line\",\"p\":" + (now - 500) + ",\"l\":8800}";
+        registry.importSnapshotJson("[" + fresh + "," + stale + "]", now);
+        assertEquals(175L, registry.latencyMs("line"));
+        registry.clear();
+        registry.importSnapshotJson("[" + stale + "," + fresh + "]", now);
+        assertEquals(175L, registry.latencyMs("line"));
+    }
+
+    @Test
     public void exportsAndImportsSnapshotSafely() {
         SourceHealthRegistry registry = SourceHealthRegistry.get();
         registry.clear();
-        long now = System.currentTimeMillis();
         registry.recordFlagSuccess("snapSite", "f1", 250, "https://snap-cdn.example/a.m3u8");
         registry.recordFailure("snapBad");
         registry.recordFailure("snapBad");
         registry.recordFailure("snapBad");
 
+        long now = System.currentTimeMillis();
         String json = registry.exportSnapshotJson(now);
         registry.clear();
         assertEquals(0, registry.trackedCount());

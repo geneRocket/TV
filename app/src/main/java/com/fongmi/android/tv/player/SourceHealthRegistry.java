@@ -432,26 +432,44 @@ public final class SourceHealthRegistry {
 
     void importSnapshotJson(String json, long now) {
         if (json == null || json.trim().isEmpty()) return;
+        com.google.gson.JsonArray array;
         try {
-            com.google.gson.JsonArray array = com.google.gson.JsonParser.parseString(json).getAsJsonArray();
-            for (com.google.gson.JsonElement element : array) {
-                if (!element.isJsonObject()) continue;
-                com.google.gson.JsonObject obj = element.getAsJsonObject();
-                String key = obj.has("k") && obj.get("k").isJsonPrimitive() ? obj.get("k").getAsString() : "";
-                if (key.isEmpty()) continue;
-                long probedAt = obj.has("p") && obj.get("p").isJsonPrimitive() ? obj.get("p").getAsLong() : 0L;
-                if (now - probedAt > ENTRY_TTL_MS) continue;
-                Entry entry = new Entry();
-                entry.latencyMs = obj.has("l") && obj.get("l").isJsonPrimitive() ? obj.get("l").getAsLong() : -1L;
-                entry.failures = obj.has("f") && obj.get("f").isJsonPrimitive() ? Math.max(0, Math.min(100, obj.get("f").getAsInt())) : 0;
-                entry.failedAt = obj.has("fa") && obj.get("fa").isJsonPrimitive() ? obj.get("fa").getAsLong() : 0L;
-                entry.probedAt = probedAt;
-                entry.lastHost = obj.has("h") && obj.get("h").isJsonPrimitive() ? obj.get("h").getAsString() : null;
-                entries.put(key, entry);
-            }
-            evictIfNeeded(now);
-        } catch (RuntimeException ignored) {
+            array = com.google.gson.JsonParser.parseString(json).getAsJsonArray();
+        } catch (RuntimeException malformedSnapshot) {
+            return;
         }
+        for (com.google.gson.JsonElement element : array) {
+            if (!element.isJsonObject()) continue;
+            try {
+                restoreEntry(element.getAsJsonObject(), now);
+            } catch (NumberFormatException malformedMeasurement) {
+                // A damaged measurement must not prevent other lines from loading.
+            }
+        }
+        evictIfNeeded(now);
+    }
+
+    private void restoreEntry(com.google.gson.JsonObject obj, long now) {
+        String key = field(obj, "k", "");
+        if (key.isEmpty()) return;
+        long measured = Long.parseLong(field(obj, "p", "0"));
+        if (measured <= 0 || measured > now || now - measured > ENTRY_TTL_MS) return;
+        Entry entry = new Entry();
+        entry.probedAt = measured;
+        entry.latencyMs = Long.parseLong(field(obj, "l", "-1"));
+        if (entry.latencyMs != -1 && (entry.latencyMs < 1 || entry.latencyMs > 9_999L)) return;
+        entry.failures = Math.max(0, Math.min(100, Integer.parseInt(field(obj, "f", "0"))));
+        entry.failedAt = Long.parseLong(field(obj, "fa", "0"));
+        if (entry.failedAt < 0 || entry.failedAt > measured) return;
+        String host = field(obj, "h", "");
+        if (host.startsWith("host:") && host.length() > 5) entry.lastHost = host;
+        // Startup restore races live playback. Prefer the live entry on equal timestamps.
+        entries.merge(key, entry, (current, saved) -> current.probedAt >= saved.probedAt ? current : saved);
+    }
+
+    private static String field(com.google.gson.JsonObject obj, String key, String fallback) {
+        com.google.gson.JsonElement value = obj.get(key);
+        return value != null && value.isJsonPrimitive() ? value.getAsString() : fallback;
     }
 
     public void clear() {
