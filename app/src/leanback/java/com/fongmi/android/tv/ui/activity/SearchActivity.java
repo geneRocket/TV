@@ -110,7 +110,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
             @Override
             public void afterTextChanged(Editable s) {
                 App.removeCallbacks(mAutoSearchTask);
-                String keyword = s.toString().trim();
+                String keyword = trimKeyword(s);
                 if (keyword.isEmpty()) {
                     cancelSuggestTask();
                     mSuggestKeyword = "";
@@ -244,7 +244,20 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
     }
 
     private String getKeyword() {
-        return mBinding.keyword.getText() == null ? "" : mBinding.keyword.getText().toString().trim();
+        return trimKeyword(mBinding.keyword.getText());
+    }
+
+    private static String trimKeyword(CharSequence text) {
+        if (text == null) return "";
+        int start = 0;
+        int end = text.length();
+        while (start < end && isKeywordSpace(text.charAt(start))) start++;
+        while (end > start && isKeywordSpace(text.charAt(end - 1))) end--;
+        return text.toString().substring(start, end);
+    }
+
+    private static boolean isKeywordSpace(char c) {
+        return c <= ' ' || Character.isSpaceChar(c) || Character.isWhitespace(c);
     }
 
     private boolean isSuggestRequestValid(Call call, String requestKeyword) {
