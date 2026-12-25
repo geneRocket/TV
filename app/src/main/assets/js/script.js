@@ -53,6 +53,9 @@ function fetchStatus() {
             let speed = (s.speed || 1).toFixed(2).replace(/\.?0+$/, '');
             let delayMs = s.subtitleDelay || 0;
             let delay = delayMs === 0 ? '0.0s' : (delayMs > 0 ? '+' : '') + (delayMs / 1000).toFixed(1) + 's';
+            let title = (s.title || '').trim();
+            if (title) $('#status_title').text(title).show();
+            else $('#status_title').text('').hide();
             $('#status_state').text(stateText);
             if (!isSeeking) {
                 $('#status_time').text(formatMs(pos) + ' / ' + formatMs(dur));

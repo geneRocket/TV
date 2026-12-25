@@ -154,6 +154,7 @@ public class Action implements Process {
         com.google.gson.JsonObject status = new com.google.gson.JsonObject();
         boolean active = player != null && !player.isEmpty();
         status.addProperty("active", active);
+        status.addProperty("title", active ? player.getTitle() : "");
         status.addProperty("playing", player != null && player.isPlaying());
         status.addProperty("position", player != null ? player.getPosition() : 0L);
         status.addProperty("duration", player != null ? player.getDuration() : 0L);

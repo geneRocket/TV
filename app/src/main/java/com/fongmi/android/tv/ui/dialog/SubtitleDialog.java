@@ -103,6 +103,8 @@ public final class SubtitleDialog extends BaseDialog {
         binding.search.setOnClickListener(this::onSearch);
         binding.delayMinus.setOnClickListener(v -> adjustDelay(-500));
         binding.delayPlus.setOnClickListener(v -> adjustDelay(500));
+        binding.delayMinus.setOnLongClickListener(v -> { adjustDelay(-2000); return true; });
+        binding.delayPlus.setOnLongClickListener(v -> { adjustDelay(2000); return true; });
         binding.delayValue.setOnClickListener(v -> {
             if (player == null || !player.supportsSubtitleDelay()) return;
             player.resetSubtitleDelay();

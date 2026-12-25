@@ -853,7 +853,14 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         return Sub.withSelected(subs, sub);
     }
 
+    private String currentTitle = "";
+
+    public String getTitle() {
+        return currentTitle == null ? "" : currentTitle;
+    }
+
     public void setMetadata(String title, String artist, String artUri) {
+        currentTitle = title == null ? "" : title;
         MediaMetadataCompat.Builder builder = new MediaMetadataCompat.Builder();
         builder.putString(MediaMetadataCompat.METADATA_KEY_TITLE, title);
         builder.putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist);

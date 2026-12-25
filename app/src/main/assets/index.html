@@ -57,7 +57,8 @@
                                     <button onclick="pushRefresh('subtitle'); return false;" class="weui-cell__control weui-btn weui-btn_default weui-vcode-btn">推送字幕</button>
                                     <button onclick="pushRefresh('danmaku'); return false;" class="weui-cell__control weui-btn weui-btn_default weui-vcode-btn">推送彈幕</button>
                                 </div>
-                                <div id="remote_status" style="margin-top:16px;padding:10px 12px;border-radius:8px;background:rgba(0,0,0,0.05);font-size:13px;">
+                                <div id="remote_status" style="margin-top:16px;padding:10px 12px;border-radius:8px;background:rgba(128,128,128,0.12);font-size:13px;">
+                                    <div id="status_title" style="font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px;display:none;"></div>
                                     <div style="display:flex;justify-content:space-between;align-items:center;">
                                         <span id="status_state" style="font-weight:bold;">閒置</span>
                                         <span id="status_time" style="font-variant-numeric:tabular-nums;">00:00 / 00:00</span>
