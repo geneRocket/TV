@@ -38,6 +38,7 @@ public class LiveParser {
     private static final Pattern TVG_ID = Pattern.compile("tvg-id=\"(.*?)\"");
     private static final Pattern TVG_LOGO = Pattern.compile("tvg-logo=\"(.*?)\"");
     private static final Pattern TVG_URL = Pattern.compile("x-tvg-url=\"(.*?)\"");
+    private static final Pattern URL_TVG = Pattern.compile("url-tvg=\"(.*?)\"");
     private static final Pattern GROUP = Pattern.compile("group-title=\"(.*?)\"");
 
     private static String extract(String line, Pattern pattern) {
@@ -126,7 +127,11 @@ public class LiveParser {
                 catchup.setSource(extract(line, CATCHUP_SOURCE));
                 catchup.setReplace(extract(line, CATCHUP_REPLACE));
                 catchup.setDays(extract(line, CATCHUP_DAYS));
-                if (live.getEpg().isEmpty()) live.setEpg(extract(line, TVG_URL));
+                if (live.getEpg().isEmpty()) {
+                    String epgUrl = extract(line, TVG_URL);
+                    if (epgUrl.isEmpty()) epgUrl = extract(line, URL_TVG);
+                    live.setEpg(epgUrl);
+                }
             } else if (line.startsWith("#EXTINF:")) {
                 String groupName = extract(line, GROUP);
                 Group group = groupMap.get(groupName);
@@ -153,7 +158,7 @@ public class LiveParser {
             } else if (!line.startsWith("#") && line.contains("://")) {
                 String[] split = line.split("\\|");
                 if (split.length > 1) setting.headers(Arrays.copyOfRange(split, 1, split.length));
-                channel.getUrls().add(split[0]);
+                channel.getUrls().add(split[0].trim());
                 setting.copy(channel).clear();
             }
         }

@@ -119,7 +119,16 @@ public final class HistoryStorage {
 
     private void trimCache() {
         while (CACHE.size() > MAX_CACHE_SIZE) {
-            String eldest = CACHE.keySet().stream().findFirst().orElse(null);
+            String eldest = null;
+            long oldestTime = Long.MAX_VALUE;
+            for (Map.Entry<String, History> entry : CACHE.entrySet()) {
+                History value = entry.getValue();
+                long time = value == null ? Long.MIN_VALUE : value.getCreateTime();
+                if (time < oldestTime) {
+                    oldestTime = time;
+                    eldest = entry.getKey();
+                }
+            }
             if (eldest == null) return;
             CACHE.remove(eldest);
         }

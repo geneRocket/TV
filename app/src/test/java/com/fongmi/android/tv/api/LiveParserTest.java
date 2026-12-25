@@ -52,6 +52,20 @@ public class LiveParserTest {
         assertEquals("2", channels.get(2).getCatchup().getDays());
     }
 
+    @Test public void readsUrlTvgFallbackAndTrimsStreamUrl() throws Exception {
+        Live live = new Live() {
+            private String epg = "";
+            @Override public String getEpg() { return epg; }
+            @Override public void setEpg(String epg) { this.epg = epg; }
+        };
+        Method parse = LiveParser.class.getDeclaredMethod("m3u", Live.class, String.class);
+        parse.setAccessible(true);
+        parse.invoke(null, live, "#EXTM3U url-tvg=\"https://example.com/epg.xml\"\n"
+                + "#EXTINF:-1 group-title=\"News\",Channel 1\nhttps://example.com/live/ch1   \n");
+        assertEquals("https://example.com/epg.xml", live.getEpg());
+        assertEquals("https://example.com/live/ch1", live.getGroups().get(0).getChannel().get(0).getUrls().get(0));
+    }
+
     @Test public void vlcCookiePreservesHeaderValues() throws Exception {
         List<Channel> channels = parseTxtChannels("News,#genre#\n"
                 + "#EXTHTTP:{\"X-Common\":\"shared\"}\n"
