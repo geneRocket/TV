@@ -259,6 +259,50 @@ public class VodPlaybackFlowTest {
         assertEquals(Collections.singletonList("next"), f.order);
     }
 
+    @Test public void staleOwnerCannotSkipSeekOrAdvanceAfterHandoff() {
+        Fixture f = new Fixture();
+        f.start();
+        f.current = false;
+        f.flow.onPosition(1000, 100000, 10000, 0);
+        f.flow.undoOpeningSkip();
+        assertEquals(40000, f.coordinator.state().getPosition());
+        f.flow.onPosition(99000, 100000, 0, 5000);
+        f.engine.emit(EnginePhase.ENDED, 100000);
+        assertTrue(f.order.isEmpty());
+    }
+
+    @Test public void pausedEndDoesNotNavigateOrRestartLoop() {
+        for (boolean loop : new boolean[]{true, false}) {
+            Fixture f = new Fixture();
+            f.start();
+            f.flow.setLoop(loop);
+            long generation = f.coordinator.generation();
+            f.flow.dispatch(PlaybackInput.action(PlaybackInput.Type.PAUSE));
+            f.engine.emit(EnginePhase.ENDED, 100000);
+            assertEquals(generation, f.coordinator.generation());
+            assertTrue(f.order.isEmpty());
+            assertFalse(f.coordinator.wantsPlayback());
+        }
+    }
+
+    @Test public void markersLongerThanShortEpisodeDoNotSkipIt() {
+        Fixture f = new Fixture();
+        f.start();
+        f.engine.emit(EnginePhase.READY, 1000);
+        f.flow.onPosition(1000, 10000, 10000, 0);
+        assertEquals(1000, f.coordinator.state().getPosition());
+        f.flow.onPosition(1000, 10000, 0, 15000);
+        assertTrue(f.order.isEmpty());
+    }
+
+    @Test public void outroAndNaturalEndDoNotNotifyLastEpisodeTwice() {
+        Fixture f = new Fixture();
+        f.start();
+        f.flow.onPosition(99000, 100000, 0, 5000);
+        f.engine.emit(EnginePhase.ENDED, 100000);
+        assertEquals(Collections.singletonList("next"), f.order);
+    }
+
     @Test public void delayedStatesCannotReenterNewFilmAndCloseRejectsRequestTickets() {
         List<Runnable> delivery = new ArrayList<>();
         Fixture f = new Fixture(delivery::add);
