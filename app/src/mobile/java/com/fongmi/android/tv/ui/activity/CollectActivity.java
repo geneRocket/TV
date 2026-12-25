@@ -30,6 +30,7 @@ import com.fongmi.android.tv.databinding.ActivityCollectBinding;
 import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.impl.SiteCallback;
 import com.fongmi.android.tv.model.SearchRequestToken;
+import com.fongmi.android.tv.model.SiteSearchSession;
 import com.fongmi.android.tv.model.SiteViewModel;
 import com.fongmi.android.tv.ui.adapter.CollectAdapter;
 import com.fongmi.android.tv.ui.adapter.RecordAdapter;
@@ -124,12 +125,10 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     @Override
     protected void initView(Bundle savedInstanceState) {
         mScroller = new CustomScroller(this);
-        mSites = new ArrayList<>();
         setRecyclerView();
         setViewModel();
         checkKeyword();
         setViewType();
-        setSite();
         if (empty()) getHot();
         else search();
     }
@@ -244,11 +243,8 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     }
 
     private void setSite() {
-        for (Site site : VodConfig.get().getSites()) if (site.isSearchable()) mSites.add(site);
-        Site home = VodConfig.get().getHome();
-        if (!mSites.contains(home)) return;
-        mSites.remove(home);
-        mSites.add(0, home);
+        VodConfig config = VodConfig.get();
+        mSites = SiteSearchSession.searchSites(config.getSites(), config.getHome());
     }
 
     private void search() {
@@ -271,6 +267,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
         mBinding.view.setVisibility(View.VISIBLE);
         mBinding.result.setVisibility(View.VISIBLE);
         stopSearch();
+        setSite();
         mExecutor = new PauseExecutor(Math.min(6, ThreadPools.searchConcurrency()), Math.max(1, mSites.size()));
         mSearchKeyword = keyword;
         mScroller.restore(1, false);
@@ -469,8 +466,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
 
     @Override
     public void onChanged() {
-        mSites.clear();
-        setSite();
+        // Search takes a fresh site snapshot on each submission.
     }
 
     @Override
