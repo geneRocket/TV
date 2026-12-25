@@ -55,6 +55,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
     private ActivitySearchBinding mBinding;
     private RecordAdapter mRecordAdapter;
     private WordAdapter mWordAdapter;
+    private final Runnable mFocusTask = this::focusDefaultSearchAction;
     private final Runnable mAutoSearchTask = this::onSearch;
     private volatile Call mHotCall;
     private volatile Call mSuggestOneCall;
@@ -311,6 +312,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN) App.removeCallbacks(mFocusTask);
         if (KeyUtil.isMenuKey(event)) {
             showDialog();
             return true;
@@ -338,6 +340,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
 
     @Override
     protected void onPause() {
+        App.removeCallbacks(mFocusTask);
         App.removeCallbacks(mAutoSearchTask);
         super.onPause();
     }
@@ -345,7 +348,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
     @Override
     protected void onResume() {
         super.onResume();
-        App.post(this::focusDefaultSearchAction, 100);
+        App.post(mFocusTask, 100);
     }
 
     private void focusDefaultSearchAction() {
