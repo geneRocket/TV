@@ -52,11 +52,16 @@ public final class SourceHealthRegistry {
     }
 
     public void recordSuccess(String key, long latencyMs) {
+        recordSuccess(key, latencyMs, null);
+    }
+
+    private void recordSuccess(String key, long latencyMs, String host) {
         if (key == null || key.isEmpty()) return;
         long clamped = Math.max(1L, Math.min(latencyMs, 9_999L));
         long now = System.currentTimeMillis();
         entries.compute(key, (k, existing) -> {
             Entry next = existing == null ? new Entry() : existing;
+            updateHost(next, host);
             if (next.latencyMs < 0) next.latencyMs = clamped;
             else next.latencyMs = Math.max(1L, Math.min(9_999L, Math.round(next.latencyMs * EMA_OLD_WEIGHT + clamped * EMA_NEW_WEIGHT)));
             next.failures = 0;
@@ -81,10 +86,15 @@ public final class SourceHealthRegistry {
     }
 
     public void recordFailure(String key) {
+        recordFailure(key, null);
+    }
+
+    private void recordFailure(String key, String host) {
         if (key == null || key.isEmpty()) return;
         long now = System.currentTimeMillis();
         entries.compute(key, (k, existing) -> {
             Entry next = existing == null ? new Entry() : existing;
+            updateHost(next, host);
             next.failures = Math.min(next.failures + 1, 100);
             next.failedAt = now;
             next.probedAt = now;
@@ -146,6 +156,12 @@ public final class SourceHealthRegistry {
         }
     }
 
+    // Update the association in the same compute as the measurement. Null means no
+    // URL was supplied; an empty host denotes a route without a tracked CDN.
+    private static void updateHost(Entry entry, String host) {
+        if (host != null) entry.lastHost = host.isEmpty() ? null : host;
+    }
+
     public void recordFlagSuccess(String siteKey, String flag, long latencyMs) {
         recordFlagSuccess(siteKey, flag, latencyMs, null);
     }
@@ -153,15 +169,7 @@ public final class SourceHealthRegistry {
     public void recordFlagSuccess(String siteKey, String flag, long latencyMs, String url) {
         String key = flagKey(siteKey, flag);
         String host = hostKey(url);
-        if (!key.isEmpty()) {
-            recordSuccess(key, latencyMs);
-            if (!host.isEmpty()) {
-                entries.computeIfPresent(key, (k, existing) -> {
-                    existing.lastHost = host;
-                    return existing;
-                });
-            }
-        }
+        recordSuccess(key, latencyMs, url == null || url.trim().isEmpty() ? null : host);
         if (!host.isEmpty()) recordSuccess(host, latencyMs);
         clearFailures(siteKey);
     }
@@ -173,15 +181,7 @@ public final class SourceHealthRegistry {
     public void recordFlagFailure(String siteKey, String flag, String url) {
         String key = flagKey(siteKey, flag);
         String host = hostKey(url);
-        if (!key.isEmpty()) {
-            recordFailure(key);
-            if (!host.isEmpty()) {
-                entries.computeIfPresent(key, (k, existing) -> {
-                    existing.lastHost = host;
-                    return existing;
-                });
-            }
-        }
+        recordFailure(key, url == null || url.trim().isEmpty() ? null : host);
         if (!host.isEmpty()) recordFailure(host);
     }
 

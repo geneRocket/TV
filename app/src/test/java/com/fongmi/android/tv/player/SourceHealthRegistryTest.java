@@ -159,6 +159,48 @@ public class SourceHealthRegistryTest {
     }
 
     @Test
+    public void successfulLocalProxyDetachesOnlyTheRecoveredLineFromTheFailedHost() {
+        SourceHealthRegistry registry = new SourceHealthRegistry();
+        String cdn = "https://old-cdn.example/movie.m3u8";
+        registry.recordFlagSuccess("site", "changed", 100, cdn);
+        registry.recordFlagSuccess("site", "unchanged", 100, cdn);
+        for (int i = 0; i < 3; i++) registry.recordFlagFailure("other", "line", cdn);
+        assertTrue(registry.isFlagCircuitOpen("site", "changed"));
+
+        registry.recordFlagSuccess("site", "changed", 100, "http://127.0.0.1:9978/proxy");
+        assertTrue(!registry.isFlagCircuitOpen("site", "changed"));
+        assertTrue(registry.isFlagCircuitOpen("site", "unchanged"));
+        assertTrue(registry.flagScoreRank("site", "changed") < registry.flagScoreRank("site", "unchanged"));
+    }
+
+    @Test
+    public void localFailureCountsAgainstTheLineWithoutInheritingAnOldCircuit() {
+        SourceHealthRegistry registry = new SourceHealthRegistry();
+        String old = "https://old.example/video";
+        registry.recordFlagSuccess("site", "line", 120, old);
+        for (int i = 0; i < 3; i++) registry.recordFlagFailure("other", "line", old);
+        registry.recordFlagFailure("site", "line", "http://localhost:9978/proxy");
+        assertEquals(1, registry.failures(SourceHealthRegistry.flagKey("site", "line")));
+        assertTrue(!registry.isFlagCircuitOpen("site", "line"));
+        assertTrue(registry.isCircuitOpen(SourceHealthRegistry.hostKey(old)));
+    }
+
+    @Test
+    public void missingUrlDoesNotForgetKnownHostAndNewCdnReplacesIt() {
+        SourceHealthRegistry registry = new SourceHealthRegistry();
+        String old = "https://old.example/1";
+        registry.recordFlagSuccess("site", "line", 100, old);
+        registry.recordFlagSuccess("site", "line", 120);
+        for (int i = 0; i < 3; i++) registry.recordFlagFailure("other", "line", old);
+        assertTrue(registry.isFlagCircuitOpen("site", "line"));
+        String next = "https://new.example/2";
+        registry.recordFlagSuccess("site", "line", 100, next);
+        assertTrue(!registry.isFlagCircuitOpen("site", "line"));
+        for (int i = 0; i < 3; i++) registry.recordFlagFailure("other", "line", next);
+        assertTrue(registry.isFlagCircuitOpen("site", "line"));
+    }
+
+    @Test
     public void hostKeyIgnoresLoopbackAndBestIndexConsidersHostHealth() {
         assertEquals("", SourceHealthRegistry.hostKey("http://127.0.0.1:9978/proxy?url=a"));
         assertEquals("", SourceHealthRegistry.hostKey("http://localhost:8080/live.m3u8"));
