@@ -37,6 +37,19 @@ public class ChapterDetectorTest {
     }
 
     @Test
+    public void detectsTraditionalChineseAndRecapChapterNames() {
+        String json = "["
+                + "{\"title\":\"片頭曲\",\"time\":0.0},"
+                + "{\"title\":\"正片\",\"time\":90.0},"
+                + "{\"title\":\"下集預告\",\"time\":2520.0}"
+                + "]";
+        long durationMs = 2600_000L;
+        List<MediaChapter> chapters = ChapterDetector.parseMpvChapters(json, durationMs);
+        assertEquals(90_000L, ChapterDetector.findOpeningEndMs(chapters));
+        assertEquals(80_000L, ChapterDetector.findEndingOffsetMs(chapters, durationMs));
+    }
+
+    @Test
     public void ignoresRegularChapters() {
         String json = "[{\"title\":\"Chapter 1\",\"time\":0.0},{\"title\":\"Chapter 2\",\"time\":600.0}]";
         List<MediaChapter> chapters = ChapterDetector.parseMpvChapters(json, 1200_000L);

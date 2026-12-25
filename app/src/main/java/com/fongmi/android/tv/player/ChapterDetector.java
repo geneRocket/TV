@@ -20,9 +20,9 @@ import java.util.regex.Pattern;
 public final class ChapterDetector {
 
     private static final Pattern OPENING_PATTERN = Pattern.compile(
-            "(?i)(?:^|\\b)(?:intro|opening|op\\s*\\d*|title\\s*sequence|recap)(?:\\b|$)|片头|主题曲|开场|前情");
+            "(?i)(?:^|\\b)(?:intro|opening|op\\s*\\d*|title\\s*sequence|recap|previously\\s+on)(?:\\b|$)|片头|片頭|主题曲|主題曲|开场|開場|前情");
     private static final Pattern ENDING_PATTERN = Pattern.compile(
-            "(?i)(?:^|\\b)(?:outro|ending|ed\\s*\\d*|credits|end\\s*credits|preview)(?:\\b|$)|片尾|鸣谢|下集预告");
+            "(?i)(?:^|\\b)(?:outro|ending|ed\\s*\\d*|credits|end\\s*credits|preview|next\\s+episode)(?:\\b|$)|片尾|鸣谢|鳴謝|下集预告|下集預告");
 
     private ChapterDetector() {}
 
