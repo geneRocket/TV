@@ -367,7 +367,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             mSiteSearch.start(sites, keyword, automatic, settled);
         }
 
-        @Override public boolean loading() { return isSourceLoading(); }
+        @Override public boolean loading() { return mPlaybackFlow.sourceSwitch().isBusy(); }
         @Override public boolean hasPending() { return mSiteSearch.hasPending(); }
         @Override public boolean shouldSelectFirst() { return mSiteSearch.shouldSelectFirst(); }
         @Override public boolean switching() { return isSourceSwitching(); }
@@ -500,7 +500,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
         Flag target = findTargetFlag(com.fongmi.android.tv.player.SourceHealthRegistry.get().sortFlags(getKey(), mPage.flags()));
         if (target == null) { resumeSourceSearch(); continueSourceSwitch(); return; }
-        resumeSourceSearch();
+        mPlaybackFlow.sourceSwitch().startPlayback();
         mPlaybackNavigation.switchFlag(target, false);
         if (mPage.history() != null && mPage.history().isRevSort()) reverseEpisode(true);
     }
@@ -985,7 +985,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mBinding.quick.setItemViewCacheSize(10);
         mBinding.quick.setHorizontalSpacing(ResUtil.dp2px(8));
         mBinding.quick.setRowHeight(ViewGroup.LayoutParams.WRAP_CONTENT);
-        mBinding.quick.setAdapter(new ItemBridgeAdapter(mQuickAdapter = new ArrayObjectAdapter(new QuickPresenter(item -> { capturePlaybackPosition(); takePlaybackControl(); mPlaybackFlow.sources().select(item); }))));
+        mBinding.quick.setAdapter(new ItemBridgeAdapter(mQuickAdapter = new ArrayObjectAdapter(new QuickPresenter(this::selectQuickSource))));
         mBinding.recommend.setHasFixedSize(true);
         mBinding.recommend.setItemAnimator(null);
         mBinding.recommend.setItemViewCacheSize(10);
@@ -1611,9 +1611,17 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         if (!isFullscreen()) enterFullscreen();
     }
 
+    private void selectQuickSource(Vod item) {
+        if (item == null || (isSourceSwitching() && getSourceKey(item).equals(getCurrentBrokenKey()))) return;
+        capturePlaybackPosition();
+        takePlaybackControl();
+        mPlaybackFlow.sources().select(item);
+    }
+
     private void onChange() {
         // Repeated OK presses must not restart discovery or skip an in-flight detail request.
-        if (isSourceLoading() || (mSiteSearch.shouldSelectFirst() && mSiteSearch.hasPending())) return;
+        if (isSourceLoading() || (mPlaybackFlow.sourceSwitch().isBusy() && mPlaybackFlow.state().getPhase().isLoading())
+                || (mSiteSearch.shouldSelectFirst() && mSiteSearch.hasPending())) return;
         mPlaybackFlow.sources().recover();
     }
 
@@ -2499,9 +2507,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void onSourceSwitchTimeout() {
-        if (!isSourceLoading()) return;
-        resumeSourceSearch();
-        continueSourceSwitch();
+        if (isSourceLoading()) mDetail.sourceTimedOut();
     }
 
     private void clearPlaybackTimeout() {
