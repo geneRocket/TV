@@ -100,4 +100,29 @@ public class VodHealthTrackerTest {
         assertEquals(initialFailures + 1, registry.failures(site));
         assertFalse(tracker.onBuffering(site, "only", "https://fail-tracker.example/v.m3u8", 10_000L));
     }
+
+    @Test
+    public void stallPenaltyBelongsToOneSiteAndLineEvenWithoutPreparing() {
+        VodHealthTracker tracker = new VodHealthTracker(new SourceHealthRegistry());
+        String[] sites = {"a", "a", "b", "b", "b", "b", "b"};
+        String[] flags = {"one", "one", "one", "one", "two", "two", "two"};
+        for (int i = 0; i < sites.length; i++) {
+            tracker.onReady(sites[i], flags[i], null, i * 1000L);
+            boolean charged = tracker.onBuffering(sites[i], flags[i], null, i * 1000L + 500);
+            if (i == 6) assertTrue(charged);
+            else assertFalse(charged);
+        }
+    }
+
+    @Test
+    public void lateBufferingFromPreviousLineDoesNotConsumeCurrentReady() {
+        VodHealthTracker tracker = new VodHealthTracker(new SourceHealthRegistry());
+        for (int i = 0; i < 3; i++) {
+            tracker.onReady("site", "current", null, i * 1000L);
+            assertFalse(tracker.onBuffering("site", "old", null, i * 1000L + 100));
+            boolean charged = tracker.onBuffering("site", "current", null, i * 1000L + 500);
+            if (i == 2) assertTrue(charged);
+            else assertFalse(charged);
+        }
+    }
 }

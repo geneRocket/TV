@@ -5,6 +5,7 @@ import com.fongmi.android.tv.player.SourceHealthRegistry;
 
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /** Shared VOD flag health tracking, buffering-penalty debounce, and circuit-aware flag selection. */
@@ -19,6 +20,8 @@ public final class VodHealthTracker {
     private Long flagStartMs;
     private Long lastSeekMs;
     private boolean readyForStall;
+    private String readySite;
+    private String readyFlag;
 
     private static long nowMs() {
         return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
@@ -56,7 +59,7 @@ public final class VodHealthTracker {
 
     public boolean onBuffering(String siteKey, String flagName, String url, long now) {
         // Count one READY -> BUFFERING transition, even if the engine repeats callbacks.
-        if (!readyForStall) return false;
+        if (!readyForStall || !sameLine(siteKey, flagName)) return false;
         readyForStall = false;
         if (lastSeekMs != null && now - lastSeekMs < SEEK_GRACE_MS) return false;
         if (flagName == null || flagName.isEmpty()) return false;
@@ -73,6 +76,11 @@ public final class VodHealthTracker {
     }
 
     public void onReady(String siteKey, String flagName, String url, long now) {
+        if (!sameLine(siteKey, flagName)) {
+            stalls.clear();
+            readySite = siteKey;
+            readyFlag = flagName;
+        }
         readyForStall = true;
         if (flagStartMs != null) {
             if (flagName != null && !flagName.isEmpty()) {
@@ -92,7 +100,13 @@ public final class VodHealthTracker {
         reset();
     }
 
+    private boolean sameLine(String siteKey, String flagName) {
+        return Objects.equals(readySite, siteKey) && Objects.equals(readyFlag, flagName);
+    }
+
     public void reset() {
+        readySite = null;
+        readyFlag = null;
         flagStartMs = null;
         lastSeekMs = null;
         readyForStall = false;
