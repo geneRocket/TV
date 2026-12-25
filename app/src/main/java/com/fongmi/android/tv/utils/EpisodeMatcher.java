@@ -1,6 +1,8 @@
 package com.fongmi.android.tv.utils;
 
 import java.text.Normalizer;
+import java.time.DateTimeException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -12,6 +14,8 @@ public final class EpisodeMatcher {
 
     private static final int AMBIGUOUS = -2;
 
+    private static final Pattern AIR_DATE = Pattern.compile(
+            "(?<![0-9])((?:19|20)[0-9]{2})(?:([0-9]{2})([0-9]{2})|([./-])([0-9]{1,2})\\4([0-9]{1,2})|年([0-9]{1,2})月([0-9]{1,2})日?)(?![0-9])");
     private static final Pattern NUMBERED_PART = Pattern.compile("(?:[集話话期]|[0-9])([上中下](?:集|部|篇)?|前篇|后篇|後篇)$");
     private static final Pattern PREVIEW = Pattern.compile("预告|預告|先导片|先導片|(?i)(?<![a-z])(?:trailer|teaser|preview)(?![a-z])");
     private static final Pattern SEASON_EPISODE = Pattern.compile("(?i)(?:^|\\b)S(?:EASON)?\\s*0*(\\d{1,3})\\s*[-._ ]*E(?:P(?:ISODE)?)?\\s*0*(\\d{1,4})(?:\\b|$)");
@@ -63,15 +67,31 @@ public final class EpisodeMatcher {
         for (int i = 0; i < names.size(); i++) {
             String label = names.get(i);
             if (label == null) continue;
-            EpisodeNumber parsed = numberOf(label);
-            Integer number = parsed == null ? find(LABELED_NUMBER, Normalizer.normalize(label, Normalizer.Form.NFKC).trim()) : parsed.episode;
-            if (number == null) continue;
-            numbered = true;
-            if (!target.equals(number) || isPreview(label)) continue;
-            matches.add(i);
+            String normalized = Normalizer.normalize(label, Normalizer.Form.NFKC).trim();
+            LocalDate date = airDate(normalized);
+            // A date ending in 期 is not an episode number. Keep independent 第N期 labels.
+            String title = date == null ? normalized : AIR_DATE.matcher(normalized).replaceFirst(" ").trim();
+            EpisodeNumber parsed = numberOf(title);
+            Integer number = parsed == null ? null : parsed.episode;
+            if (number == null && date == null) number = find(LABELED_NUMBER, title);
+            if (number != null) numbered = true;
+            boolean dateMatch = digits.length() == 4 && date != null && target == date.getMonthValue() * 100 + date.getDayOfMonth();
+            if ((dateMatch || target.equals(number)) && !isPreview(normalized)) matches.add(i);
         }
         if (!numbered && target > 0 && target <= names.size()) matches.add(target - 1);
         return matches;
+    }
+
+    private static LocalDate airDate(String normalized) {
+        Matcher match = AIR_DATE.matcher(normalized);
+        if (!match.find()) return null;
+        int monthGroup = match.group(2) != null ? 2 : match.group(4) != null ? 5 : 7;
+        try {
+            return LocalDate.of(Integer.parseInt(match.group(1)), Integer.parseInt(match.group(monthGroup)),
+                    Integer.parseInt(match.group(monthGroup + 1)));
+        } catch (DateTimeException invalidDate) {
+            return null;
+        }
     }
 
     private static int uniqueNumber(List<String> names, EpisodeNumber target, boolean preview, int part) {
