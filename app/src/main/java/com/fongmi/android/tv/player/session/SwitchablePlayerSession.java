@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.player.session;
 
 import com.fongmi.android.tv.bean.Track;
+import com.fongmi.android.tv.player.engine.EnginePhase;
 import com.fongmi.android.tv.player.engine.EngineSnapshot;
 import com.fongmi.android.tv.utils.ThreadPools;
 
@@ -15,6 +16,7 @@ public final class SwitchablePlayerSession implements PlayerSession {
     private Subscription delegateSubscription;
     private PlaybackState state = PlaybackState.IDLE;
     private boolean released;
+    private EngineSnapshot releasedSnapshot;
 
     public SwitchablePlayerSession(PlayerSession delegate) { replace(delegate); }
 
@@ -62,7 +64,9 @@ public final class SwitchablePlayerSession implements PlayerSession {
     @Override public synchronized void seekTo(long position) { requireActive(); delegate.seekTo(position); }
     @Override public synchronized void setSpeed(float speed) { requireActive(); delegate.setSpeed(speed); }
     @Override public synchronized void setTrack(Track track) { requireActive(); delegate.setTrack(track); }
-    @Override public synchronized EngineSnapshot snapshot() { requireActive(); return delegate.snapshot(); }
+    @Override public synchronized EngineSnapshot snapshot() {
+        return released ? releasedSnapshot : delegate.snapshot();
+    }
     @Override public synchronized void stop() { if (!released) delegate.stop(); }
     @Override public synchronized PlaybackState state() { return state; }
 
@@ -107,8 +111,10 @@ public final class SwitchablePlayerSession implements PlayerSession {
         } catch (RuntimeException error) {
             ThreadPools.log(error, "Player session subscription cancel failed.");
         }
+        releasedSnapshot = captureFinalSnapshot();
         releaseDelegate(delegate);
-        state = new PlaybackState(state.getSessionId(), PlaybackPhase.RELEASED, state.getItem(), state.getPosition(), state.getDuration(), null);
+        state = new PlaybackState(state.getSessionId(), PlaybackPhase.RELEASED, state.getItem(),
+                releasedSnapshot.getPosition(), releasedSnapshot.getDuration(), null);
         for (PlaybackObserver observer : new LinkedHashSet<>(observers)) {
             try {
                 observer.onPlaybackState(state);
@@ -116,6 +122,29 @@ public final class SwitchablePlayerSession implements PlayerSession {
             }
         }
         observers.clear();
+    }
+
+    private EngineSnapshot captureFinalSnapshot() {
+        long position = state.getPosition();
+        long duration = state.getDuration();
+        float speed = 1f;
+        try {
+            // During replacement the wrapper may still display the previous delegate's item.
+            if (state.getItem() != null && delegate.state().getItem() == state.getItem()
+                    && state.getPhase() != PlaybackPhase.STOPPED && state.getPhase() != PlaybackPhase.ERROR
+                    && state.getPhase() != PlaybackPhase.ENDED) {
+                EngineSnapshot current = delegate.snapshot();
+                if (current != null && current.getSessionId() == state.getSessionId()) {
+                    position = current.getPosition();
+                    if (current.getDuration() >= 0) duration = current.getDuration();
+                    speed = current.getSpeed();
+                }
+            }
+        } catch (RuntimeException error) {
+            ThreadPools.log(error, "Using last known progress for playback handoff.");
+        }
+        return new EngineSnapshot(state.getSessionId(), EnginePhase.RELEASED, position, duration,
+                position, false, speed, 0, 0);
     }
 
     private void releaseDelegate(PlayerSession target) {
