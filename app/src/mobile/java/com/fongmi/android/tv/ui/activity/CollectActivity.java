@@ -148,6 +148,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
                 } else {
                     cancelHotRequest();
                     cancelSuggestRequest();
+                    if (Setting.isIncognito()) return;
                     mSuggestKeyword = keyword;
                     App.post(mSuggestTask, 250);
                 }
@@ -235,6 +236,8 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
 
     private void search() {
         if (empty()) return;
+        cancelSuggestTask();
+        cancelSuggestRequest();
         App.removeCallbacks(mAddRecord);
         App.removeCallbacks(mFlushResults);
         mFlushScheduled = false;
@@ -329,6 +332,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
 
     private void getSuggest(String text) {
         cancelSuggestRequest();
+        if (Setting.isIncognito()) return;
         mBinding.word.setText(R.string.search_suggest);
         mWordAdapter.addAll(Collections.emptyList());
         mSuggestOneCall = OkHttp.newCall(OkHttp.client(SEARCH_HINT_TIMEOUT), "https://tv.aiseet.atianqi.com/i-tvbin/qtv_video/search/get_search_smart_box?format=json&page_num=0&page_size=20&key=" + encodeKeyword(text));
