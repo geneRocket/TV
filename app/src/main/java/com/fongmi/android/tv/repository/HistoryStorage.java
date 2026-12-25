@@ -78,7 +78,8 @@ public final class HistoryStorage {
         prepared.setKey(key);
         prepared.setCid(cid);
         prepared.setVodName(vod.getVodName());
-        findEpisode(prepared, vod.getVodFlags(), scope);
+        // create() has already resolved the episode for a new history entry.
+        if (history != null) findEpisode(prepared, vod.getVodFlags(), scope);
         if (!TextValues.isEmpty(mark)) applyEpisodeMark(prepared, vod.getVodFlags(), mark);
         prepared.setVodPic(vod.getVodPic());
         return prepared;
