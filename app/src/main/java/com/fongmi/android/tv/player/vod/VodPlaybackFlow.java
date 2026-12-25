@@ -84,8 +84,9 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
                 }
                 if (value.getPhase() == VodPlaybackPhase.ENDED && generation != endedGeneration) {
                     endedGeneration = generation;
-                    enqueue(() -> {
-                        if (generation != coordinator.generation() || coordinator.state().getPhase() != VodPlaybackPhase.ENDED) return;
+                    enqueueOwned(() -> {
+                        if (generation != coordinator.generation() || coordinator.state().getPhase() != VodPlaybackPhase.ENDED
+                                || !coordinator.wantsPlayback() || (!loop && markerGeneration == generation)) return;
                         if (loop) {
                             if (recovery != null) recovery.takeControl();
                             coordinator.replay();
@@ -138,14 +139,15 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
 
     public void onPosition(long position, long duration, long opening, long ending) {
         long generation = coordinator.generation();
-        enqueue(() -> {
+        enqueueOwned(() -> {
             if (generation != coordinator.generation() || !canCommitHistory()
-                    || state.getPhase() != VodPlaybackPhase.READY || !coordinator.wantsPlayback()) return;
-            if (opening > 0 && position > 0 && position < opening && !coordinator.isOpeningSuppressed()) {
+                    || state.getPhase() != VodPlaybackPhase.READY || coordinator.state().getPhase() != VodPlaybackPhase.READY
+                    || !coordinator.wantsPlayback()) return;
+            if (opening > 0 && (duration <= 0 || opening < duration) && position > 0 && position < opening && !coordinator.isOpeningSuppressed()) {
                 port.seekPresentation(opening);
                 coordinator.seekTo(opening);
                 port.onAutoSkip(true, opening);
-            } else if (ending > 0 && duration > 0 && position >= duration - ending && generation != markerGeneration) {
+            } else if (ending > 0 && ending < duration && position >= duration - ending && generation != markerGeneration) {
                 markerGeneration = generation;
                 port.onAutoSkip(false, duration - ending);
                 navigate(true);
@@ -155,7 +157,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
 
     public void undoOpeningSkip() {
         long generation = coordinator.generation();
-        enqueue(() -> {
+        enqueueOwned(() -> {
             if (generation != coordinator.generation()) return;
             port.seekPresentation(0);
             coordinator.seekByUser(0);
