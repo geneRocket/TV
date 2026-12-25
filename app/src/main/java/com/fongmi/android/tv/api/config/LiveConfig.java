@@ -474,6 +474,7 @@ public class LiveConfig {
 
     private void parseDepotOrThrow(JsonObject object) throws Throwable {
         List<Depot> items = ConfigJsonLoader.entries(object);
+        items.removeIf(item -> item.getUrl().equals(config.getUrl()));
         if (items.isEmpty()) throw new IllegalStateException(ResUtil.getString(R.string.error_config_parse));
         List<Config> sources = new ArrayList<>();
         ConfigLoadTask.commit(() -> {
