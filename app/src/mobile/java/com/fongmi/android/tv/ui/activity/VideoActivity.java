@@ -893,7 +893,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         StartPolicy policy = mPlaybackFlow.intent().consumeStartPolicy(replay, false);
         Source.get().cancelPreloads();
         mSubtitleDelay.prepare(isSourceSwitching() ? mCarryOver : null, getKey(), flag.getFlag(), episode.getName());
-        mCarryOver = null;
+        if (!isSourceSwitching()) mCarryOver = null;
         mPlaybackFlow.playEpisode(index, policy);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         clearDanmakuView();
