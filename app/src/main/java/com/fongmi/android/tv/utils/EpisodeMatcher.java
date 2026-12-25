@@ -16,7 +16,7 @@ public final class EpisodeMatcher {
 
     private static final Pattern AIR_DATE = Pattern.compile(
             "(?<![0-9])((?:19|20)[0-9]{2})(?:([0-9]{2})([0-9]{2})|([./-])([0-9]{1,2})\\4([0-9]{1,2})|年([0-9]{1,2})月([0-9]{1,2})日?)(?![0-9])");
-    private static final Pattern NUMBERED_PART = Pattern.compile("(?:[集話话期]|[0-9])([上中下](?:集|部|篇)?|前篇|后篇|後篇)$");
+    private static final Pattern NUMBERED_PART = Pattern.compile("(?:[集話话期日]|[0-9])([上中下](?:集|部|篇)?|前篇|后篇|後篇)$");
     private static final Pattern PREVIEW = Pattern.compile("预告|預告|先导片|先導片|(?i)(?<![a-z])(?:trailer|teaser|preview)(?![a-z])");
     private static final Pattern SEASON_EPISODE = Pattern.compile("(?i)(?:^|\\b)S(?:EASON)?\\s*0*(\\d{1,3})\\s*[-._ ]*E(?:P(?:ISODE)?)?\\s*0*(\\d{1,4})(?:\\b|$)");
     private static final Pattern CHINESE_EPISODE = Pattern.compile("第?\\s*0*(\\d{1,4})\\s*[集話话期]");
@@ -37,14 +37,15 @@ public final class EpisodeMatcher {
         String normalizedTarget = normalize(target);
         if (!normalizedTarget.isEmpty()) {
             for (int i = 0; i < names.size(); i++) if (normalize(names.get(i)).equals(normalizedTarget)) return i;
+            LocalDate date = airDate(target);
             EpisodeNumber targetNumber = numberOf(target);
             boolean preview = isPreview(target);
             int part = segmentOf(normalizedTarget);
-            int numberMatch = targetNumber == null ? -1 : uniqueNumber(names, targetNumber, preview, part);
+            int numberMatch = targetNumber == null && date == null ? -1 : uniqueNumber(names, targetNumber, date, preview, part);
             if (numberMatch >= 0) return numberMatch;
             int partMatch = uniquePart(names, partOf(normalizedTarget));
             if (partMatch != -1) return partMatch;
-            int fuzzy = numberMatch == AMBIGUOUS ? -1 : uniqueContains(names, normalizedTarget, targetNumber, preview, part);
+            int fuzzy = date != null || numberMatch == AMBIGUOUS ? -1 : uniqueContains(names, normalizedTarget, targetNumber, preview, part);
             if (fuzzy != -1) return fuzzy;
         }
         if (strict) return -1;
@@ -68,10 +69,10 @@ public final class EpisodeMatcher {
             String label = names.get(i);
             if (label == null) continue;
             String normalized = Normalizer.normalize(label, Normalizer.Form.NFKC).trim();
-            LocalDate date = airDate(normalized);
+            LocalDate date = normalizedDate(normalized);
             // A date ending in 期 is not an episode number. Keep independent 第N期 labels.
             String title = date == null ? normalized : AIR_DATE.matcher(normalized).replaceFirst(" ").trim();
-            EpisodeNumber parsed = numberOf(title);
+            EpisodeNumber parsed = normalizedNumber(title);
             Integer number = parsed == null ? null : parsed.episode;
             if (number == null && date == null) number = find(LABELED_NUMBER, title);
             if (number != null) numbered = true;
@@ -82,7 +83,16 @@ public final class EpisodeMatcher {
         return matches;
     }
 
-    private static LocalDate airDate(String normalized) {
+    public static boolean hasAirDate(String label) {
+        return airDate(label) != null;
+    }
+
+    private static LocalDate airDate(String value) {
+        return value == null ? null : normalizedDate(Normalizer.normalize(value, Normalizer.Form.NFKC));
+    }
+
+    private static LocalDate normalizedDate(String normalized) {
+        if (normalized.length() < 8) return null;
         Matcher match = AIR_DATE.matcher(normalized);
         if (!match.find()) return null;
         int monthGroup = match.group(2) != null ? 2 : match.group(4) != null ? 5 : 7;
@@ -94,10 +104,15 @@ public final class EpisodeMatcher {
         }
     }
 
-    private static int uniqueNumber(List<String> names, EpisodeNumber target, boolean preview, int part) {
+    private static int uniqueNumber(List<String> names, EpisodeNumber target, LocalDate date, boolean preview, int part) {
         int match = -1;
         for (int i = 0; i < names.size(); i++) {
-            if (!target.matches(numberOf(names.get(i))) || isPreview(names.get(i)) != preview) continue;
+            String label = names.get(i);
+            if (date != null && !date.equals(airDate(label))) continue;
+            EpisodeNumber candidate = numberOf(label);
+            if (date == null && candidate == null) continue;
+            if (target != null && candidate != null && !target.matches(candidate)) continue;
+            if (isPreview(label) != preview) continue;
             if (segmentOf(normalize(names.get(i))) != part) continue;
             if (match != -1) return AMBIGUOUS;
             match = i;
@@ -202,6 +217,11 @@ public final class EpisodeMatcher {
     private static EpisodeNumber numberOf(String value) {
         if (value == null) return null;
         value = Normalizer.normalize(value, Normalizer.Form.NFKC);
+        if (normalizedDate(value) != null) value = AIR_DATE.matcher(value).replaceFirst(" ").trim();
+        return normalizedNumber(value);
+    }
+
+    private static EpisodeNumber normalizedNumber(String value) {
         Matcher combined = SEASON_EPISODE.matcher(value);
         if (combined.find()) return new EpisodeNumber(parse(combined.group(1)), parse(combined.group(2)));
         Integer episode = find(CHINESE_EPISODE, value);

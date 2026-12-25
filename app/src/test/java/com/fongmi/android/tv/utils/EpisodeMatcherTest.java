@@ -212,4 +212,21 @@ public class EpisodeMatcherTest {
         assertEquals(0, EpisodeMatcher.findByRemoteNumber(names, "7"));
         assertEquals(Arrays.asList(0, 1), EpisodeMatcher.remoteCandidates(names, "1225"));
     }
+
+    @Test
+    public void switchByFullAirDateRespectsPartsAndPreviews() {
+        List<String> names = Arrays.asList("2026年1月2日上", "2026-01-02 下预告", "20260102期下", "20250102期下");
+        assertEquals(2, EpisodeMatcher.find(names, "２０２６/０１/０２（下）", true, -1));
+        assertEquals(0, EpisodeMatcher.find(names, "20260102期上", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(names, "20260102", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(Arrays.asList("20260102预告", "20250102"), "2026-01-02", true, -1));
+    }
+
+    @Test
+    public void switchByDateRejectsAmbiguityAndConflictingEpisodeNumbers() {
+        List<String> names = Arrays.asList("第1期 20261225", "第2期 20261225");
+        assertEquals(-1, EpisodeMatcher.find(names, "2026-12-25", true, -1));
+        assertEquals(1, EpisodeMatcher.find(names, "2026.12.25 第2期", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(names, "2025.12.25 第2期", true, -1));
+    }
 }

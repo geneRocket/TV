@@ -45,6 +45,14 @@ public class VodSourceMatcherTest {
         assertTrue(VodSourceMatcher.canResume(flag("后篇"), "下部", true));
     }
 
+    @Test public void singleDatedShowCannotResumeOnAnotherDayOrMovie() {
+        assertFalse(VodSourceMatcher.canResume(flag("2025-12-25"), "20261225", true));
+        assertFalse(VodSourceMatcher.canResume(flag("高清"), "20261225", true));
+        assertFalse(VodSourceMatcher.canResume(flag("20261225"), "正片", true));
+        assertFalse(VodSourceMatcher.canResume(flag("20251225期"), "20261225期", true));
+        assertTrue(VodSourceMatcher.canResume(flag("2026年12月25日"), "20261225期", true));
+    }
+
     private static Flag flag(String... names) {
         Flag flag = new Flag();
         for (String name : names) {
