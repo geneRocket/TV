@@ -305,7 +305,9 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
 
     @Override
     public void pause() {
-        if (isInPlaybackState() && mPlayer.isPlaying()) {
+        // During rebuffering isPlaying() can be false even though the native
+        // player is still started and would resume when the buffer fills.
+        if (isInPlaybackState() && (mCurrentState == STATE_PLAYING || mPlayer.isPlaying())) {
             mPlayer.pause();
             mCurrentState = STATE_PAUSED;
         }
@@ -560,8 +562,10 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
         mVideoWidth = mp.getVideoWidth();
         mVideoHeight = mp.getVideoHeight();
         if (mStartPosition > 0) seekTo(mStartPosition);
-        mListener.onPrepared(mPlayer);
+        mListener.onPrepared(mp);
+        if (mp != mPlayer) return;
         if (mTargetState == STATE_PLAYING) start();
+        else if (mTargetState == STATE_PAUSED) pause();
     }
 
     @Override
