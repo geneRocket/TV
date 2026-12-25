@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.player.vod;
 
 import com.fongmi.android.tv.bean.Flag;
+import com.fongmi.android.tv.utils.EpisodeMatcher;
 
 /** Selects recovery routes without silently moving to an unrelated episode. */
 public final class VodSourceMatcher {
@@ -8,7 +9,12 @@ public final class VodSourceMatcher {
 
     public static boolean canResume(Flag candidate, String episode, boolean singleEpisode) {
         if (candidate == null || candidate.getEpisodes().isEmpty()) return false;
-        if (singleEpisode && candidate.getEpisodes().size() == 1) return true;
-        return episode == null || episode.isEmpty() || candidate.find(episode, true) != null;
+        if (episode == null || episode.isEmpty()) return true;
+        if (singleEpisode && candidate.getEpisodes().size() == 1) {
+            String label = candidate.getEpisodes().get(0).getName();
+            // Movie quality labels may differ. A one-item series still needs an episode match.
+            if (!EpisodeMatcher.hasEpisodeNumber(episode) && !EpisodeMatcher.hasEpisodeNumber(label)) return true;
+        }
+        return candidate.find(episode, true) != null;
     }
 }
