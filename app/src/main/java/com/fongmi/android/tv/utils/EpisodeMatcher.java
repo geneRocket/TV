@@ -14,6 +14,7 @@ public final class EpisodeMatcher {
     private static final Pattern CHINESE_EPISODE = Pattern.compile("第?\\s*0*(\\d{1,4})\\s*[集話话期]");
     private static final Pattern CHINESE_NUMBER_EPISODE = Pattern.compile("第?\\s*([零〇一二兩两三四五六七八九十百千]+)\\s*[集話话期]");
     private static final Pattern ENGLISH_EPISODE = Pattern.compile("(?i)(?:^|\\b)E(?:P(?:ISODE)?)?\\s*0*(\\d{1,4})(?:\\b|$)");
+    private static final Pattern LABELED_NUMBER = Pattern.compile("^0*(\\d{1,4})\\s*[（(【\\[]");
     private static final Pattern PLAIN_NUMBER = Pattern.compile("^0*(\\d{1,4})$");
     private static final Pattern PLAIN_CHINESE_NUMBER = Pattern.compile("^([零〇一二兩两三四五六七八九十百千]+)$");
     private static final Pattern SEASON = Pattern.compile("(?i)(?:^|\\b)S(?:EASON)?\\s*0*(\\d{1,3})(?:\\b|$)");
@@ -36,6 +37,28 @@ public final class EpisodeMatcher {
         }
         if (strict) return -1;
         return position >= 0 && position < names.size() ? position : 0;
+    }
+
+    /** Remote digits name an episode. Use list position only for unnumbered catalogs. */
+    public static int findByRemoteNumber(List<String> names, String digits) {
+        if (names == null || names.isEmpty() || digits == null || !PLAIN_NUMBER.matcher(digits).matches()) return -1;
+        Integer target = parse(digits);
+        if (target == null) return -1;
+        int match = -1;
+        boolean numbered = false;
+        for (int i = 0; i < names.size(); i++) {
+            String label = names.get(i);
+            if (label == null) continue;
+            EpisodeNumber parsed = numberOf(label);
+            Integer number = parsed == null ? find(LABELED_NUMBER, Normalizer.normalize(label, Normalizer.Form.NFKC).trim()) : parsed.episode;
+            if (number == null) continue;
+            numbered = true;
+            if (!target.equals(number)) continue;
+            if (match >= 0) return -1;
+            match = i;
+        }
+        if (numbered) return match;
+        return target > 0 && target <= names.size() ? target - 1 : -1;
     }
 
     private static int uniqueNumber(List<String> names, EpisodeNumber target) {
