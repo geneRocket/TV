@@ -30,6 +30,7 @@ import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.databinding.ActivityCollectBinding;
 import com.fongmi.android.tv.model.SearchRequestToken;
+import com.fongmi.android.tv.model.SiteSearchSession;
 import com.fongmi.android.tv.model.SiteViewModel;
 import com.fongmi.android.tv.ui.base.BaseActivity;
 import com.fongmi.android.tv.ui.fragment.CollectFragment;
@@ -153,17 +154,8 @@ public class CollectActivity extends BaseActivity {
     }
 
     private void setSite() {
-        mSites = new ArrayList<>();
-        Set<String> keys = new HashSet<>();
-        for (Site site : VodConfig.get().getSites()) {
-            if (site == null || !site.isSearchable() || TextUtils.isEmpty(site.getKey())) continue;
-            if (!keys.add(site.getKey())) continue;
-            mSites.add(site);
-        }
-        Site home = VodConfig.get().getHome();
-        if (!mSites.contains(home)) return;
-        mSites.remove(home);
-        mSites.add(0, home);
+        VodConfig config = VodConfig.get();
+        mSites = SiteSearchSession.searchSites(config.getSites(), config.getHome());
     }
 
     private void search() {
