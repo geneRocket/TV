@@ -40,10 +40,17 @@ public final class VodHistorySession {
         if (current != null) {
             long opening = current.getOpening();
             long ending = current.getEnding();
+            // Saved values belong to the series. Ignore out-of-range markers for
+            // this short episode only, without changing the user's settings.
+            long duration = snapshot.getDuration();
+            if (duration > 0) {
+                if (opening > duration / 2) opening = 0;
+                if (ending > duration / 2) ending = 0;
+            }
             if (opening == 0 || ending == 0) {
                 List<MediaChapter> items = chapters.get();
-                if (opening == 0) opening = ChapterDetector.findOpeningEndMs(items);
-                if (ending == 0) ending = ChapterDetector.findEndingOffsetMs(items, snapshot.getDuration());
+                if (opening == 0) opening = ChapterDetector.openingAtPosition(items, snapshot.getPosition(), duration);
+                if (ending == 0) ending = ChapterDetector.findEndingOffsetMs(items, duration);
             }
             flow.onPosition(snapshot.getPosition(), snapshot.getDuration(), opening, ending);
         }
