@@ -27,6 +27,7 @@ import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.R;
 import com.github.catvod.Init;
 
+import java.text.Normalizer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Formatter;
@@ -231,7 +232,7 @@ public class Util {
     }
 
     public static String normalize(String text) {
-        return text == null || text.isEmpty() ? "" : text.toLowerCase(Locale.ROOT).replaceAll("[\\p{Punct}\\s]+", " ").trim();
+        return text == null || text.isEmpty() ? "" : Normalizer.normalize(text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("[\\p{Punct}\\s]+", " ").trim();
     }
 
     public static double similarity(String s1, String s2) {
