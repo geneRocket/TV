@@ -2673,10 +2673,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         hasKeyEvent = true;
         boolean up = event.getAction() == KeyEvent.ACTION_UP;
         if (handleEpisodeInput(event)) return true;
-        if (!isFullscreen() && getEpisodeView().hasFocus() && KeyUtil.isDigitKey(event)) {
-            if (up && !event.isCanceled()) appendEpisodeNumber(event.getKeyCode());
-            return true;
-        }
         if (mBinding.progressLayout.isContent() && !isFullscreen() && KeyUtil.isBackKey(event) && Setting.getSmallWindowBackKey() == 1 && getCurrentFocus() != mBinding.video) {
             if (up) {
                 mFocus1 = mBinding.video;
@@ -2702,10 +2698,21 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private boolean handleEpisodeInput(KeyEvent event) {
-        if (mEpisodeInput.length() == 0) return false;
+        boolean pending = mEpisodeInput.length() > 0;
+        boolean digit = KeyUtil.isDigitKey(event);
+        if (!pending && !digit) return false;
         if (isFullscreen() || !getEpisodeView().hasFocus()) {
-            cancelEpisodeInput();
+            if (pending) cancelEpisodeInput();
             return false;
+        }
+        if (digit || event.getKeyCode() == KeyEvent.KEYCODE_DEL) {
+            // Suspend auto-play while the next digit or correction key is held.
+            mUiCallbacks.remove(mEpisodeInputCommit);
+            if (event.getAction() == KeyEvent.ACTION_UP) {
+                if (event.isCanceled()) cancelEpisodeInput();
+                else editEpisodeNumber(event.getKeyCode());
+            }
+            return true;
         }
         if (KeyUtil.isEnterKey(event) || KeyUtil.isBackKey(event)) {
             // Never let the timeout select an episode between key down and key up.
@@ -2729,11 +2736,15 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mEpisodeInput.setLength(0);
     }
 
-    private void appendEpisodeNumber(int keyCode) {
-        if (mEpisodeInput.length() >= 4) return;
-        mEpisodeInput.append(keyCode >= KeyEvent.KEYCODE_NUMPAD_0 ? keyCode - KeyEvent.KEYCODE_NUMPAD_0 : keyCode - KeyEvent.KEYCODE_0);
+    private void editEpisodeNumber(int keyCode) {
+        if (keyCode == KeyEvent.KEYCODE_DEL) {
+            mEpisodeInput.setLength(mEpisodeInput.length() - 1);
+            if (mEpisodeInput.length() == 0) return;
+        } else if (mEpisodeInput.length() < 4) {
+            int zero = keyCode >= KeyEvent.KEYCODE_NUMPAD_0 ? KeyEvent.KEYCODE_NUMPAD_0 : KeyEvent.KEYCODE_0;
+            mEpisodeInput.append(keyCode - zero);
+        }
         Notify.show(mEpisodeInput.toString());
-        mUiCallbacks.remove(mEpisodeInputCommit);
         mUiCallbacks.post(mEpisodeInputCommit, 1200);
     }
 
