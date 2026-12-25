@@ -39,6 +39,12 @@ public class VodSourceMatcherTest {
         assertTrue(VodSourceMatcher.canResume(flag("HD"), "正片", true));
     }
 
+    @Test public void singlePartIsNotAMovieQuality() {
+        assertFalse(VodSourceMatcher.canResume(flag("上集"), "下集", true));
+        assertFalse(VodSourceMatcher.canResume(flag("正片"), "下篇", true));
+        assertTrue(VodSourceMatcher.canResume(flag("后篇"), "下部", true));
+    }
+
     private static Flag flag(String... names) {
         Flag flag = new Flag();
         for (String name : names) {

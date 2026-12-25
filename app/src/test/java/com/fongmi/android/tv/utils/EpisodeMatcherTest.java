@@ -144,4 +144,24 @@ public class EpisodeMatcherTest {
         assertEquals(1, EpisodeMatcher.findByRemoteNumber(Arrays.asList("第3集预告", "EP03"), "3"));
         assertEquals(-1, EpisodeMatcher.findByRemoteNumber(Arrays.asList("第1集预告", "正片"), "1"));
     }
+
+    @Test
+    public void switchKeepsTheRequestedPartOfANumberedEpisode() {
+        List<String> parts = Arrays.asList("第12期（上）", "第12期（下）");
+        assertEquals(1, EpisodeMatcher.find(parts, "第十二期 下篇", true, -1));
+        assertEquals(0, EpisodeMatcher.find(parts, "EP12 上", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(parts, "第12期", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("下篇"), "第12期下篇", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("第12期下篇"), "下篇", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("第12期上"), "第12期下", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("第12期"), "第12期下", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("第12期下"), "第12期", true, -1));
+    }
+
+    @Test
+    public void partMatchDoesNotOverrideSeasonOrEpisode() {
+        assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("第1季第2集上"), "第2季第2集上", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("第1集下"), "第2集下", true, -1));
+        assertEquals(0, EpisodeMatcher.find(Collections.singletonList("第1集 上海之旅"), "EP01", true, -1));
+    }
 }
