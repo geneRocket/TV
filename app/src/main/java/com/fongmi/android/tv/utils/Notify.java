@@ -68,15 +68,28 @@ public class Notify {
     }
 
     private void create(Context context) {
+        if (context == null) return;
+        if (context instanceof android.app.Activity) {
+            android.app.Activity activity = (android.app.Activity) context;
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+        }
         ViewProgressBinding binding = ViewProgressBinding.inflate(LayoutInflater.from(context));
         mDialog = new MaterialAlertDialogBuilder(context).setView(binding.getRoot()).create();
-        mDialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        mDialog.show();
+        if (mDialog.getWindow() != null) mDialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        try {
+            mDialog.show();
+        } catch (RuntimeException ignored) {
+            mDialog = null;
+        }
     }
 
     private void makeText(String message) {
-        if (mToast != null) mToast.cancel();
         if (TextUtils.isEmpty(message)) return;
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            App.post(() -> makeText(message));
+            return;
+        }
+        if (mToast != null) mToast.cancel();
         mToast = Toast.makeText(App.get(), message, Toast.LENGTH_LONG);
         mToast.show();
     }

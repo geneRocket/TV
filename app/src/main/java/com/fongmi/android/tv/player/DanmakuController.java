@@ -77,7 +77,7 @@ final class DanmakuController implements DrawHandler.Callback {
         if (item == null || item.isEmpty()) return;
         boolean exists = false;
         for (Danmaku source : sources) {
-            boolean selected = source.getUrl().equals(item.getUrl());
+            boolean selected = java.util.Objects.equals(source.getUrl(), item.getUrl());
             source.setSelected(selected);
             exists |= selected;
         }
