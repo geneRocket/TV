@@ -272,6 +272,56 @@ public class DefaultPlayerSessionTest {
         assertEquals(liveDefault, engine.request.getStartPosition());
     }
 
+    @Test public void terminalEventWinsUntilANewPrepare() {
+        for (EnginePhase terminal : Arrays.asList(EnginePhase.ERROR, EnginePhase.ENDED, EnginePhase.STOPPED)) {
+            FakeEngine engine = new FakeEngine();
+            DefaultPlayerSession session = new DefaultPlayerSession(engine);
+            long id = session.prepare(item("first", 0));
+            Throwable error = new IllegalStateException("fatal");
+            engine.emit(terminal == EnginePhase.ERROR ? EngineEvent.error(id, error, 70, 100)
+                    : EngineEvent.state(id, terminal, 70, 100));
+            PlaybackState last = session.state();
+            engine.emit(EngineEvent.state(id, EnginePhase.BUFFERING, 0, -1));
+            engine.emit(EngineEvent.state(id, EnginePhase.READY, 0, -1));
+            engine.emit(EngineEvent.error(id, new IllegalStateException("late"), 0, -1));
+            session.seekTo(20);
+            assertEquals(last, session.state());
+            assertEquals(0, engine.seekPosition);
+            long next = session.prepare(item("second", 0));
+            engine.emit(EngineEvent.state(next, EnginePhase.READY, 10, 100));
+            assertEquals(PlaybackPhase.READY, session.state().getPhase());
+            assertEquals("second", session.state().getItem().getIdentity());
+        }
+    }
+
+    @Test public void terminalCallbackCanStartAnotherSessionImmediately() {
+        FakeEngine engine = new FakeEngine();
+        DefaultPlayerSession session = new DefaultPlayerSession(engine);
+        session.observe(state -> {
+            if (state.getPhase() == PlaybackPhase.ENDED) session.prepare(item("second", 0));
+        });
+        long first = session.prepare(item("first", 0));
+        engine.emit(EngineEvent.state(first, EnginePhase.ENDED, 100, 100));
+        engine.emit(EngineEvent.state(first, EnginePhase.READY, 0, 100));
+        engine.emit(EngineEvent.state(engine.request.getSessionId(), EnginePhase.READY, 5, 90));
+        assertEquals("second", session.state().getItem().getIdentity());
+        assertEquals(5, session.state().getPosition());
+    }
+
+    @Test public void identicalReadyIsDeliveredOnceButNewPositionStillPublishes() {
+        FakeEngine engine = new FakeEngine();
+        DefaultPlayerSession session = new DefaultPlayerSession(engine);
+        List<Long> ready = new ArrayList<>();
+        session.observe(state -> {
+            if (state.getPhase() == PlaybackPhase.READY) ready.add(state.getPosition());
+        });
+        long id = session.prepare(item("first", 0));
+        engine.emit(EngineEvent.state(id, EnginePhase.READY, 5, 100));
+        engine.emit(EngineEvent.state(id, EnginePhase.READY, 5, 100));
+        engine.emit(EngineEvent.state(id, EnginePhase.READY, 9, 100));
+        assertEquals(Arrays.asList(5L, 9L), ready);
+    }
+
     private PlaybackItem item(String identity, long position) {
         return new PlaybackItem(identity, "https://example.com/video.m3u8", Collections.emptyMap(), "m3u8", null, Collections.emptyList(), position, false);
     }
