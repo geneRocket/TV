@@ -90,6 +90,12 @@ final class LiveConfigLoader {
     }
 
     Payload resolvePayload(String url, String text, int depth) throws Throwable {
+        Set<String> path = new LinkedHashSet<>();
+        path.add(url);
+        return resolvePayload(url, text, depth, path);
+    }
+
+    private Payload resolvePayload(String url, String text, int depth, Set<String> path) throws Throwable {
         ConfigLoadTask.check();
         ConfigJsonLoader.requireDepth(depth);
         JsonObject object = parseObject(text);
@@ -99,8 +105,8 @@ final class LiveConfigLoader {
         }
         if (object.has("msg")) throw new IllegalStateException(object.get("msg").getAsString());
         if (object.has("urls")) {
-            return ConfigJsonLoader.resolveDepot(object, register,
-                    source -> resolvePayload(source, reader.read(source), depth + 1));
+            return ConfigJsonLoader.resolveDepot(object, register, path, depth,
+                    source -> resolvePayload(source, reader.read(source), depth + 1, path));
         }
         ConfigPayloadValidator.live(object);
         return new Payload(url, text, object);
