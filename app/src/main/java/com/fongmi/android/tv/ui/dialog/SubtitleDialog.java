@@ -18,7 +18,6 @@ import androidx.viewbinding.ViewBinding;
 import com.fongmi.android.tv.Setting;
 import com.fongmi.android.tv.databinding.DialogSubtitleBinding;
 import com.fongmi.android.tv.player.PlaybackController;
-import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.github.bassaer.library.MDColor;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
@@ -104,6 +103,11 @@ public final class SubtitleDialog extends BaseDialog {
         binding.search.setOnClickListener(this::onSearch);
         binding.delayMinus.setOnClickListener(v -> adjustDelay(-500));
         binding.delayPlus.setOnClickListener(v -> adjustDelay(500));
+        binding.delayValue.setOnClickListener(v -> {
+            if (player == null || !player.supportsSubtitleDelay()) return;
+            player.resetSubtitleDelay();
+            updateDelayText(0L);
+        });
     }
 
     private void adjustDelay(long deltaMs) {

@@ -90,9 +90,9 @@ public class SettingPlayerFragment extends BaseFragment implements UaCallback, B
     private void setVisible() {
         mBinding.caption.setVisibility(Setting.hasCaption() ? View.VISIBLE : View.GONE);
         mBinding.http.setVisibility(PlayerType.isExo(Setting.getPlayer()) ? View.VISIBLE : View.GONE);
-        mBinding.buffer.setVisibility(PlayerType.isExo(Setting.getPlayer()) || Setting.getPlayer() == PlayerType.MPV ? View.VISIBLE : View.GONE);
+        mBinding.buffer.setVisibility(Setting.getPlayer() != PlayerType.SYSTEM ? View.VISIBLE : View.GONE);
         mBinding.tunnel.setVisibility(PlayerType.isExo(Setting.getPlayer()) ? View.VISIBLE : View.GONE);
-        mBinding.playWithOthers.setVisibility(PlayerType.isExo(Setting.getPlayer()) ? View.VISIBLE : View.GONE);
+        mBinding.playWithOthers.setVisibility(PlayerType.isExo(Setting.getPlayer()) || Setting.getPlayer() == PlayerType.IJK ? View.VISIBLE : View.GONE);
     }
 
     private void onUa(View view) {
