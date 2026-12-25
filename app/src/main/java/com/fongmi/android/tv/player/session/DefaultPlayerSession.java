@@ -36,8 +36,7 @@ public final class DefaultPlayerSession implements PlayerSession, PlayerEngine.L
         try {
             engine.prepare(new EngineRequest(sessionId, item.getUrl(), item.getHeaders(), item.getFormat(), item.getDrm(), item.getSubtitles(), item.getStartPosition(), item.isForceLive(), item.isPlayWhenReady()), this);
         } catch (RuntimeException error) {
-            if (!released && acceptingEvents && state.getSessionId() == sessionId
-                    && (state.getPhase() != PlaybackPhase.ERROR || state.getError() != error)) {
+            if (!released && acceptingEvents && state.getSessionId() == sessionId) {
                 publish(new PlaybackState(sessionId, PlaybackPhase.ERROR, item, item.getStartPosition(), -1, error));
             }
             throw error;
@@ -60,6 +59,7 @@ public final class DefaultPlayerSession implements PlayerSession, PlayerEngine.L
     @Override
     public synchronized void seekTo(long position) {
         requireActive();
+        if (!acceptingEvents) return;
         long target = Math.max(position, 0);
         long sessionId = state.getSessionId();
         engine.seekTo(target);
@@ -161,6 +161,8 @@ public final class DefaultPlayerSession implements PlayerSession, PlayerEngine.L
     public synchronized void onEngineEvent(EngineEvent event) {
         if (released || !acceptingEvents || event == null || event.getSessionId() != state.getSessionId()) return;
         PlaybackPhase phase = map(event.getPhase());
+        if (phase == state.getPhase() && event.getPosition() == state.getPosition()
+                && event.getDuration() == state.getDuration() && event.getError() == state.getError()) return;
         publish(new PlaybackState(event.getSessionId(), phase, state.getItem(), event.getPosition(), event.getDuration(), event.getError()));
     }
 
@@ -180,6 +182,16 @@ public final class DefaultPlayerSession implements PlayerSession, PlayerEngine.L
     }
 
     private void publish(PlaybackState next) {
+        // Close the attempt before notifying observers: a callback may prepare another item.
+        switch (next.getPhase()) {
+            case ERROR:
+            case ENDED:
+            case STOPPED:
+            case RELEASED:
+                acceptingEvents = false;
+                break;
+            default: break;
+        }
         state = next;
         for (PlaybackObserver observer : snapshotObservers()) {
             if (state != next) break;
