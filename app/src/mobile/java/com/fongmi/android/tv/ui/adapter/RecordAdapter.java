@@ -10,9 +10,8 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.Setting;
 import com.fongmi.android.tv.databinding.AdapterCollectRecordBinding;
-import com.google.gson.reflect.TypeToken;
+import com.fongmi.android.tv.utils.SearchRecords;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public class RecordAdapter extends RecyclerView.Adapter<RecordAdapter.ViewHolder> {
@@ -22,7 +21,7 @@ public class RecordAdapter extends RecyclerView.Adapter<RecordAdapter.ViewHolder
 
     public RecordAdapter(OnClickListener listener) {
         this.mListener = listener;
-        this.mItems = getItems();
+        this.mItems = SearchRecords.load();
         this.mListener.onDataChanged(mItems.size());
     }
 
@@ -33,12 +32,10 @@ public class RecordAdapter extends RecyclerView.Adapter<RecordAdapter.ViewHolder
         void onDataChanged(int size);
     }
 
-    private List<String> getItems() {
-        if (Setting.getKeyword().isEmpty()) return new ArrayList<>();
-        return App.gson().fromJson(Setting.getKeyword(), new TypeToken<List<String>>() {}.getType());
-    }
-
-    private void checkToAdd(String item) {
+    public void add(String text) {
+        if (Setting.isIncognito()) return;
+        String item = SearchRecords.trimKeyword(text);
+        if (item.isEmpty()) return;
         int index = mItems.indexOf(item);
         if (index == -1) {
             mItems.add(0, item);
@@ -46,16 +43,12 @@ public class RecordAdapter extends RecyclerView.Adapter<RecordAdapter.ViewHolder
         } else {
             mItems.remove(index);
             mItems.add(0, item);
-            notifyItemRangeChanged(0, mItems.size());
+            if (index != 0) notifyItemMoved(index, 0);
         }
-        if (mItems.size() > 8) {
-            mItems.remove(8);
-            notifyItemRemoved(8);
+        if (mItems.size() > SearchRecords.LIMIT) {
+            mItems.remove(SearchRecords.LIMIT);
+            notifyItemRemoved(SearchRecords.LIMIT);
         }
-    }
-
-    public void add(String item) {
-        checkToAdd(item);
         mListener.onDataChanged(getItemCount());
         Setting.putKeyword(App.gson().toJson(mItems));
     }
