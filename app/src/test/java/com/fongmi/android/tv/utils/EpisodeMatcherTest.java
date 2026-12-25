@@ -96,4 +96,23 @@ public class EpisodeMatcherTest {
         assertEquals(0, EpisodeMatcher.find(Arrays.asList("S01E3", "S02E03"), "S01E03", true, -1));
         assertEquals(1, EpisodeMatcher.find(Arrays.asList("S01E3", "S02E03"), "S02E03", true, -1));
     }
+
+    @Test
+    public void remoteDigitsRespectNumberedGapsAndReverseOrder() {
+        List<String> names = Arrays.asList("第3集", "第1集");
+        assertEquals(-1, EpisodeMatcher.findByRemoteNumber(names, "2"));
+        assertEquals(0, EpisodeMatcher.findByRemoteNumber(names, "03"));
+        assertEquals(1, EpisodeMatcher.findByRemoteNumber(names, "1"));
+        assertEquals(-1, EpisodeMatcher.findByRemoteNumber(Arrays.asList("S01E1", "S02E1"), "1"));
+        assertEquals(0, EpisodeMatcher.findByRemoteNumber(Arrays.asList("12（备用）", "13（备用）"), "12"));
+    }
+
+    @Test
+    public void remoteDigitsAllowPositionOnlyForUnnumberedLists() {
+        List<String> names = Arrays.asList("上篇", "下篇");
+        assertEquals(1, EpisodeMatcher.findByRemoteNumber(names, "2"));
+        assertEquals(-1, EpisodeMatcher.findByRemoteNumber(names, "0"));
+        assertEquals(-1, EpisodeMatcher.findByRemoteNumber(names, "3"));
+        assertEquals(-1, EpisodeMatcher.findByRemoteNumber(Arrays.asList("预告", "第十集"), "1"));
+    }
 }
