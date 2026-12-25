@@ -160,19 +160,23 @@ public class Setting {
     }
 
     public static float getVolumeScale() {
-        return Math.min(Math.max(Prefers.getFloat("volume_scale", 1.0f), 0f), 1f);
+        float scale = Prefers.getFloat("volume_scale", 1.0f);
+        return Float.isNaN(scale) ? 1.0f : Math.min(Math.max(scale, 0f), 1f);
     }
 
     public static void putVolumeScale(float value) {
+        if (Float.isNaN(value)) return;
         getEditor().putFloat("volume_scale", Math.min(Math.max(value, 0f), 1f)).apply();
         notifyAudioListeners();
     }
 
     public static int getLoudness() {
-        return Prefers.getInt("loudness", LOUDNESS_DEFAULT);
+        int value = Prefers.getInt("loudness", LOUDNESS_DEFAULT);
+        return value < 0 ? LOUDNESS_DEFAULT : value;
     }
 
     public static void putLoudness(int value) {
+        if (value < 0) return;
         getEditor().putInt("loudness", value).apply();
         notifyAudioListeners();
     }
