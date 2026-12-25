@@ -16,7 +16,9 @@ import org.simpleframework.xml.Text;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Locale;
 
 public class Flag implements Parcelable {
@@ -90,13 +92,17 @@ public class Flag implements Parcelable {
 
     public void createEpisode(String data) {
         String[] urls = data.contains("#") ? data.split("#") : new String[]{data};
+        // Keep first-seen order. Episode equality uses both name and URL.
+        Set<List<String>> seen = new HashSet<>();
+        for (Episode item : getEpisodes()) seen.add(Arrays.asList(item.getName(), item.getUrl()));
         for (int i = 0; i < urls.length; i++) {
             if (isBlank(urls[i])) continue;
             String[] split = urls[i].split("\\$", 2);
             if (split.length > 1 && isBlank(split[1])) continue;
-            String number = String.format(Locale.getDefault(), "%02d", i + 1);
-            Episode episode = split.length > 1 ? Episode.create(split[0].isEmpty() ? number : split[0].trim(), split[1]) : Episode.create(number, urls[i]);
-            if (!getEpisodes().contains(episode)) getEpisodes().add(episode);
+            String name = split.length > 1 ? split[0].trim() : "";
+            if (name.isEmpty()) name = String.format(Locale.getDefault(), "%02d", i + 1);
+            Episode episode = Episode.create(name, split.length > 1 ? split[1] : urls[i]);
+            if (seen.add(Arrays.asList(episode.getName(), episode.getUrl()))) getEpisodes().add(episode);
         }
     }
 
