@@ -479,6 +479,7 @@ public class VodConfig {
 
     private void parseDepot(JsonObject object, Callback callback) {
         List<Depot> items = ConfigJsonLoader.entries(object);
+        items.removeIf(item -> item.getUrl().equals(config.getUrl()));
         if (items.isEmpty()) {
             if (callback != null) ConfigLoadTask.post(() -> callback.error(ResUtil.getString(R.string.error_config_parse)));
             return;
