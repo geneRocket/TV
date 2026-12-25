@@ -175,7 +175,7 @@ function selectFile(path, canDel) {
     current_file = path;
     if (canDel) $("#delFileBtn").show();
     else $("#delFileBtn").hide();
-    $("#fileUrl").html("file:/" + current_file);
+    $("#fileUrl").text("file:/" + current_file);
     $("#fileInfoDialog").show();
 }
 
@@ -219,7 +219,10 @@ function listFile(path) {
             }
         });
         $('#loadingToast').hide();
-    })
+    }).fail(function () {
+        $('#loadingToast').hide();
+        warnToast('載入失敗');
+    });
 }
 
 
@@ -235,14 +238,15 @@ function uploadTip() {
         tip += (files[i].name) + ',';
     }
     tip = tip.substring(0, tip.length - 1);
-    $('#uploadTipContent').html(tip);
+    $('#uploadTipContent').text(tip);
     $('#uploadTip').show();
 }
 
 function doUpload(yes) {
     $('#uploadTip').hide();
+    let input = $('#file_uploader')[0];
     if (yes == 1) {
-        let files = $('#file_uploader')[0].files;
+        let files = input.files;
         if (files.length <= 0) return false;
         var formData = new FormData();
         formData.append('path', current_root);
@@ -256,11 +260,17 @@ function doUpload(yes) {
             data: formData,
             processData: false,
             contentType: false,
+            error: function () {
+                warnToast('上傳失敗');
+            },
             complete: function () {
+                input.value = '';
                 $('#loadingToast').hide();
                 listFile(current_root);
             }
         });
+    } else {
+        input.value = '';
     }
 }
 
@@ -274,15 +284,19 @@ function doNewFolder(yes) {
         let name = $('#newFolderContent')[0].value.trim();
         if (name.length <= 0) return false;
         $('#loadingToast').show();
-        $.post('/newFolder', { path: current_root, name: name }, function (data) {
+        $.post('/newFolder', { path: current_root, name: name }, function () {
+            $('#newFolderContent').val('');
             $('#loadingToast').hide();
             listFile(current_root);
+        }).fail(function () {
+            $('#loadingToast').hide();
+            warnToast('建立失敗');
         });
     }
 }
 
 function delFolder() {
-    $('#delFolderContent').html('是否刪除 ' + current_root);
+    $('#delFolderContent').text('是否刪除 ' + current_root);
     $('#delFolder').show();
 }
 
@@ -290,15 +304,18 @@ function doDelFolder(yes) {
     $('#delFolder').hide();
     if (yes == 1) {
         $('#loadingToast').show();
-        $.post('/delFolder', { path: current_root }, function (data) {
+        $.post('/delFolder', { path: current_root }, function () {
             $('#loadingToast').hide();
             listFile(current_parent);
+        }).fail(function () {
+            $('#loadingToast').hide();
+            warnToast('刪除失敗');
         });
     }
 }
 
 function delFile() {
-    $('#delFileContent').html('是否刪除 ' + current_file);
+    $('#delFileContent').text('是否刪除 ' + current_file);
     $('#delFile').show();
     hideFileInfo();
 }
@@ -307,9 +324,12 @@ function doDelFile(yes) {
     $('#delFile').hide();
     if (yes == 1) {
         $('#loadingToast').show();
-        $.post('/delFile', { path: current_file }, function (data) {
+        $.post('/delFile', { path: current_file }, function () {
             $('#loadingToast').hide();
             listFile(current_root);
+        }).fail(function () {
+            $('#loadingToast').hide();
+            warnToast('刪除失敗');
         });
     }
 }
