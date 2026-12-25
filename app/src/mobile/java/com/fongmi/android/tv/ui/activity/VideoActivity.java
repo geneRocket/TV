@@ -228,7 +228,13 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             }
             @Override public void saveBeforeStop() { saveHistoryNow(); }
             @Override public void onAutoSkip(boolean opening, long positionMs) {
-                Notify.show(opening ? "已跳过片头" : "已跳过片尾");
+                if (opening) {
+                    com.google.android.material.snackbar.Snackbar.make(mBinding.getRoot(), "已跳过片头", com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                            .setAction("撤销", v -> mPlaybackFlow.undoOpeningSkip())
+                            .show();
+                } else {
+                    Notify.show("已跳过片尾");
+                }
             }
             @Override public void finish() { VideoActivity.this.finish(); }
         }, MainThreadExecutor.get());

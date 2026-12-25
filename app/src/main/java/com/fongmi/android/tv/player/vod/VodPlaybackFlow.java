@@ -49,6 +49,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
     private Runnable handoff = () -> {};
     private long endedGeneration = -1;
     private long markerGeneration = -1;
+    private long suppressedOpeningGeneration = -1;
     private final VodPlaybackIntent intent = new VodPlaybackIntent();
     private final VodHistoryCommitGate historyGate = new VodHistoryCommitGate();
 
@@ -141,7 +142,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
         enqueue(() -> {
             if (generation != coordinator.generation() || !canCommitHistory()
                     || state.getPhase() != VodPlaybackPhase.READY || !coordinator.wantsPlayback()) return;
-            if (opening > 0 && position > 0 && position < opening) {
+            if (opening > 0 && position > 0 && position < opening && generation != suppressedOpeningGeneration) {
                 port.seekPresentation(opening);
                 coordinator.seekTo(opening);
                 port.onAutoSkip(true, opening);
@@ -150,6 +151,16 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
                 port.onAutoSkip(false, duration - ending);
                 navigate(true);
             }
+        });
+    }
+
+    public void undoOpeningSkip() {
+        long generation = coordinator.generation();
+        enqueue(() -> {
+            if (generation != coordinator.generation()) return;
+            suppressedOpeningGeneration = generation;
+            port.seekPresentation(0);
+            coordinator.seekTo(0);
         });
     }
 

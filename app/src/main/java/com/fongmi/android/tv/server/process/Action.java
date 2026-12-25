@@ -86,6 +86,15 @@ public class Action implements Process {
                 case "toggle": if (player.isPlaying()) player.pause(); else player.play(); break;
                 case "seek_back": player.seekTo(-15000); break;
                 case "seek_fwd": player.seekTo(15000); break;
+                case "seek_to":
+                    try {
+                        long target = Long.parseLong(params.getOrDefault("position", "0"));
+                        if (target >= 0) player.seekTo(target);
+                    } catch (NumberFormatException ignored) {
+                    }
+                    break;
+                case "prev": player.dispatchInput(com.fongmi.android.tv.player.PlaybackInput.action(com.fongmi.android.tv.player.PlaybackInput.Type.PREVIOUS)); break;
+                case "next": player.dispatchInput(com.fongmi.android.tv.player.PlaybackInput.action(com.fongmi.android.tv.player.PlaybackInput.Type.NEXT)); break;
                 case "speed_up": player.addSpeed(0.25f); break;
                 case "speed_down": player.subSpeed(0.25f); break;
                 case "speed_reset": player.setSpeed(1.0f); break;

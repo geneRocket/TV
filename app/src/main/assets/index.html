@@ -62,8 +62,8 @@
                                         <span id="status_state" style="font-weight:bold;">閒置</span>
                                         <span id="status_time" style="font-variant-numeric:tabular-nums;">00:00 / 00:00</span>
                                     </div>
-                                    <div style="height:4px;background:rgba(0,0,0,0.12);border-radius:2px;overflow:hidden;margin:8px 0;">
-                                        <div id="status_bar" style="height:100%;width:0%;background:#07c160;transition:width 0.3s ease;"></div>
+                                    <div style="margin:8px 0;">
+                                        <input id="status_seek" type="range" min="0" max="1000" value="0" style="width:100%;accent-color:#07c160;" oninput="onSeekInput(this.value)" onchange="onSeekCommit(this.value)" />
                                     </div>
                                     <div style="display:flex;justify-content:space-between;align-items:center;color:#666;font-size:12px;">
                                         <span id="status_meta">倍速 1.0x · 字幕 0.0s</span>
@@ -71,9 +71,11 @@
                                     </div>
                                 </div>
                                 <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:16px;">
+                                    <button onclick="control('prev'); return false;" class="weui-btn weui-btn_mini weui-btn_default">上一集</button>
                                     <button onclick="control('seek_back'); return false;" class="weui-btn weui-btn_mini weui-btn_default">-15s</button>
                                     <button onclick="control('toggle'); return false;" class="weui-btn weui-btn_mini weui-btn_primary">播放/暫停</button>
                                     <button onclick="control('seek_fwd'); return false;" class="weui-btn weui-btn_mini weui-btn_default">+15s</button>
+                                    <button onclick="control('next'); return false;" class="weui-btn weui-btn_mini weui-btn_default">下一集</button>
                                 </div>
                                 <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:10px;">
                                     <button onclick="control('speed_down'); return false;" class="weui-btn weui-btn_mini weui-btn_default">減速</button>

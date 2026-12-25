@@ -5,6 +5,8 @@ let current_file = '';
 let current_parent = '';
 
 let statusTimer = null;
+let lastDurationMs = 0;
+let isSeeking = false;
 
 function formatMs(ms) {
     let total = Math.max(0, Math.floor((ms || 0) / 1000));
@@ -22,6 +24,23 @@ function showFeedback(text) {
     }, 1500);
 }
 
+function onSeekInput(val) {
+    if (lastDurationMs <= 0) return;
+    isSeeking = true;
+    let pos = Math.round(lastDurationMs * (parseInt(val, 10) / 1000));
+    $('#status_time').text(formatMs(pos) + ' / ' + formatMs(lastDurationMs));
+}
+
+function onSeekCommit(val) {
+    isSeeking = false;
+    if (lastDurationMs <= 0) return;
+    let pos = Math.round(lastDurationMs * (parseInt(val, 10) / 1000));
+    doAction('control', { cmd: 'seek_to', position: pos }, () => {
+        showFeedback('已跳轉');
+        setTimeout(fetchStatus, 300);
+    });
+}
+
 function fetchStatus() {
     $.post('/action', { 'do': 'status' }, function (data) {
         try {
@@ -29,13 +48,16 @@ function fetchStatus() {
             let stateText = !s.active ? '閒置' : (s.playing ? '播放中' : '已暫停');
             let pos = Math.max(0, s.position || 0);
             let dur = Math.max(0, s.duration || 0);
-            let pct = dur > 0 ? Math.min(100, Math.round(pos * 100 / dur)) : 0;
+            lastDurationMs = dur;
+            let sliderVal = dur > 0 ? Math.min(1000, Math.round(pos * 1000 / dur)) : 0;
             let speed = (s.speed || 1).toFixed(2).replace(/\.?0+$/, '');
             let delayMs = s.subtitleDelay || 0;
             let delay = delayMs === 0 ? '0.0s' : (delayMs > 0 ? '+' : '') + (delayMs / 1000).toFixed(1) + 's';
             $('#status_state').text(stateText);
-            $('#status_time').text(formatMs(pos) + ' / ' + formatMs(dur));
-            $('#status_bar').css('width', pct + '%');
+            if (!isSeeking) {
+                $('#status_time').text(formatMs(pos) + ' / ' + formatMs(dur));
+                $('#status_seek').val(sliderVal);
+            }
             $('#status_meta').text('倍速 ' + speed + 'x · 字幕 ' + delay);
         } catch (e) {
             console.log(e);
