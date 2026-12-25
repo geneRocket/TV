@@ -98,12 +98,12 @@ public class CustomKeyDownVod extends GestureDetector.SimpleOnGestureListener {
             App.post(seekRunnable, 250);
         } else if (event.getAction() == KeyEvent.ACTION_UP && KeyUtil.isUpKey(event)) {
             if (changeSpeed) listener.onSpeedEnd();
-            else listener.onKeyUp();
+            else if (!event.isCanceled()) listener.onKeyUp();
             changeSpeed = false;
         } else if (event.getAction() == KeyEvent.ACTION_UP && KeyUtil.isDownKey(event)) {
-            listener.onKeyDown();
+            if (!event.isCanceled()) listener.onKeyDown();
         } else if (event.getAction() == KeyEvent.ACTION_UP && KeyUtil.isEnterKey(event)) {
-            listener.onKeyCenter();
+            if (!event.isCanceled()) listener.onKeyCenter();
         } else if (event.isLongPress() && KeyUtil.isUpKey(event)) {
             if (!changeSpeed) {
                 listener.onSpeedUp();
