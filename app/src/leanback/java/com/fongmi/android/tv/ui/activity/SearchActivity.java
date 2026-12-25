@@ -303,10 +303,10 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
 
     private boolean isDuplicateSearch(String keyword) {
         long now = SystemClock.elapsedRealtime();
-        boolean duplicate = keyword.equals(mLastSearchKeyword) && now - mLastSearchAt < SEARCH_DEBOUNCE_MS;
+        if (keyword.equals(mLastSearchKeyword) && now - mLastSearchAt < SEARCH_DEBOUNCE_MS) return true;
         mLastSearchKeyword = keyword;
         mLastSearchAt = now;
-        return duplicate;
+        return false;
     }
 
     @Override
