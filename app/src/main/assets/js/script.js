@@ -62,9 +62,15 @@ function fetchStatus() {
                 $('#status_seek').val(sliderVal);
             }
             $('#status_meta').text('倍速 ' + speed + 'x · 字幕 ' + delay);
+            if ($('#status_feedback').text() === '連接已斷開') $('#status_feedback').text('');
         } catch (e) {
             console.log(e);
         }
+    }).fail(function () {
+        lastDurationMs = 0;
+        $('#status_title').text('').hide();
+        $('#status_state').text('未連接');
+        $('#status_feedback').text('連接已斷開');
     });
 }
 
@@ -118,6 +124,8 @@ function doAction(action, kv, onSuccess) {
     $.post('/action', kv, function (data) {
         console.log(data);
         if (onSuccess) onSuccess(data);
+    }).fail(function () {
+        showFeedback('發送失敗');
     });
     return false;
 }
