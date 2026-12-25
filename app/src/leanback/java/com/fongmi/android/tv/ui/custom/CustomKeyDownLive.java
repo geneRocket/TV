@@ -49,7 +49,7 @@ public class CustomKeyDownLive extends GestureDetector.SimpleOnGestureListener {
     }
 
     public boolean hasEvent(KeyEvent event) {
-        return KeyUtil.isEnterKey(event) || KeyUtil.isUpKey(event) || KeyUtil.isDownKey(event) || KeyUtil.isLeftKey(event) || KeyUtil.isRightKey(event) || KeyUtil.isDigitKey(event) || KeyUtil.isMenuKey(event) || event.isLongPress();
+        return KeyUtil.isEnterKey(event) || KeyUtil.isUpKey(event) || KeyUtil.isDownKey(event) || KeyUtil.isLeftKey(event) || KeyUtil.isRightKey(event) || KeyUtil.isDigitKey(event) || KeyUtil.isMenuKey(event);
     }
 
     public void onKeyDown(KeyEvent event) {
@@ -57,6 +57,10 @@ public class CustomKeyDownLive extends GestureDetector.SimpleOnGestureListener {
     }
 
     private void check(KeyEvent event) {
+        // Opening the menu can route the previous key-up to the controls.
+        if (KeyUtil.isEnterKey(event) && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            menuTriggered = false;
+        }
         if (event.getAction() == KeyEvent.ACTION_DOWN && KeyUtil.isLeftKey(event)) {
             listener.onSeeking(subTime());
         } else if (event.getAction() == KeyEvent.ACTION_DOWN && KeyUtil.isRightKey(event)) {
@@ -76,12 +80,12 @@ public class CustomKeyDownLive extends GestureDetector.SimpleOnGestureListener {
             holdTime = 0;
             listener.onKeyRight(delta);
         } else if (event.getAction() == KeyEvent.ACTION_UP && KeyUtil.isDigitKey(event)) {
-            onKeyDown(event.getKeyCode());
+            if (!event.isCanceled()) onKeyDown(event.getKeyCode());
         } else if (event.getAction() == KeyEvent.ACTION_UP && KeyUtil.isEnterKey(event)) {
-            if (menuTriggered) menuTriggered = false;
-            else listener.onKeyCenter();
+            if (!menuTriggered && !event.isCanceled()) listener.onKeyCenter();
+            menuTriggered = false;
         } else if (event.getAction() == KeyEvent.ACTION_UP && KeyUtil.isMenuKey(event)) {
-            listener.onMenu();
+            if (!event.isCanceled()) listener.onMenu();
         } else if (event.isLongPress() && KeyUtil.isEnterKey(event)) {
             if (!menuTriggered) {
                 menuTriggered = true;
