@@ -517,7 +517,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
 
     public String subSpeed(float value) {
         float speed = getSpeed();
-        speed = Math.max(speed - value, 0.2f);
+        speed = Math.max(speed - value, 0.25f);
         return setSpeed(speed);
     }
 

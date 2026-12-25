@@ -321,10 +321,18 @@ function showPanel(id) {
     var panelId = '#' + $(tab).attr('aria-controls');
     $(panelId).css('display', 'block');
     $(panelId).siblings('.weui-tab__panel').css('display', 'none');
-    if (id === 2) startStatusPolling();
+    if (id === 2 && !document.hidden) startStatusPolling();
     else stopStatusPolling();
     if (id === 4) listFile('')
 }
+
+document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+        stopStatusPolling();
+    } else if ($('#tab2').hasClass('weui-bar__item_on')) {
+        startStatusPolling();
+    }
+});
 
 $(function () {
     $('.weui-tabbar__item').on('click', function () {
