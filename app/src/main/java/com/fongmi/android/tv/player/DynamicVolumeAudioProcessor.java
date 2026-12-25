@@ -22,31 +22,35 @@ public class DynamicVolumeAudioProcessor extends BaseAudioProcessor {
     private static volatile double volume = 1.0D;
     private static boolean registered;
 
-    private final AudioManager manager;
     private double gain;
     private double analyzedRms;
     private double analyzedMaxGain;
     private long lastLog;
 
     public DynamicVolumeAudioProcessor() {
-        this.manager = (AudioManager) App.get().getSystemService(Context.AUDIO_SERVICE);
         registerReceiver();
     }
 
-    private void registerReceiver() {
+    private static synchronized void registerReceiver() {
         if (registered) return;
-        registered = true;
+        // The process-wide receiver must not retain a processor or its PCM buffers.
+        try {
+            App.get().registerReceiver(new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    updateVolume();
+                }
+            }, new IntentFilter("android.media.VOLUME_CHANGED_ACTION"));
+            registered = true;
+        } catch (SecurityException error) {
+            Log.w("DynamicVolume", "Volume broadcasts unavailable", error);
+        }
         updateVolume();
-        App.get().registerReceiver(new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context context, Intent intent) {
-                updateVolume();
-            }
-        }, new IntentFilter("android.media.VOLUME_CHANGED_ACTION"));
     }
 
-    private void updateVolume() {
+    private static void updateVolume() {
         try {
+            AudioManager manager = (AudioManager) App.get().getSystemService(Context.AUDIO_SERVICE);
             int max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
             volume = max == 0 ? 0D : manager.getStreamVolume(AudioManager.STREAM_MUSIC) / (double) max;
         } catch (Exception ignored) {
