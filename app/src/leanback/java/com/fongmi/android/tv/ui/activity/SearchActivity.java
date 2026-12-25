@@ -121,8 +121,11 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
                     cancelHotRequest();
                     cancelSuggestTask();
                     cancelSuggestRequest();
-                    if (Setting.isIncognito()) return;
                     mSuggestKeyword = keyword;
+                    if (Setting.isIncognito()) {
+                        mWordAdapter.clear();
+                        return;
+                    }
                     App.post(mSuggestTask, 250);
                 }
             }
@@ -253,7 +256,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
 
     private boolean isSuggestRequestValid(Call call, String requestKeyword) {
         boolean currentCall = call == mSuggestOneCall || call == mSuggestTwoCall;
-        return currentCall && requestKeyword.equals(mSuggestKeyword);
+        return currentCall && !Setting.isIncognito() && requestKeyword.equals(mSuggestKeyword);
     }
 
     private boolean isHotRequestValid(Call call) {
@@ -305,7 +308,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getAction() == KeyEvent.ACTION_DOWN) App.removeCallbacks(mFocusTask);
         if (KeyUtil.isMenuKey(event)) {
-            showDialog();
+            if (!event.isCanceled()) showDialog();
             return true;
         }
         return super.dispatchKeyEvent(event);
@@ -339,6 +342,13 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
     @Override
     protected void onResume() {
         super.onResume();
+        // Returning from results starts a new interaction, even for the same query.
+        mLastSearchKeyword = null;
+        if (Setting.isIncognito() && !TextUtils.isEmpty(getKeyword())) {
+            cancelSuggestTask();
+            cancelSuggestRequest();
+            mWordAdapter.clear();
+        }
         App.post(mFocusTask, 100);
     }
 
