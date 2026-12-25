@@ -223,22 +223,24 @@ public class JarLoader {
             load(key, verified, lock);
             return;
         }
-        if (!Util.md5(verified).equalsIgnoreCase(checksum)) {
-            download(url, verified, checksum);
-        }
         if (Util.md5(verified).equalsIgnoreCase(checksum)) {
             load(key, verified, lock);
-        } else if (Util.md5(unpinned).equalsIgnoreCase(checksum)) {
-            File fallback = unpinned;
+            return;
+        }
+        // Reuse a matching legacy archive before waiting on the network.
+        if (Util.md5(unpinned).equalsIgnoreCase(checksum)) {
             try {
-                if (JarCache.promote(unpinned, verified, checksum)) fallback = verified;
-                else return;
+                if (JarCache.promote(unpinned, verified, checksum)) {
+                    load(key, verified, lock);
+                    return;
+                }
             } catch (IOException error) {
                 ThreadPools.log(error, "Cannot promote verified JAR cache.");
-                if (!Util.md5(unpinned).equalsIgnoreCase(checksum)) return;
             }
-            load(key, fallback, lock);
         }
+        if (!ownsLock(key, lock) || Thread.currentThread().isInterrupted()) return;
+        download(url, verified, checksum);
+        if (Util.md5(verified).equalsIgnoreCase(checksum)) load(key, verified, lock);
     }
 
     public DexClassLoader dex(String jar) {
