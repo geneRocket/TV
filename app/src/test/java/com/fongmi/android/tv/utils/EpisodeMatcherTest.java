@@ -229,4 +229,16 @@ public class EpisodeMatcherTest {
         assertEquals(1, EpisodeMatcher.find(names, "2026.12.25 第2期", true, -1));
         assertEquals(-1, EpisodeMatcher.find(names, "2025.12.25 第2期", true, -1));
     }
+
+    @Test
+    public void positionalInputNeverPlaysAPreviewOrRenumbersOtherRows() {
+        List<String> names = Arrays.asList("预告片", "正片", "Trailer", "Ｔｅａｓｅｒ", "先導片", "幕后");
+        for (String digits : Arrays.asList("1", "3", "4", "5")) {
+            assertEquals(Collections.emptyList(), EpisodeMatcher.remoteCandidates(names, digits));
+        }
+        assertEquals(1, EpisodeMatcher.findByRemoteNumber(names, "2"));
+        assertEquals(5, EpisodeMatcher.findByRemoteNumber(names, "6"));
+        assertEquals(-1, EpisodeMatcher.findByRemoteNumber(Arrays.asList(null, "　"), "1"));
+        assertEquals(-1, EpisodeMatcher.findByRemoteNumber(Arrays.asList(null, "　"), "2"));
+    }
 }

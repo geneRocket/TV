@@ -79,7 +79,11 @@ public final class EpisodeMatcher {
             boolean dateMatch = digits.length() == 4 && date != null && target == date.getMonthValue() * 100 + date.getDayOfMonth();
             if ((dateMatch || target.equals(number)) && !isPreview(normalized)) matches.add(i);
         }
-        if (!numbered && target > 0 && target <= names.size()) matches.add(target - 1);
+        if (!numbered && target > 0 && target <= names.size()) {
+            String row = names.get(target - 1);
+            String label = row == null ? "" : Normalizer.normalize(row, Normalizer.Form.NFKC).trim();
+            if (!label.isEmpty() && !isPreview(label)) matches.add(target - 1);
+        }
         return matches;
     }
 
