@@ -174,14 +174,14 @@ public class SiteViewModel extends BaseSiteViewModel {
             scopes.add(calls);
             return scopes;
         });
-        if (cleared || cancelledSearchTokens.contains(ownerToken)) calls.close();
+        if (!ownsSearch(ownerToken, calls)) calls.close();
         Result result;
-        long start = System.currentTimeMillis();
+        long start = System.nanoTime();
         try {
             result = calls.call(() -> SpiderRepository.get().searchContent(site, query, quick, "1", call -> trackSearchCall(ownerToken, call)));
-            long elapsed = System.currentTimeMillis() - start;
+            long elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
             throwIfInterrupted();
-            if (cancelledSearchTokens.contains(ownerToken)) return;
+            if (!ownsSearch(ownerToken, calls)) return;
             if (result == null || result.isRequestFailed()) {
                 SourceHealthRegistry.get().recordFailure(site.getKey());
                 return;
@@ -189,7 +189,7 @@ public class SiteViewModel extends BaseSiteViewModel {
             // An empty result can be a valid response to an uncommon title.
             if (!result.getList().isEmpty()) SourceHealthRegistry.get().recordSuccess(site.getKey(), elapsed);
         } catch (Throwable error) {
-            if (!isSearchCancelled(ownerToken, error)) SourceHealthRegistry.get().recordFailure(site.getKey());
+            if (ownsSearch(ownerToken, calls) && !isSearchCancellation(error)) SourceHealthRegistry.get().recordFailure(site.getKey());
             throw error;
         } finally {
             searchScopes.computeIfPresent(ownerToken, (key, scopes) -> {
@@ -201,15 +201,26 @@ public class SiteViewModel extends BaseSiteViewModel {
         post(site, result, original, ownerToken);
     }
 
-    private boolean isSearchCancelled(String ownerToken, Throwable error) {
-        if (cleared || cancelledSearchTokens.contains(ownerToken)) return true;
-        if (error instanceof InterruptedException || error instanceof java.util.concurrent.CancellationException) return true;
-        return error instanceof java.io.IOException && "Canceled".equals(error.getMessage());
+    private boolean ownsSearch(String token, HttpCallScope scope) {
+        // A slow Spider may outlive the bounded list of cancelled tokens.
+        Set<HttpCallScope> scopes = searchScopes.get(token);
+        return !cleared && !cancelledSearchTokens.contains(token) && scopes != null && scopes.contains(scope);
+    }
+
+    static boolean isSearchCancellation(Throwable error) {
+        if (Thread.currentThread().isInterrupted()) return true;
+        // Spider adapters may wrap cancellation. A socket timeout is still a source failure.
+        for (int depth = 0; error != null && depth < 16; depth++, error = error.getCause()) {
+            if (error instanceof InterruptedException || error instanceof java.util.concurrent.CancellationException) return true;
+            if (error instanceof java.io.IOException && ("Canceled".equals(error.getMessage())
+                    || "Request cancelled".equals(error.getMessage()))) return true;
+        }
+        return false;
     }
 
     private void trackSearchCall(String token, Call call) {
         if (TextUtils.isEmpty(token) || call == null) return;
-        if (cancelledSearchTokens.contains(token)) {
+        if (cleared || cancelledSearchTokens.contains(token)) {
             call.cancel();
             return;
         }
@@ -222,7 +233,7 @@ public class SiteViewModel extends BaseSiteViewModel {
             calls.add(call);
             return calls;
         });
-        if (cancelledSearchTokens.contains(token)) {
+        if (cleared || cancelledSearchTokens.contains(token)) {
             removeSearchCall(token, call);
             call.cancel();
         }
