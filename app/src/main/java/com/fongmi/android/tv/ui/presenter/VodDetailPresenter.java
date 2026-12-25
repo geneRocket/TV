@@ -36,13 +36,28 @@ public final class VodDetailPresenter {
 
     private final Port port;
     private String token = "", site, video;
+    private boolean pending;
     public String token() { return token; }
     public void expect(String token, String site, String video) {
+        pending = true;
         this.token = token; this.site = site; this.video = video;
     }
-    public void invalidate() { token = ""; port.cancelPendingRequest(); }
+    public void invalidate() {
+        pending = false;
+        token = "";
+        port.cancelPendingRequest();
+    }
+
+    public void sourceTimedOut() {
+        if (!pending || !port.isSourceSwitching()) return;
+        invalidate();
+        port.clearSourceTimeout();
+        port.resumeSourceSearch();
+        port.continueSourceSwitch();
+    }
+
     public boolean accepts(Result result) {
-        return result != null && port.accepts(result)
+        return pending && result != null && port.accepts(result)
                 && (site == null || java.util.Objects.equals(site, result.getKey()))
                 && (video == null || java.util.Objects.equals(video, result.getRequestId()))
                 && (site == null || java.util.Objects.equals(token, result.getRequestToken()));
@@ -71,13 +86,15 @@ public final class VodDetailPresenter {
 
     public void accept(Result result) {
         if (!accepts(result)) return;
+        pending = false;
         port.clearSourceTimeout();
+        boolean switching = port.isSourceSwitching();
         if (result.getList().isEmpty()) empty(result.hasMsg() || result.isRequestFailed());
         else {
             Vod vod = result.getList().get(0);
             port.render(vod);
         }
-        if (!TextValues.isEmpty(result.getMsg()) && !port.isSourceSwitching()) port.notifyMessage(result.getMsg());
+        if (!switching && !TextValues.isEmpty(result.getMsg()) && !port.isSourceSwitching()) port.notifyMessage(result.getMsg());
     }
 
     private void empty(boolean failed) {
