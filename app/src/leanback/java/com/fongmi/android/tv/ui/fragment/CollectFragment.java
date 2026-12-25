@@ -28,6 +28,7 @@ import com.fongmi.android.tv.ui.custom.CustomRowPresenter;
 import com.fongmi.android.tv.ui.custom.CustomScroller;
 import com.fongmi.android.tv.ui.custom.CustomSelector;
 import com.fongmi.android.tv.ui.presenter.VodPresenter;
+import com.fongmi.android.tv.utils.PaginationState;
 import com.fongmi.android.tv.utils.ResUtil;
 
 import java.util.ArrayList;
@@ -103,11 +104,14 @@ public class CollectFragment extends BaseFragment implements CustomScroller.Call
                 com.fongmi.android.tv.utils.Notify.show(R.string.vod_load_failed);
                 return;
             }
-            mScroller.endLoading(result);
-            savePagination(getCollect(), mScroller, result.getPageCount());
-            List<Vod> items = result.getList();
-            if (items == null || items.isEmpty()) return;
-            appendCollectItems(items);
+            Collect collect = getCollect();
+            List<Vod> items = PaginationState.newItems(collect.getList(), result.getList(), Vod::getVodId);
+            // Some Spiders ignore the requested page and keep returning page one.
+            PaginationState next = PaginationState.complete(mScroller.getPage(), result.getPageCount(), items.size(), false);
+            mScroller.restore(next.getPage(), next.canLoadMore());
+            savePagination(collect, mScroller, result.getPageCount());
+            if (items.isEmpty()) return;
+            collect.getList().addAll(items);
             addVideo(items);
             syncAllCollect(items);
         });
@@ -138,11 +142,6 @@ public class CollectFragment extends BaseFragment implements CustomScroller.Call
 
     public void addVideo(List<Vod> items) {
         addRows(items);
-    }
-
-    private void appendCollectItems(List<Vod> items) {
-        if (getCollect() == null) return;
-        getCollect().getList().addAll(items);
     }
 
     public void appendRows(List<Vod> items) {
@@ -202,7 +201,8 @@ public class CollectFragment extends BaseFragment implements CustomScroller.Call
     private void syncRows() {
         if (mAdapter == null || mAdapter.size() > 0 || getCollect() == null) return;
         mScroller.restore(getCollect().getPage(), true);
-        mScroller.setEnable(getCollect().getPageCount());
+        if ("all".equals(getSiteKey())) mScroller.restore(1, false);
+        else mScroller.setEnable(getCollect().getPageCount());
         if ("all".equals(getSiteKey())) {
             appendRows(Collections.emptyList());
         } else {
@@ -234,10 +234,23 @@ public class CollectFragment extends BaseFragment implements CustomScroller.Call
 
     @Override
     public void onLoadMore(String page) {
-        if (getCollect() == null || "all".equals(getCollect().getSite().getKey())) return;
+        if (mPageToken != null || !isViewReady() || getCollect() == null || "all".equals(getSiteKey())) return;
         mPageToken = com.fongmi.android.tv.model.SearchRequestToken.next("collect-page");
-        mViewModel.searchContent(getCollect().getSite(), getKeyword(), page, mPageToken);
         mScroller.setLoading(true);
+        mViewModel.searchContent(getCollect().getSite(), getKeyword(), page, mPageToken);
+    }
+
+    @Override
+    public void onDestroyView() {
+        String token = mPageToken;
+        mPageToken = null;
+        if (token != null) mViewModel.cancelSearchPage(token);
+        if (mBinding != null && mScroller != null) mBinding.recycler.removeOnScrollListener(mScroller);
+        mLast = null;
+        mAdapter = null;
+        mScroller = null;
+        mBinding = null;
+        super.onDestroyView();
     }
 
     @Override
