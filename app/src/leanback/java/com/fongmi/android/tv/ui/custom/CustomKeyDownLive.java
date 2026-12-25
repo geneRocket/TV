@@ -29,8 +29,10 @@ public class CustomKeyDownLive extends GestureDetector.SimpleOnGestureListener {
     private final Runnable runnable = new Runnable() {
         @Override
         public void run() {
-            listener.onFind(text.toString());
+            if (text.length() == 0) return;
+            String number = text.toString();
             text.setLength(0);
+            listener.onFind(number);
         }
     };
 
@@ -45,11 +47,13 @@ public class CustomKeyDownLive extends GestureDetector.SimpleOnGestureListener {
     }
 
     public boolean onTouchEvent(MotionEvent e) {
+        if (e.getAction() == MotionEvent.ACTION_DOWN) cancelNumber();
         return detector.onTouchEvent(e);
     }
 
     public boolean hasEvent(KeyEvent event) {
-        return KeyUtil.isEnterKey(event) || KeyUtil.isUpKey(event) || KeyUtil.isDownKey(event) || KeyUtil.isLeftKey(event) || KeyUtil.isRightKey(event) || KeyUtil.isDigitKey(event) || KeyUtil.isMenuKey(event);
+        return KeyUtil.isEnterKey(event) || KeyUtil.isUpKey(event) || KeyUtil.isDownKey(event) || KeyUtil.isLeftKey(event) || KeyUtil.isRightKey(event) || KeyUtil.isDigitKey(event) || KeyUtil.isMenuKey(event)
+                || (text.length() > 0 && KeyUtil.isBackKey(event));
     }
 
     public void onKeyDown(KeyEvent event) {
@@ -57,6 +61,17 @@ public class CustomKeyDownLive extends GestureDetector.SimpleOnGestureListener {
     }
 
     private void check(KeyEvent event) {
+        if (text.length() > 0 && !KeyUtil.isDigitKey(event)) {
+            if (KeyUtil.isEnterKey(event) || KeyUtil.isBackKey(event)) {
+                App.removeCallbacks(runnable);
+                if (event.getAction() == KeyEvent.ACTION_UP) {
+                    if (KeyUtil.isEnterKey(event) && !event.isCanceled()) runnable.run();
+                    else cancelNumber();
+                }
+                return;
+            }
+            cancelNumber();
+        }
         // Opening the menu can route the previous key-up to the controls.
         if (KeyUtil.isEnterKey(event) && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
             menuTriggered = false;
@@ -92,6 +107,13 @@ public class CustomKeyDownLive extends GestureDetector.SimpleOnGestureListener {
                 listener.onMenu();
             }
         }
+    }
+
+    private void cancelNumber() {
+        if (text.length() == 0) return;
+        App.removeCallbacks(runnable);
+        text.setLength(0);
+        listener.onShow("");
     }
 
     private void onKeyDown(int keyCode) {
