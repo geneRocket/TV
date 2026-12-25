@@ -286,19 +286,26 @@ public class SpiderRepository {
     }
 
     private Result fetchPic(Site site, Result result, java.util.function.Consumer<Call> callTracker) throws Exception {
-        if (site.getType() > 2 || result.getList().isEmpty() || !result.getList().get(0).getVodPic().isEmpty()) return result;
+        if (site.getType() > 2 || result.getList().isEmpty()) return result;
         ArrayList<String> ids = new ArrayList<>();
         List<Vod> listed = new ArrayList<>();
         for (Vod item : result.getList()) {
             if (!site.getCategories().isEmpty() && !site.getCategories().contains(item.getTypeName())) continue;
             listed.add(item);
-            ids.add(item.getVodId());
+            if (item.getVodPic().isEmpty() && !item.getVodId().isEmpty()) ids.add(item.getVodId());
         }
-        if (ids.isEmpty()) return result.clear();
+        result.setList(listed);
+        if (ids.isEmpty()) return result;
         ArrayMap<String, String> params = new ArrayMap<>();
         params.put("ac", site.getType() == 0 ? "videolist" : "detail");
         params.put("ids", TextUtils.join(",", ids));
-        applyPictures(result, listed, Result.fromType(site.getType(), call(OkHttp.newCall(site.getApi(), site.getHeaders(), params), callTracker)).getList());
+        Call pictures = OkHttp.newCall(site.getApi(), site.getHeaders(), params);
+        try {
+            applyPictures(result, listed, Result.fromType(site.getType(), call(pictures, callTracker)).getList());
+        } catch (IOException error) {
+            // Posters are optional. Preserve the filtered titles unless the request was canceled.
+            if (pictures.isCanceled() || Thread.currentThread().isInterrupted()) throw error;
+        }
         return result;
     }
 
