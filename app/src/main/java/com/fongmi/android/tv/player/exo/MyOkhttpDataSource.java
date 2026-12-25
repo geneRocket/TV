@@ -72,8 +72,6 @@ import okhttp3.ResponseBody;
  */
 public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource {
 
-    private static final int MAX_M3U8_FILTER_BYTES = 2 * 1024 * 1024;
-
     static {
         MediaLibraryInfo.registerModule("media3.datasource.okhttp");
     }

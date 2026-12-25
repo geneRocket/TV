@@ -23,7 +23,6 @@ import okhttp3.ResponseBody;
 
 /** Loopback-only adapter between libmpv and the application's OkHttp network policy. */
 final class MpvHttpBridge extends NanoHTTPD {
-    private static final int MAX_M3U8_FILTER_BYTES = 2 * 1024 * 1024;
     private final String token = UUID.randomUUID().toString();
     private final Map<String, String> headers;
     private final okhttp3.HttpUrl origin;
