@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.player.vod;
 
 import com.fongmi.android.tv.bean.Flag;
+import com.fongmi.android.tv.utils.EpisodeMatcher;
 
 import java.util.List;
 import java.util.function.Predicate;
@@ -56,14 +57,10 @@ public final class VodSourceSwitchState {
 
     private boolean matchesTargetFlag(Flag flag) {
         if (flag == null || !isLoading()) return false;
-        int count = flag.getEpisodes().size();
-        if (!acceptsTargetEpisodeCount(count)) return false;
-        if (count == 1) return true;
-        return flag.find(episode, !episode.isEmpty()) != null;
-    }
-
-    private boolean acceptsTargetEpisodeCount(int count) {
-        return singleEpisode ? count == 1 : count > 1;
+        // Partial catalogs can have different sizes. Only cross that boundary
+        // when the requested episode is numbered and the new line contains it.
+        if (singleEpisode != isSingleEpisode(flag) && !EpisodeMatcher.hasEpisodeNumber(episode)) return false;
+        return VodSourceMatcher.canResume(flag, episode, singleEpisode);
     }
 
     private boolean isSingleEpisode(Flag flag) {
