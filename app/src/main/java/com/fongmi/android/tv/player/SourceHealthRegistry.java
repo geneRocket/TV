@@ -405,6 +405,55 @@ public final class SourceHealthRegistry {
         }
     }
 
+    public String exportSnapshotJson() {
+        return exportSnapshotJson(System.currentTimeMillis());
+    }
+
+    String exportSnapshotJson(long now) {
+        com.google.gson.JsonArray array = new com.google.gson.JsonArray();
+        for (Map.Entry<String, Entry> item : entries.entrySet()) {
+            Entry e = item.getValue();
+            if (now - e.probedAt > ENTRY_TTL_MS) continue;
+            com.google.gson.JsonObject obj = new com.google.gson.JsonObject();
+            obj.addProperty("k", item.getKey());
+            obj.addProperty("l", e.latencyMs);
+            obj.addProperty("f", e.failures);
+            obj.addProperty("fa", e.failedAt);
+            obj.addProperty("p", e.probedAt);
+            if (e.lastHost != null && !e.lastHost.isEmpty()) obj.addProperty("h", e.lastHost);
+            array.add(obj);
+        }
+        return array.toString();
+    }
+
+    public void importSnapshotJson(String json) {
+        importSnapshotJson(json, System.currentTimeMillis());
+    }
+
+    void importSnapshotJson(String json, long now) {
+        if (json == null || json.trim().isEmpty()) return;
+        try {
+            com.google.gson.JsonArray array = com.google.gson.JsonParser.parseString(json).getAsJsonArray();
+            for (com.google.gson.JsonElement element : array) {
+                if (!element.isJsonObject()) continue;
+                com.google.gson.JsonObject obj = element.getAsJsonObject();
+                String key = obj.has("k") && obj.get("k").isJsonPrimitive() ? obj.get("k").getAsString() : "";
+                if (key.isEmpty()) continue;
+                long probedAt = obj.has("p") && obj.get("p").isJsonPrimitive() ? obj.get("p").getAsLong() : 0L;
+                if (now - probedAt > ENTRY_TTL_MS) continue;
+                Entry entry = new Entry();
+                entry.latencyMs = obj.has("l") && obj.get("l").isJsonPrimitive() ? obj.get("l").getAsLong() : -1L;
+                entry.failures = obj.has("f") && obj.get("f").isJsonPrimitive() ? Math.max(0, Math.min(100, obj.get("f").getAsInt())) : 0;
+                entry.failedAt = obj.has("fa") && obj.get("fa").isJsonPrimitive() ? obj.get("fa").getAsLong() : 0L;
+                entry.probedAt = probedAt;
+                entry.lastHost = obj.has("h") && obj.get("h").isJsonPrimitive() ? obj.get("h").getAsString() : null;
+                entries.put(key, entry);
+            }
+            evictIfNeeded(now);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
     public void clear() {
         entries.clear();
     }

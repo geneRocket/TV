@@ -215,4 +215,32 @@ public class SourceHealthRegistryTest {
         registry.clear();
         assertEquals(0, registry.trackedCount());
     }
+
+    @Test
+    public void exportsAndImportsSnapshotSafely() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        registry.clear();
+        long now = System.currentTimeMillis();
+        registry.recordFlagSuccess("snapSite", "f1", 250, "https://snap-cdn.example/a.m3u8");
+        registry.recordFailure("snapBad");
+        registry.recordFailure("snapBad");
+        registry.recordFailure("snapBad");
+
+        String json = registry.exportSnapshotJson(now);
+        registry.clear();
+        assertEquals(0, registry.trackedCount());
+
+        registry.importSnapshotJson(json, now);
+        assertEquals(250L, registry.latencyMs(SourceHealthRegistry.flagKey("snapSite", "f1")));
+        assertTrue(registry.isCircuitOpen("snapBad"));
+
+        // Corrupt JSON must not crash or disturb existing entries.
+        registry.importSnapshotJson("{not-valid", now);
+        assertTrue(registry.isCircuitOpen("snapBad"));
+
+        // Expired entries are skipped on import.
+        registry.clear();
+        registry.importSnapshotJson(json, now + 2 * 60 * 60_000L);
+        assertEquals(0, registry.trackedCount());
+    }
 }

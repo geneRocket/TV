@@ -116,8 +116,18 @@ public class Action implements Process {
                         Notify.show("字幕时间轴: 0.0s");
                     }
                     break;
+                case "vol_down": adjustVolume(android.media.AudioManager.ADJUST_LOWER); break;
+                case "vol_up": adjustVolume(android.media.AudioManager.ADJUST_RAISE); break;
+                case "mute": adjustVolume(android.media.AudioManager.ADJUST_TOGGLE_MUTE); break;
             }
         });
+    }
+
+    private void adjustVolume(int direction) {
+        android.media.AudioManager audio = (android.media.AudioManager) App.get().getSystemService(android.content.Context.AUDIO_SERVICE);
+        if (audio != null) {
+            audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, direction, android.media.AudioManager.FLAG_SHOW_UI);
+        }
     }
 
     private NanoHTTPD.Response onStatus() {
