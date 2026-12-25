@@ -111,6 +111,32 @@ public class VodPlaybackCoordinatorTest {
     }
 
 
+    @Test public void wrapperReleasePublishesSuspendedWithLatestProgressAndPauseIntent() {
+        ManualResolver resolver = new ManualResolver();
+        FakeEngine engine = new FakeEngine();
+        com.fongmi.android.tv.player.session.SwitchablePlayerSession session =
+                new com.fongmi.android.tv.player.session.SwitchablePlayerSession(new DefaultPlayerSession(engine));
+        VodPlaybackCoordinator coordinator = new VodPlaybackCoordinator(resolver,
+                (episode, result, position) -> new PlaybackItem(episode.getIdentity(), episode.getResolverUrl(),
+                        Collections.emptyMap(), null, null, Collections.emptyList(), position, false), session);
+        coordinator.setEpisodes(Collections.singletonList(new VodEpisode("episode-1", "site", "flag", "第1集", "episode-1")));
+        coordinator.play(0, StartPolicy.FRESH);
+        resolver.resolve(resolver.lastRequestId);
+        long id = engine.request.getSessionId();
+        engine.emit(EngineEvent.state(id, EnginePhase.READY, 500, 90000));
+        coordinator.pause();
+        engine.snapshot = new EngineSnapshot(id, EnginePhase.PAUSED, 35000, 90000, 40000, false, 1.5f, 0, 0);
+        session.release();
+        engine.failSnapshot = true;
+        assertEquals(VodPlaybackPhase.SUSPENDED, coordinator.state().getPhase());
+        assertEquals(35000, coordinator.checkpoint().getPosition());
+        assertEquals(90000, coordinator.checkpoint().getDuration());
+        assertEquals(1.5f, coordinator.checkpoint().getSpeed(), 0);
+        assertFalse(coordinator.checkpoint().wantsPlayback());
+        assertEquals(EnginePhase.RELEASED, session.snapshot().getPhase());
+        assertEquals(35000, session.snapshot().getPosition());
+    }
+
     @Test
     public void lifecycleGateDoesNotCommandExternallyReleasedDelegate() {
         ManualResolver resolver = new ManualResolver();
