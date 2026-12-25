@@ -1872,12 +1872,12 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             capturePlaybackPosition();
             mPlaybackFlow.reload(mPlayers.getRecoveryFormat(error));
         }
-        @Override public void switchPlayer(ErrorEvent error) { markBrokenCurrent(error); nextPlayer(); }
+        @Override public void switchPlayer(ErrorEvent error) { nextPlayer(); }
         @Override public void stopWithError(ErrorEvent error, boolean advancing) {
-            if (advancing) markBrokenCurrent(error);
+            markBrokenCurrent(error);
             onErrorPlayer(error);
         }
-        @Override public boolean mayChangeSource() { return getSite().isChangeable(); }
+        @Override public boolean mayChangeSource() { return Setting.isChange() && getSite().isChangeable(); }
         @Override public boolean usesParse() { return isUseParse(); }
         @Override public boolean selectNextParse() {
             int position = mParseAdapter.getPosition();
@@ -1902,6 +1902,10 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         if (event == null || (!event.isUrl() && !event.isExtract() && !event.isTimeout())) return;
         Flag flag = getFlag();
         mHealthTracker.onFailure(getKey(), flag == null ? null : flag.getFlag(), mPlayers.getUrl(), mPage.flags());
+        skipCurrentSource();
+    }
+
+    private void skipCurrentSource() {
         String key = getBrokenKey();
         if (!TextUtils.isEmpty(key)) mBroken.add(key);
     }
@@ -1970,7 +1974,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             if (!isSourceSwitching()) mPlaybackFlow.sourceSwitch().search(getCurrentSwitchEpisode(), getFlag());
             mPlaybackFlow.intent().keepCurrentPositionOnNextPlay();
         }
-        @Override public void markCurrentSourceBroken() { markBrokenCurrent(ErrorEvent.url(0)); }
+        @Override public void markCurrentSourceBroken() { skipCurrentSource(); }
         @Override public void setManual() { mSiteSearch.setManual(); }
         @Override public void startSourceLoading() { mPlaybackFlow.sourceSwitch().startLoading(); }
         @Override public void openDetail(Vod vod) { getDetail(vod); }
@@ -2040,7 +2044,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             return;
         }
         Notify.show(getString(R.string.play_switch_site, item.getSiteName()));
-        mBroken.add(getBrokenKey());
+        skipCurrentSource();
         mSiteSearch.markSelected();
         if (mCarryOver == null) mCarryOver = SourceSwitchCarryOver.capture(mPage.history(), mPlayers);
         if (!isSourceSwitching()) mPlaybackFlow.sourceSwitch().search(getCurrentSwitchEpisode(), getFlag());
