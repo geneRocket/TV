@@ -58,10 +58,11 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
 
     @Override public void play() {
         requireActive();
+        if (!acceptsCallbacks()) return;
         playWhenReady = true;
         player.start();
-        if (player.isPlaying() && phase == EnginePhase.PAUSED) {
-            phase = EnginePhase.READY;
+        if (phase == EnginePhase.PAUSED) {
+            phase = player.isPlaying() ? EnginePhase.READY : EnginePhase.BUFFERING;
             emit(null);
         }
     }
@@ -70,7 +71,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
         requireActive();
         playWhenReady = false;
         player.pause();
-        if (phase == EnginePhase.READY) {
+        if (phase == EnginePhase.READY || (phase == EnginePhase.BUFFERING && !pendingReady)) {
             phase = EnginePhase.PAUSED;
             emit(null);
         }
@@ -131,7 +132,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
 
     @Override
     public void onPrepared(IMediaPlayer mp) {
-        if (released || phase == EnginePhase.STOPPED) return;
+        if (!acceptsCallbacks()) return;
         removeReadyFallback();
         pendingReady = false;
         // IjkVideoView applies its pending seek before forwarding onPrepared to us.
@@ -143,7 +144,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
 
     @Override
     public void onCompletion(IMediaPlayer mp) {
-        if (released || phase == EnginePhase.STOPPED) return;
+        if (!acceptsCallbacks()) return;
         removeReadyFallback();
         pendingReady = false;
         playWhenReady = false;
@@ -153,7 +154,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
 
     @Override
     public void onInfo(IMediaPlayer mp, int what, int extra) {
-        if (released || phase == EnginePhase.STOPPED) return;
+        if (!acceptsCallbacks()) return;
         switch (what) {
             case IMediaPlayer.MEDIA_INFO_BUFFERING_START:
                 // A paused initial seek may never produce BUFFERING_END until
@@ -169,7 +170,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
             case IMediaPlayer.MEDIA_INFO_AUDIO_SEEK_RENDERING_START:
                 removeReadyFallback();
                 pendingReady = false;
-                phase = player.isPlaying() ? EnginePhase.READY : EnginePhase.PAUSED;
+                phase = playWhenReady && player.isPlaying() ? EnginePhase.READY : EnginePhase.PAUSED;
                 ensureStartPositionApplied();
                 emit(null);
                 break;
@@ -182,7 +183,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
 
     @Override
     public boolean onError(IMediaPlayer mp, int what, int extra) {
-        if (released || phase == EnginePhase.STOPPED) return true;
+        if (!acceptsCallbacks()) return true;
         removeReadyFallback();
         playWhenReady = false;
         pendingReady = false;
@@ -191,8 +192,13 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
         return true;
     }
 
+    private boolean acceptsCallbacks() {
+        return !released && sessionId > 0 && phase != EnginePhase.STOPPED
+                && phase != EnginePhase.ERROR && phase != EnginePhase.ENDED;
+    }
+
     private void dispatchReadyFallback() {
-        if (!pendingReady || released || phase == EnginePhase.STOPPED) return;
+        if (!pendingReady || !acceptsCallbacks()) return;
         int state = player.getPlaybackState();
         if (state == IjkVideoView.STATE_IDLE || state == IjkVideoView.STATE_PREPARING || state == IjkVideoView.STATE_ERROR) return;
         pendingReady = false;
