@@ -9,7 +9,7 @@ import java.util.function.Predicate;
 /** Small explicit state machine for automatic source replacement. */
 public final class VodSourceSwitchState {
 
-    public enum Phase { IDLE, SEARCHING, LOADING }
+    public enum Phase { IDLE, SEARCHING, LOADING, PREPARING }
 
     private Phase phase = Phase.IDLE;
     private String episode = "";
@@ -18,6 +18,13 @@ public final class VodSourceSwitchState {
     public String getEpisode() { return episode; }
     public boolean isActive() { return phase != Phase.IDLE; }
     public boolean isLoading() { return phase == Phase.LOADING; }
+
+    /** A chosen source owns the attempt until it plays or explicitly fails. */
+    public boolean isBusy() { return phase == Phase.LOADING || phase == Phase.PREPARING; }
+
+    public void startPlayback() {
+        if (phase == Phase.LOADING) phase = Phase.PREPARING;
+    }
 
     public Flag findTargetFlag(List<Flag> flags) {
         return findTargetFlag(flags, flag -> false);
