@@ -150,7 +150,7 @@ public class TrackNameProvider {
 
     private String buildFrameRateString(float frameRate) {
         if (frameRate <= 0) return "";
-        return (int) Math.floor(frameRate) + "FPS";
+        return Math.round(frameRate) + "FPS";
     }
 
     private String buildMimeString(Format format) {
@@ -158,7 +158,8 @@ public class TrackNameProvider {
         return buildMimeString(format.sampleMimeType);
     }
 
-    private String buildMimeString(String mimeType) {
+    private String buildMimeString(@Nullable String mimeType) {
+        if (TextUtils.isEmpty(mimeType)) return "";
         switch (mimeType) {
             case MimeTypes.AUDIO_DTS:
                 return "DTS";
@@ -173,7 +174,7 @@ public class TrackNameProvider {
             case MimeTypes.AUDIO_E_AC3:
                 return "E-AC-3";
             case MimeTypes.AUDIO_E_AC3_JOC:
-                return "E-AC-3-JOC";
+                return "E-AC-3 Atmos";
             case MimeTypes.AUDIO_AC4:
                 return "AC-4";
             case MimeTypes.AUDIO_AAC:
