@@ -11,7 +11,7 @@
     <TextView
         android:id="@+id/text"
         android:layout_width="0dp"
-        android:layout_height="40dp"
+        android:layout_height="48dp"
         android:layout_weight="1"
         android:background="@drawable/selector_text"
         android:ellipsize="marquee"
@@ -25,27 +25,27 @@
 
     <ImageView
         android:id="@+id/pass"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:contentDescription="@string/live_pass"
         android:layout_marginStart="12dp"
         android:background="@drawable/selector_text"
         android:focusable="true"
         android:focusableInTouchMode="true"
-        android:padding="8dp"
+        android:padding="12dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_live_pass" />
 
     <ImageView
         android:id="@+id/boot"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:contentDescription="@string/setting_live"
         android:layout_marginStart="12dp"
         android:background="@drawable/selector_text"
         android:focusable="true"
         android:focusableInTouchMode="true"
-        android:padding="8dp"
+        android:padding="12dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_live_boot" />
 

@@ -57,6 +57,19 @@
                                     <button onclick="pushRefresh('subtitle'); return false;" class="weui-cell__control weui-btn weui-btn_default weui-vcode-btn">推送字幕</button>
                                     <button onclick="pushRefresh('danmaku'); return false;" class="weui-cell__control weui-btn weui-btn_default weui-vcode-btn">推送彈幕</button>
                                 </div>
+                                <div id="remote_status" style="margin-top:16px;padding:10px 12px;border-radius:8px;background:rgba(0,0,0,0.05);font-size:13px;">
+                                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                                        <span id="status_state" style="font-weight:bold;">閒置</span>
+                                        <span id="status_time" style="font-variant-numeric:tabular-nums;">00:00 / 00:00</span>
+                                    </div>
+                                    <div style="height:4px;background:rgba(0,0,0,0.12);border-radius:2px;overflow:hidden;margin:8px 0;">
+                                        <div id="status_bar" style="height:100%;width:0%;background:#07c160;transition:width 0.3s ease;"></div>
+                                    </div>
+                                    <div style="display:flex;justify-content:space-between;align-items:center;color:#666;font-size:12px;">
+                                        <span id="status_meta">倍速 1.0x · 字幕 0.0s</span>
+                                        <span id="status_feedback"></span>
+                                    </div>
+                                </div>
                                 <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:16px;">
                                     <button onclick="control('seek_back'); return false;" class="weui-btn weui-btn_mini weui-btn_default">-15s</button>
                                     <button onclick="control('toggle'); return false;" class="weui-btn weui-btn_mini weui-btn_primary">播放/暫停</button>

@@ -4,20 +4,80 @@ let current_root = '';
 let current_file = '';
 let current_parent = '';
 
+let statusTimer = null;
+
+function formatMs(ms) {
+    let total = Math.max(0, Math.floor((ms || 0) / 1000));
+    let h = Math.floor(total / 3600);
+    let m = Math.floor((total % 3600) / 60);
+    let s = total % 60;
+    let pad = n => (n < 10 ? '0' : '') + n;
+    return h > 0 ? h + ':' + pad(m) + ':' + pad(s) : pad(m) + ':' + pad(s);
+}
+
+function showFeedback(text) {
+    $('#status_feedback').text(text);
+    setTimeout(() => {
+        if ($('#status_feedback').text() === text) $('#status_feedback').text('');
+    }, 1500);
+}
+
+function fetchStatus() {
+    $.post('/action', { 'do': 'status' }, function (data) {
+        try {
+            let s = typeof data === 'string' ? JSON.parse(data) : data;
+            let stateText = !s.active ? '閒置' : (s.playing ? '播放中' : '已暫停');
+            let pos = Math.max(0, s.position || 0);
+            let dur = Math.max(0, s.duration || 0);
+            let pct = dur > 0 ? Math.min(100, Math.round(pos * 100 / dur)) : 0;
+            let speed = (s.speed || 1).toFixed(2).replace(/\.?0+$/, '');
+            let delayMs = s.subtitleDelay || 0;
+            let delay = delayMs === 0 ? '0.0s' : (delayMs > 0 ? '+' : '') + (delayMs / 1000).toFixed(1) + 's';
+            $('#status_state').text(stateText);
+            $('#status_time').text(formatMs(pos) + ' / ' + formatMs(dur));
+            $('#status_bar').css('width', pct + '%');
+            $('#status_meta').text('倍速 ' + speed + 'x · 字幕 ' + delay);
+        } catch (e) {
+            console.log(e);
+        }
+    });
+}
+
+function startStatusPolling() {
+    stopStatusPolling();
+    fetchStatus();
+    statusTimer = setInterval(fetchStatus, 2000);
+}
+
+function stopStatusPolling() {
+    if (statusTimer !== null) {
+        clearInterval(statusTimer);
+        statusTimer = null;
+    }
+}
+
 function search() {
     doAction('search', { word: $('#keyword').val() });
 }
 
 function push() {
-    doAction('push', { url: $('#push_url').val() });
+    doAction('push', { url: $('#push_url').val() }, () => {
+        showFeedback('已推送');
+        setTimeout(fetchStatus, 500);
+    });
 }
 
 function pushRefresh(type) {
-    doAction('refresh', { type: type, path: $('#push_url').val() });
+    doAction('refresh', { type: type, path: $('#push_url').val() }, () => {
+        showFeedback(type === 'subtitle' ? '已推送字幕' : '已推送彈幕');
+    });
 }
 
 function control(cmd) {
-    doAction('control', { cmd: cmd });
+    doAction('control', { cmd: cmd }, () => {
+        showFeedback('已發送');
+        setTimeout(fetchStatus, 250);
+    });
 }
 
 function setting() {
@@ -28,10 +88,11 @@ function file(path) {
     doAction('file', { path: path });
 }
 
-function doAction(action, kv) {
+function doAction(action, kv, onSuccess) {
     kv['do'] = action;
     $.post('/action', kv, function (data) {
         console.log(data);
+        if (onSuccess) onSuccess(data);
     });
     return false;
 }
@@ -235,6 +296,8 @@ function showPanel(id) {
     var panelId = '#' + $(tab).attr('aria-controls');
     $(panelId).css('display', 'block');
     $(panelId).siblings('.weui-tab__panel').css('display', 'none');
+    if (id === 2) startStatusPolling();
+    else stopStatusPolling();
     if (id === 4) listFile('')
 }
 

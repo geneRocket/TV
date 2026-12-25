@@ -69,6 +69,7 @@ public class SettingPlayerActivity extends BaseActivity implements UaCallback, B
         mBinding.decodeText.setText((decode = ResUtil.getStringArray(R.array.select_decode))[safeIndex(Setting.getDecode(Setting.getPlayer()), decode)]);
         mBinding.renderText.setText((render = ResUtil.getStringArray(R.array.select_render))[safeIndex(Setting.getRender(), render)]);
         mBinding.captionText.setText((caption = ResUtil.getStringArray(R.array.select_caption))[safeIndex(Setting.isCaption() ? 1 : 0, caption)]);
+        updateHealthText();
     }
 
     @Override
@@ -85,6 +86,22 @@ public class SettingPlayerActivity extends BaseActivity implements UaCallback, B
         mBinding.tunnel.setOnClickListener(this::setTunnel);
         mBinding.caption.setOnClickListener(this::setCaption);
         mBinding.caption.setOnLongClickListener(this::onCaption);
+        mBinding.health.setOnClickListener(this::onClearHealth);
+    }
+
+    private void updateHealthText() {
+        com.fongmi.android.tv.player.SourceHealthRegistry registry = com.fongmi.android.tv.player.SourceHealthRegistry.get();
+        int open = registry.circuitOpenCount();
+        int tracked = registry.trackedCount();
+        if (tracked == 0) mBinding.healthText.setText("無記錄");
+        else if (open > 0) mBinding.healthText.setText("已熔斷 " + open + " / " + tracked);
+        else mBinding.healthText.setText("正常 (" + tracked + ")");
+    }
+
+    private void onClearHealth(View view) {
+        com.fongmi.android.tv.player.SourceHealthRegistry.get().clear();
+        updateHealthText();
+        com.fongmi.android.tv.utils.Notify.show("已清除線路健康與熔斷記錄");
     }
 
     private void setVisible() {

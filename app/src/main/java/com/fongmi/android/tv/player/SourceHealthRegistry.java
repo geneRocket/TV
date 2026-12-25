@@ -363,6 +363,19 @@ public final class SourceHealthRegistry {
         }
     }
 
+    public int trackedCount() {
+        return entries.size();
+    }
+
+    public int circuitOpenCount() {
+        long now = System.currentTimeMillis();
+        int count = 0;
+        for (Entry entry : entries.values()) {
+            if (isCircuitOpen(entry, now)) count++;
+        }
+        return count;
+    }
+
     public void clear() {
         entries.clear();
     }
