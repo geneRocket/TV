@@ -131,7 +131,12 @@ public final class VodSourceSearch implements AutoCloseable {
                 port.flushCandidates();
                 port.selectNextCandidate();
                 break;
-            case CLEAR_SWITCH: port.clearSourceSwitch(); break;
+            case CLEAR_SWITCH:
+                // A failed detail can leave the switch waiting for the last search worker.
+                finish();
+                port.clearSourceSwitch();
+                port.empty(true);
+                break;
             case FINISH_MANUAL:
                 finish();
                 if (port.candidateCount() == 0) port.empty(false);
