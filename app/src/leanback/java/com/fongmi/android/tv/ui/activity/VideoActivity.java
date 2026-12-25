@@ -315,7 +315,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
 
         @Override public void beginSourceSwitch() { VideoActivity.this.beginSourceSwitch(); }
-        @Override public void markCurrentSourceBroken() { VideoActivity.this.markCurrentSourceBroken(); }
+        @Override public void markCurrentSourceBroken() { VideoActivity.this.skipCurrentSource(); }
         @Override public void startSourceLoading() { VideoActivity.this.startSourceLoading(); }
         @Override public void markSourceSelected() { mSiteSearch.markSelected(); }
     }
@@ -337,7 +337,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
 
         @Override public void beginSourceSwitch() { VideoActivity.this.beginSourceSwitch(); }
-        @Override public void markCurrentSourceBroken() { VideoActivity.this.markCurrentSourceBroken(); }
+        @Override public void markCurrentSourceBroken() { VideoActivity.this.skipCurrentSource(); }
         @Override public void setManual() { mSiteSearch.setManual(); }
         @Override public void startSourceLoading() { VideoActivity.this.startSourceLoading(); }
         @Override public void openDetail(Vod vod) { mPlaybackNavigation.showDetail(vod, false); }
@@ -2546,15 +2546,15 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         return keyword.isEmpty() ? getCurrentSwitchKeyword() : keyword;
     }
 
-    private void markCurrentSourceBroken() {
-        Flag flag = getFlag();
-        mHealthTracker.onFailure(getKey(), flag == null ? null : flag.getFlag(), mPlayers.getUrl(), mPage.flags());
+    private void skipCurrentSource() {
         mSourceCandidates.markBroken(getCurrentBrokenKey());
     }
 
     private void markCurrentSourceBroken(ErrorEvent event) {
         if (event == null || (!event.isUrl() && !event.isExtract() && !event.isTimeout())) return;
-        markCurrentSourceBroken();
+        Flag flag = getFlag();
+        mHealthTracker.onFailure(getKey(), flag == null ? null : flag.getFlag(), mPlayers.getUrl(), mPage.flags());
+        skipCurrentSource();
     }
 
     private String getCurrentBrokenKey() {
