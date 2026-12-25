@@ -801,7 +801,20 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
     }
 
+    private void onSourcesExhausted() {
+        VodPlaybackPhase phase = mPlaybackFlow.state().getPhase();
+        if (phase == VodPlaybackPhase.READY || phase == VodPlaybackPhase.PAUSED) {
+            clearSourceSwitch();
+            stopSearch();
+            Notify.show(R.string.detail_fallback_empty);
+            return;
+        }
+        if (mPlaybackFlow.recovery().isRecovering()) mPlaybackFlow.recovery().reset();
+        showEmpty();
+    }
+
     private void showEmpty() {
+        mUiCallbacks.remove(mR4);
         clearSourceSwitch();
         showError(getString(R.string.error_detail));
         mBinding.swipeLayout.setEnabled(true);
@@ -1974,7 +1987,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public boolean earlyThresholdReached() { return mQuickAdapter.getItemCount() >= 10; }
         @Override public void flushCandidates() { }
         @Override public void clearSourceSwitch() { VideoActivity.this.clearSourceSwitch(); }
-        @Override public void empty(boolean automatic) { if (automatic) showEmpty(); }
+        @Override public void empty(boolean automatic) { if (automatic) onSourcesExhausted(); }
     }
 
     private String getBrokenKey(Vod item) {
@@ -2020,7 +2033,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         Vod item = SearchSorter.pollMatchingSource(() -> mQuickAdapter.poll(mBroken, getBrokenKey()), title);
         if (item == null) {
             if (!mSiteSearch.isAutomatic() && !isSourceSwitching()) initSearch(title, true);
-            else if (!mSiteSearch.isActive() || !mSiteSearch.hasPending()) showEmpty();
+            else if (!mSiteSearch.hasPending()) onSourcesExhausted();
             return;
         }
         Notify.show(getString(R.string.play_switch_site, item.getSiteName()));
