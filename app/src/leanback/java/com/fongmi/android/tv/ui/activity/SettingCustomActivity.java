@@ -148,7 +148,7 @@ public class SettingCustomActivity extends BaseActivity implements MenuKeyCallba
     private void setSpeed(View view) {
         float speed = Setting.getPlaySpeed();
         float addon = speed >= 2 ? 1.0f : 0.1f;
-        speed = speed >= 5 ? 0.2f : Math.min(speed + addon, 5.0f);
+        speed = speed >= 5 ? 0.25f : Math.min(speed + addon, 5.0f);
         Setting.putPlaySpeed(speed);
         mBinding.speedText.setText(getSpeedText());
     }

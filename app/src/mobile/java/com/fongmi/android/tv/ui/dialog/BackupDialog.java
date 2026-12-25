@@ -46,8 +46,11 @@ public class BackupDialog implements BackupAdapter.OnClickListener {
     }
 
     private void setDialog() {
-        if (adapter.getItemCount() == 0) return;
-        dialog.getWindow().setDimAmount(0);
+        if (adapter.getItemCount() == 0) {
+            com.fongmi.android.tv.utils.Notify.show(com.fongmi.android.tv.R.string.backup_empty);
+            return;
+        }
+        if (dialog.getWindow() != null) dialog.getWindow().setDimAmount(0);
         dialog.show();
     }
 

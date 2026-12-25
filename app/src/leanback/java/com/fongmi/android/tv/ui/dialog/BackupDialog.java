@@ -53,7 +53,7 @@ public class BackupDialog implements BackupAdapter.OnClickListener {
         App.execute(() -> {
             List<String> items = new ArrayList<>();
             for (File file : Path.list(Path.tv())) if (file.getAbsolutePath().endsWith(AppDatabase.BACKUP_SUFFIX)) items.add(file.getName().replace("." + AppDatabase.BACKUP_SUFFIX, ""));
-            Collections.sort(items);
+            items.sort(Collections.reverseOrder());
             App.post(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
                 adapter.setItems(items);
@@ -65,11 +65,16 @@ public class BackupDialog implements BackupAdapter.OnClickListener {
 
     private void setDialog() {
         if (dialog.isShowing()) return;
-        if (adapter.getItemCount() == 0) return;
-        WindowManager.LayoutParams params = dialog.getWindow().getAttributes();
-        params.width = (int) (ResUtil.getScreenWidth() * 0.4f);
-        dialog.getWindow().setAttributes(params);
-        dialog.getWindow().setDimAmount(0);
+        if (adapter.getItemCount() == 0) {
+            com.fongmi.android.tv.utils.Notify.show(com.fongmi.android.tv.R.string.backup_empty);
+            return;
+        }
+        if (dialog.getWindow() != null) {
+            WindowManager.LayoutParams params = dialog.getWindow().getAttributes();
+            params.width = (int) (ResUtil.getScreenWidth() * 0.4f);
+            dialog.getWindow().setAttributes(params);
+            dialog.getWindow().setDimAmount(0);
+        }
         dialog.show();
     }
 

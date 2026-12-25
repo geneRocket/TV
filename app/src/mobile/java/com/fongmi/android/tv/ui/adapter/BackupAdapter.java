@@ -34,7 +34,7 @@ public class BackupAdapter extends RecyclerView.Adapter<BackupAdapter.ViewHolder
     public BackupAdapter addAll() {
         mItems = new ArrayList<>();
         for(File file : Path.list(Path.tv())) if (file.getAbsolutePath().endsWith(AppDatabase.BACKUP_SUFFIX)) mItems.add(file.getName().replace("." + AppDatabase.BACKUP_SUFFIX, ""));
-        Collections.sort(mItems);
+        mItems.sort(Collections.reverseOrder());
         return this;
     }
 
