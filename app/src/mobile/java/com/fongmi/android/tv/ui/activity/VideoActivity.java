@@ -770,6 +770,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         getIntent().putExtra("key", item.getSiteKey());
         getIntent().putExtra("pic", item.getVodPic());
         getIntent().putExtra("id", item.getVodId());
+        getIntent().putExtra("name", item.getVodName());
         mBinding.swipeLayout.setRefreshing(true);
         mBinding.swipeLayout.setEnabled(false);
         mBinding.scroll.scrollTo(0, 0);
@@ -1100,6 +1101,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     @Override
     public void onItemClick(Vod item) {
+        if (item == null || (isSourceSwitching() && getBrokenKey(item).equals(getBrokenKey()))) return;
         capturePlaybackPosition();
         takePlaybackControl();
         mPlaybackFlow.sources().select(item);
@@ -1180,7 +1182,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private boolean onChange() {
-        if (isSourceLoading() || (mSiteSearch.shouldSelectFirst() && mSiteSearch.hasPending())) return true;
+        if (isSourceLoading() || (mPlaybackFlow.sourceSwitch().isBusy() && mPlaybackFlow.state().getPhase().isLoading())
+                || (mSiteSearch.shouldSelectFirst() && mSiteSearch.hasPending())) return true;
         checkSearch(true);
         return true;
     }
@@ -1599,7 +1602,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
         Flag target = isSourceLoading() ? mPlaybackFlow.sourceSwitch().findTargetFlag(com.fongmi.android.tv.player.SourceHealthRegistry.get().sortFlags(getKey(), mPage.flags()), flag -> com.fongmi.android.tv.player.SourceHealthRegistry.get().isFlagCircuitOpen(getKey(), flag.getFlag())) : null;
         if (isSourceLoading() && target == null) { resumeSourceSearch(); nextSite(); return; }
-        resumeSourceSearch();
+        mPlaybackFlow.sourceSwitch().startPlayback();
         switchFlag(target != null ? target : mPage.history().getFlag());
         if (mPage.history().isRevSort()) reverseEpisode(true);
     }
@@ -1964,7 +1967,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
         @Override public void beginSourceSwitch() {
             if (mCarryOver == null) mCarryOver = SourceSwitchCarryOver.capture(mPage.history(), mPlayers);
-            mPlaybackFlow.sourceSwitch().search(getCurrentSwitchEpisode(), getFlag());
+            if (!isSourceSwitching()) mPlaybackFlow.sourceSwitch().search(getCurrentSwitchEpisode(), getFlag());
             mPlaybackFlow.intent().keepCurrentPositionOnNextPlay();
         }
         @Override public void markCurrentSourceBroken() { markBrokenCurrent(ErrorEvent.url(0)); }
@@ -1980,7 +1983,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             mPlaybackFlow.sourceSwitch().resumeSearch();
             mSiteSearch.start(sites, keyword, automatic, settled);
         }
-        @Override public boolean loading() { return mPlaybackFlow.sourceSwitch().isLoading(); }
+        @Override public boolean loading() { return mPlaybackFlow.sourceSwitch().isBusy(); }
         @Override public boolean hasPending() { return mSiteSearch.hasPending(); }
         @Override public boolean shouldSelectFirst() { return mSiteSearch.shouldSelectFirst(); }
         @Override public boolean switching() { return mPlaybackFlow.sourceSwitch().isActive(); }
@@ -2075,9 +2078,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void onSourceSwitchTimeout() {
-        if (!isSourceLoading()) return;
-        resumeSourceSearch();
-        nextSite();
+        if (isSourceLoading()) mDetail.sourceTimedOut();
     }
 
     private String getCurrentSwitchEpisode() {
