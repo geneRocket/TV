@@ -25,6 +25,13 @@ public class VodSourceMatcherTest {
         assertTrue(VodSourceMatcher.canResume(flag("第1集"), "", false));
     }
 
+    @Test public void singleItemSeriesStillRequiresTheRequestedEpisode() {
+        assertFalse(VodSourceMatcher.canResume(flag("第1集"), "第12集", true));
+        assertFalse(VodSourceMatcher.canResume(flag("S02E01"), "第一季第1集", true));
+        assertTrue(VodSourceMatcher.canResume(flag("EP12"), "第十二集", true));
+        assertFalse(VodSourceMatcher.canResume(flag("高清"), "第12集", true));
+    }
+
     private static Flag flag(String... names) {
         Flag flag = new Flag();
         for (String name : names) {
