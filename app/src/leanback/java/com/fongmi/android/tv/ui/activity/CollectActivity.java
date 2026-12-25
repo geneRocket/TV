@@ -37,7 +37,7 @@ import com.fongmi.android.tv.utils.ThreadPools;
 import com.fongmi.android.tv.utils.Util;
 
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -66,7 +66,7 @@ public class CollectActivity extends BaseActivity {
     private String mSearchToken;
     private boolean mPagerDirty;
     private boolean mFlushScheduled;
-    private PriorityQueue<Vod> mAllQueue;
+    private static final int ALL_LIMIT = 50;
     private final Runnable mFlushResults = this::flushResults;
 
     public static void start(Activity activity, String keyword) {
@@ -171,7 +171,6 @@ public class CollectActivity extends BaseActivity {
         mSearchToken = SearchRequestToken.next("collect");
         mPagerDirty = false;
         mFlushScheduled = false;
-        mAllQueue = new PriorityQueue<>(51, this::compareAllForQueue);
         Collect all = Collect.all();
         mCollectKeys.clear();
         mCollectKeys.add(all.getSite().getKey());
@@ -247,24 +246,29 @@ public class CollectActivity extends BaseActivity {
         Collect collect = getCollect(key);
         if (collect == null || items.isEmpty()) return false;
         if ("all".equals(key)) {
-            if (mAllQueue == null) return false;
-            boolean changed = false;
+            if (mSearchToken == null) return false;
+            // A previous batch's heap may no longer be ordered after a health update.
+            Map<String, Long> ranks = new HashMap<>();
+            Comparator<Vod> order = (left, right) -> compareAllForDisplay(left, right, ranks);
+            PriorityQueue<Vod> best = new PriorityQueue<>(ALL_LIMIT, order.reversed());
+            best.addAll(collect.getList());
             String keyword = Util.normalize(getKeyword());
             for (Vod item : items) {
                 item.setScore(Util.similarity(Util.normalize(item.getVodName()), keyword));
                 item.setInsertTimestamp(System.nanoTime());
-                if (mAllQueue.size() < 50) {
-                    mAllQueue.offer(item);
-                    changed = true;
-                } else if (mAllQueue.peek() != null && isBetterAllResult(item, mAllQueue.peek())) {
-                    mAllQueue.poll();
-                    mAllQueue.offer(item);
-                    changed = true;
+                if (best.size() < ALL_LIMIT) best.offer(item);
+                else if (order.compare(item, best.peek()) < 0) {
+                    best.poll();
+                    best.offer(item);
                 }
             }
-            if (!changed) return false;
-            List<Vod> all = new ArrayList<>(mAllQueue);
-            Collections.sort(all, this::compareAllForDisplay);
+            List<Vod> all = new ArrayList<>(best);
+            all.sort(order);
+            if (all.size() == collect.getList().size()) {
+                int i = 0;
+                while (i < all.size() && all.get(i) == collect.getList().get(i)) i++;
+                if (i == all.size()) return false;
+            }
             collect.getList().clear();
             collect.getList().addAll(all);
             return true;
@@ -274,21 +278,14 @@ public class CollectActivity extends BaseActivity {
         }
     }
 
-    private int compareAllForDisplay(Vod o1, Vod o2) {
+    private int compareAllForDisplay(Vod o1, Vod o2, Map<String, Long> ranks) {
         int byScore = Double.compare(o2.getScore(), o1.getScore());
         if (byScore != 0) return byScore;
         com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
-        int byHealth = Long.compare(health.scoreRank(o1.getSiteKey()), health.scoreRank(o2.getSiteKey()));
+        int byHealth = Long.compare(ranks.computeIfAbsent(o1.getSiteKey(), health::scoreRank),
+                ranks.computeIfAbsent(o2.getSiteKey(), health::scoreRank));
         if (byHealth != 0) return byHealth;
         return Long.compare(o1.getInsertTimestamp(), o2.getInsertTimestamp());
-    }
-
-    private int compareAllForQueue(Vod o1, Vod o2) {
-        return compareAllForDisplay(o2, o1);
-    }
-
-    private boolean isBetterAllResult(Vod candidate, Vod current) {
-        return compareAllForDisplay(candidate, current) < 0;
     }
 
     public Collect getCollect(String key) {
@@ -298,7 +295,7 @@ public class CollectActivity extends BaseActivity {
     public void appendAllCollect(List<Vod> items) {
         if (isFinishing() || isDestroyed()) return;
         if (items.isEmpty()) return;
-        appendCollect(Collect.all().getSite().getKey(), items);
+        if (!appendCollect(Collect.all().getSite().getKey(), items)) return;
         for (Fragment fragment : getSupportFragmentManager().getFragments()) {
             if (!(fragment instanceof CollectFragment)) continue;
             CollectFragment target = (CollectFragment) fragment;
@@ -324,7 +321,6 @@ public class CollectActivity extends BaseActivity {
         App.removeCallbacks(mFlushResults);
         mPendingResults.clear();
         mFlushScheduled = false;
-        mAllQueue = null;
         if (mViewModel != null) mViewModel.cancelSearch(mSearchToken);
         mSearchToken = null;
         for (Future<?> task : mSearchTasks) task.cancel(true);
