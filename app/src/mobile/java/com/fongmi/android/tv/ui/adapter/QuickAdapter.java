@@ -10,7 +10,6 @@ import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.databinding.AdapterQuickBinding;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.SearchSorter;
-import com.fongmi.android.tv.utils.SortedLists;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -45,10 +44,13 @@ public class QuickAdapter extends RecyclerView.Adapter<QuickAdapter.ViewHolder> 
         if (items == null || items.isEmpty()) return;
         List<Vod> added = filterNew(items);
         if (added.isEmpty()) return;
-        added.sort(comparator);
-        List<Vod> merged = SortedLists.merge(mItems, added, comparator);
-        mItems.clear();
-        mItems.addAll(merged);
+        mItems.addAll(added);
+        refreshOrder(comparator);
+    }
+
+    public void refreshOrder(Comparator<Vod> comparator) {
+        // Existing candidates may have changed health since the preceding batch.
+        mItems.sort(comparator);
         notifyDataSetChanged();
     }
 
