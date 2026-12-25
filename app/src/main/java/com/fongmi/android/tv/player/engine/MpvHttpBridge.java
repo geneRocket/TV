@@ -84,23 +84,11 @@ final class MpvHttpBridge extends NanoHTTPD {
             InputStream stream = body.byteStream();
             long length = body.contentLength();
             if (!isSubtitle && upstream.code() == 200 && range == null && M3u8AdFilter.isLikelyM3u8(type, upstream.request().url().toString())) {
-                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-                byte[] chunk = new byte[8192];
-                int n;
-                boolean exceeded = false;
-                while ((n = stream.read(chunk)) != -1) {
-                    if (buffer.size() + n > MAX_M3U8_FILTER_BYTES) {
-                        InputStream replay = new SequenceInputStream(
-                                new ByteArrayInputStream(buffer.toByteArray()),
-                                new ByteArrayInputStream(Arrays.copyOf(chunk, n)));
-                        stream = new SequenceInputStream(replay, stream);
-                        exceeded = true;
-                        break;
-                    }
-                    buffer.write(chunk, 0, n);
-                }
-                if (!exceeded) {
-                    byte[] bytes = buffer.toByteArray();
+                com.fongmi.android.tv.utils.M3u8StreamReader.Result readResult = com.fongmi.android.tv.utils.M3u8StreamReader.read(stream);
+                if (readResult.exceeded()) {
+                    stream = readResult.replayStream;
+                } else {
+                    byte[] bytes = readResult.bytes;
                     String base = upstream.request().url().toString();
                     if (Setting.isRemoveAd()) {
                         try {

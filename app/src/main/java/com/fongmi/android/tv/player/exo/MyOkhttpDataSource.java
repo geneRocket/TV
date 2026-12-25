@@ -399,20 +399,12 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
 
     @Nullable
     private byte[] readM3u8ForFilter(InputStream input) throws IOException {
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        byte[] buffer = new byte[8192];
-        int read;
-        while ((read = input.read(buffer)) != -1) {
-            if (output.size() + read > MAX_M3U8_FILTER_BYTES) {
-                InputStream replay = new SequenceInputStream(
-                        new ByteArrayInputStream(output.toByteArray()),
-                        new ByteArrayInputStream(Arrays.copyOf(buffer, read)));
-                responseByteStream = new SequenceInputStream(replay, input);
-                return null;
-            }
-            output.write(buffer, 0, read);
+        com.fongmi.android.tv.utils.M3u8StreamReader.Result result = com.fongmi.android.tv.utils.M3u8StreamReader.read(input);
+        if (result.exceeded()) {
+            responseByteStream = result.replayStream;
+            return null;
         }
-        return output.toByteArray();
+        return result.bytes;
     }
 
     private byte[] filterM3u8Safely(byte[] body, String url) {
