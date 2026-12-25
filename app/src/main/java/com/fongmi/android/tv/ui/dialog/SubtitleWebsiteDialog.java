@@ -30,8 +30,14 @@ public final class SubtitleWebsiteDialog {
         ImageView code = new ImageView(themed); code.setImageBitmap(QRCode.getBitmap(url,size,2));
         code.setContentDescription(context.getString(R.string.subtitle_qr_code));
         content.addView(code,new LinearLayout.LayoutParams(-1,ResUtil.dp2px(size)));
-        TextView address = new TextView(themed); address.setText(url); address.setTextIsSelectable(true); content.addView(address);
-        TextView hint = new TextView(themed); hint.setText(R.string.subtitle_website_hint); content.addView(hint);
+        TextView address = new TextView(themed); address.setText(url); address.setTextIsSelectable(true);
+        LinearLayout.LayoutParams addressLp = new LinearLayout.LayoutParams(-1, -2);
+        addressLp.topMargin = ResUtil.dp2px(12);
+        content.addView(address, addressLp);
+        TextView hint = new TextView(themed); hint.setText(R.string.subtitle_website_hint);
+        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(-1, -2);
+        hintLp.topMargin = ResUtil.dp2px(8);
+        content.addView(hint, hintLp);
         ScrollView scroll = new ScrollView(themed);
         scroll.addView(content);
         androidx.appcompat.app.AlertDialog website = builder.setTitle(R.string.subtitle_open_website).setView(scroll)

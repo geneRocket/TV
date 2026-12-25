@@ -34,12 +34,13 @@ public class DanmuLineDialog {
     }
 
     private void initDialog() {
-        dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         dialog.show();
     }
 
     private void initView() {
-        binding.slider.setValue(Setting.getDanmuLine(3));
+        float clamped = Math.max(binding.slider.getValueFrom(), Math.min(binding.slider.getValueTo(), Setting.getDanmuLine(3)));
+        binding.slider.setValue(clamped);
     }
 
     private void initEvent() {
