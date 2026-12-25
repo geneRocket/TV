@@ -249,9 +249,9 @@ public class CollectActivity extends BaseActivity {
         if ("all".equals(key)) {
             if (mAllQueue == null) return false;
             boolean changed = false;
-            String keyword = getKeyword().trim();
+            String keyword = Util.normalize(getKeyword());
             for (Vod item : items) {
-                item.setScore(Util.similarity(item.getVodName(), keyword));
+                item.setScore(Util.similarity(Util.normalize(item.getVodName()), keyword));
                 item.setInsertTimestamp(System.nanoTime());
                 if (mAllQueue.size() < 50) {
                     mAllQueue.offer(item);
@@ -277,6 +277,9 @@ public class CollectActivity extends BaseActivity {
     private int compareAllForDisplay(Vod o1, Vod o2) {
         int byScore = Double.compare(o2.getScore(), o1.getScore());
         if (byScore != 0) return byScore;
+        com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
+        int byHealth = Long.compare(health.scoreRank(o1.getSiteKey()), health.scoreRank(o2.getSiteKey()));
+        if (byHealth != 0) return byHealth;
         return Long.compare(o1.getInsertTimestamp(), o2.getInsertTimestamp());
     }
 

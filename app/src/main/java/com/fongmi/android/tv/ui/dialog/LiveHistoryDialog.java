@@ -25,8 +25,10 @@ public final class LiveHistoryDialog {
     public static void show(FragmentActivity activity, LiveViewModel model, Live source, Channel channel, Consumer<EpgData> play) {
         List<String> dates = model.historyDates(channel);
         if (dates.isEmpty()) return;
+        String channelName = channel.getName() == null ? "" : channel.getName().trim();
+        String dateTitle = channelName.isEmpty() ? activity.getString(R.string.live_history_date) : channelName + " · " + activity.getString(R.string.live_history_date);
         AlertDialog dialog = new MaterialAlertDialogBuilder(activity)
-                .setTitle(R.string.live_history_date)
+                .setTitle(dateTitle)
                 .setItems(dates.toArray(new String[0]), (window, index) ->
                         programmes(activity, model, source, channel, dates.get(index), play))
                 .setNegativeButton(android.R.string.cancel, null)
@@ -38,8 +40,10 @@ public final class LiveHistoryDialog {
                                    String date, Consumer<EpgData> play) {
         List<EpgData> items = new ArrayList<>();
         ArrayAdapter<String> rows = new ArrayAdapter<>(activity, android.R.layout.simple_list_item_1);
+        String channelName = channel.getName() == null ? "" : channel.getName().trim();
+        String label = channelName.isEmpty() ? date : channelName + " · " + date;
         AlertDialog dialog = new MaterialAlertDialogBuilder(activity)
-                .setTitle(activity.getString(R.string.live_history_loading, date))
+                .setTitle(activity.getString(R.string.live_history_loading, label))
                 .setAdapter(rows, (window, index) -> play.accept(items.get(index)))
                 .setNegativeButton(android.R.string.cancel, null)
                 .create();
@@ -47,7 +51,7 @@ public final class LiveHistoryDialog {
         model.getHistoryEpg(source, channel, date, epg -> {
             if (!dialog.isShowing()) return;
             items.addAll(epg.getList());
-            dialog.setTitle(items.isEmpty() ? activity.getString(R.string.live_history_empty, date) : date);
+            dialog.setTitle(items.isEmpty() ? activity.getString(R.string.live_history_empty, label) : label);
             for (EpgData item : items) rows.add(item.getTime() + "  " + item.getTitle());
         });
     }
