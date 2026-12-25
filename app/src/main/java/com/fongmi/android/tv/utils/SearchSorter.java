@@ -87,10 +87,13 @@ public final class SearchSorter {
 
     public static boolean matchesDetailFallback(String title, String candidate, String year) {
         if (!matchesTitle(title, candidate)) return false;
-        Matcher expected = TitleNormalizer.searchBracketedYear().matcher(TitleNormalizer.searchQuality().matcher(title).replaceFirst(""));
+        String expectedTitle = java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFKC);
+        String candidateTitle = java.text.Normalizer.normalize(candidate, java.text.Normalizer.Form.NFKC);
+        Matcher expected = TitleNormalizer.searchBracketedYear().matcher(TitleNormalizer.searchQuality().matcher(expectedTitle).replaceFirst(""));
         if (!expected.find()) return true;
-        Matcher embedded = TitleNormalizer.searchBracketedYear().matcher(TitleNormalizer.searchQuality().matcher(candidate).replaceFirst(""));
+        Matcher embedded = TitleNormalizer.searchBracketedYear().matcher(TitleNormalizer.searchQuality().matcher(candidateTitle).replaceFirst(""));
         if (embedded.find() && !expected.group(1).equals(embedded.group(1))) return false;
+        if (year != null) year = java.text.Normalizer.normalize(year, java.text.Normalizer.Form.NFKC).trim();
         return year == null || !year.matches("(?:19|20)\\d{2}") || expected.group(1).equals(year);
     }
 
@@ -98,20 +101,20 @@ public final class SearchSorter {
     public static boolean isSourceCandidate(Vod item, String keyword, boolean automatic, double minimumScore) {
         if (item == null) return false;
         prepare(item, keyword);
-        return automatic ? matchesTitle(item.getVodName(), keyword) : item.getScore() >= minimumScore;
+        return automatic ? matchesDetailFallback(keyword, item.getVodName(), item.getVodYear()) : item.getScore() >= minimumScore;
     }
 
     /** Polls the existing candidate pool for an automatic handoff, not a manual click. */
     public static Vod pollMatchingSource(Supplier<Vod> poll, String title) {
         Vod item;
         while ((item = poll.get()) != null) {
-            if (matchesTitle(item.getVodName(), title)) return item;
+            if (matchesDetailFallback(title, item.getVodName(), item.getVodYear())) return item;
         }
         return null;
     }
 
     private static String normalizeTitle(String value) {
-        return TitleNormalizer.normalizeSearchTitle(value, null);
+        return value == null ? "" : TitleNormalizer.normalizeSearchTitle(java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC), null);
     }
 
     public static String detailFallbackKeyword(String title) {
