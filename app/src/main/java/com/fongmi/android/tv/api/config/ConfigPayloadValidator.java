@@ -50,7 +50,16 @@ final class ConfigPayloadValidator {
     }
 
     private static void rejectMessage(JsonObject object) {
-        if (object.has("msg")) throw invalid();
+        if (!object.has("msg")) return;
+        JsonElement msg = object.get("msg");
+        if (msg != null && msg.isJsonPrimitive() && msg.getAsJsonPrimitive().isString()) {
+            String detail = msg.getAsString().replaceAll("\\s+", " ").trim();
+            if (!detail.isEmpty()) {
+                if (detail.length() > 120) detail = detail.substring(0, 120) + "...";
+                throw new IllegalStateException("Invalid configuration payload (" + detail + "); keeping cached configuration");
+            }
+        }
+        throw invalid();
     }
 
     private static boolean arrays(JsonObject object, String[] keys) {

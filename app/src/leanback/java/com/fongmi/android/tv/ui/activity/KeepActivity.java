@@ -107,6 +107,7 @@ public class KeepActivity extends BaseActivity implements KeepAdapter.OnClickLis
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onRefreshEvent(RefreshEvent event) {
+        super.onRefreshEvent(event);
         if (event.getType() == RefreshEvent.Type.KEEP) getKeep();
     }
 

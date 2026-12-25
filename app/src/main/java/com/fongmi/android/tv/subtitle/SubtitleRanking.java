@@ -8,7 +8,7 @@ import com.fongmi.android.tv.bean.Subtitle;
 /** Shared query normalization and stable provider result ranking. */
 public final class SubtitleRanking {
     private SubtitleRanking() {}
-    private static final Pattern REGEX_EPISODE = Pattern.compile("(?i)(?:[\\[（(]?(?:s\\d{1,2}e?\\d{0,3}|e\\d{1,3}|第\\s*\\d{1,4}\\s*[集话季]|\\d{1,4}\\s*[集话])[\\]）)]?|[\\s._-]+(?:1080|720|2160|4k|web[- ]?dl|bluray|x26[45]|h\\.?26[45]|hevc|aac|hdr|dv)[\\w.-]*)$");
+    private static final Pattern REGEX_EPISODE = Pattern.compile("(?i)(?:[\\[（(]?(?:s\\d{1,2}e?\\d{0,3}|e\\d{1,3}|第\\s*\\d{1,4}\\s*[集话話季]|\\d{1,4}\\s*[集话話])[\\]）)]?|[\\s._-]+(?:1080|720|2160|4k|web[- ]?dl|webrip|bluray|remux|x26[45]|h\\.?26[45]|hevc|aac|hdr10\\+?|hdr|dv|60fps|杜比视界|杜比視界|高码率|高碼率)[\\w.-]*)$");
 
     public static String simplify(String keyword) {
         String result = keyword == null ? "" : keyword.trim();
