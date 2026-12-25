@@ -15,7 +15,7 @@ public final class TitleNormalizer {
 
     private static final Pattern SEARCH_SEPARATORS = Pattern.compile("[\\p{P}\\p{Z}\\s]+");
     private static final Pattern SEARCH_QUALITY = Pattern.compile(
-            "(?i)[\\p{P}\\p{Z}\\s&&[^\\p{Pe}\\p{Pf}]]+" + VERSION_SUFFIX
+            "(?i)(?:[\\p{P}\\p{Z}\\s&&[^\\p{Pe}\\p{Pf}]]+|(?<=[\\p{Pe}\\p{Pf}]))" + VERSION_SUFFIX
                     + "(?:[\\p{P}\\p{Z}\\s]+" + VERSION_SUFFIX + ")*[\\p{P}\\p{Z}\\s]*$");
     private static final Pattern SEARCH_BRACKETED_YEAR = Pattern.compile(
             "[\\p{Z}\\s]*[（(\\[【{][\\p{Z}\\s]*((?:19|20)\\d{2})[\\p{Z}\\s]*[）)\\]】}][\\p{Z}\\s]*$");
