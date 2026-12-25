@@ -54,7 +54,7 @@ public class LoudnessDialog {
                 binding.slider.setValueTo(binding.slider.getValueTo() + 1000);
             }
             boolean enter = KeyUtil.isEnterKey(event);
-            if (enter) dialog.dismiss();
+            if (enter && event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) dialog.dismiss();
             return enter;
         });
     }
