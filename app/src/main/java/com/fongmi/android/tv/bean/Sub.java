@@ -12,7 +12,9 @@ import com.google.gson.annotations.SerializedName;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class Sub {
 
@@ -56,7 +58,7 @@ public class Sub {
     }
 
     public String getUrl() {
-        return isEmpty(url) ? "" : url;
+        return isEmpty(url) ? "" : url.trim();
     }
 
     public String getName() {
@@ -77,11 +79,14 @@ public class Sub {
 
     public static List<Sub> withSelected(List<Sub> values, Sub selected) {
         List<Sub> result = new ArrayList<>();
-        boolean hasSelection = selected != null && !selected.getUrl().isEmpty();
-        if (hasSelection) result.add(selected);
+        Set<String> seen = new HashSet<>();
+        if (selected != null && !selected.getUrl().isEmpty()) {
+            seen.add(selected.getUrl());
+            result.add(selected);
+        }
         if (values != null) {
             for (Sub value : values) {
-                if (value == null || hasSelection && value.getUrl().equals(selected.getUrl())) continue;
+                if (value == null || value.getUrl().isEmpty() || !seen.add(value.getUrl())) continue;
                 result.add(value);
             }
         }
