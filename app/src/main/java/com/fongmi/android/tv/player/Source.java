@@ -95,11 +95,17 @@ public class Source {
             if (Thread.currentThread().isInterrupted() || generation != preloadGeneration.get()) throw new InterruptedException();
             if (flag == null || flag.getEpisodes() == null || flag.getEpisodes().isEmpty()) continue;
             List<Episode> originals = new ArrayList<>(flag.getEpisodes());
-            List<ParseTask> tasks = new ArrayList<>();
+            Map<String, ParseTask> tasks = new LinkedHashMap<>();
             Map<Integer, List<Episode>> replacements = new HashMap<>();
             for (int i = 0; i < originals.size(); i++) {
                 Episode episode = originals.get(i);
                 String url = episode == null ? "" : episode.getUrl();
+                // Share work only within this flag. Each occurrence needs its own mutable episodes.
+                ParseTask pending = tasks.get(url);
+                if (pending != null) {
+                    pending.indices.add(i);
+                    continue;
+                }
                 List<Episode> cached = getCachedEpisodes(url);
                 if (cached != null) {
                     replacements.put(i, cached);
@@ -107,12 +113,12 @@ public class Source {
                 }
                 ParseTask task = getTask(episode, i);
                 if (task == null) continue;
-                tasks.add(task);
+                tasks.put(url, task);
             }
             if (!tasks.isEmpty()) {
                 CompletionService<ParsedEpisodes> completed = new ExecutorCompletionService<>(executor);
                 List<Future<ParsedEpisodes>> futures = new ArrayList<>(tasks.size());
-                for (ParseTask task : tasks) {
+                for (ParseTask task : tasks.values()) {
                     try {
                         Future<ParsedEpisodes> submitted = completed.submit(HttpCallScope.bind(() -> new ParsedEpisodes(task, task.callable.call())));
                         futures.add(submitted);
@@ -137,7 +143,9 @@ public class Source {
                         if (episodes != null && !episodes.isEmpty()) {
                             String key = parsed.task.url;
                             putCachedEpisodes(key, episodes);
-                            replacements.put(parsed.task.index, copyEpisodes(episodes));
+                            for (int index : parsed.task.indices) {
+                                replacements.put(index, copyEpisodes(episodes));
+                            }
                         }
                     } catch (Exception e) {
                         if (e instanceof InterruptedException) {
@@ -271,12 +279,12 @@ public class Source {
 
     private static class ParseTask {
 
-        private final int index;
+        private final List<Integer> indices = new ArrayList<>(1);
         private final String url;
         private final Callable<List<Episode>> callable;
 
         public ParseTask(int index, String url, Callable<List<Episode>> callable) {
-            this.index = index;
+            indices.add(index);
             this.url = url;
             this.callable = callable;
         }
