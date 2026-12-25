@@ -93,6 +93,22 @@ public class VodPlaybackFlowTest {
         assertEquals(VodPlaybackPhase.READY, f.coordinator.state().getPhase());
     }
 
+    @Test public void manualIntroReplaySurvivesSubtitleReloadButNotFreshReplay() {
+        Fixture f = new Fixture();
+        f.start();
+        f.coordinator.setOpening(30_000);
+        f.flow.dispatch(PlaybackInput.seek(12_000));
+        f.engine.emit(EnginePhase.READY, 12_000);
+        f.flow.dispatch(PlaybackInput.subtitle(new Sub()));
+        f.resolve();
+        assertEquals(12_000, f.engine.request.getStartPosition());
+        assertTrue(f.coordinator.isOpeningSuppressed());
+        assertTrue(f.coordinator.replay());
+        f.resolve();
+        assertEquals(30_000, f.engine.request.getStartPosition());
+        assertFalse(f.coordinator.isOpeningSuppressed());
+    }
+
     @Test public void playingSubtitleReloadKeepsPositionAndSpeed() {
         Fixture f = new Fixture();
         f.start();
