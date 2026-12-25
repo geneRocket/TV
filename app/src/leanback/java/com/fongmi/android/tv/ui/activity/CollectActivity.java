@@ -21,6 +21,7 @@ import androidx.viewbinding.ViewBinding;
 import androidx.viewpager.widget.ViewPager;
 
 import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.Constant;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.Collect;
@@ -33,12 +34,14 @@ import com.fongmi.android.tv.model.SiteViewModel;
 import com.fongmi.android.tv.ui.base.BaseActivity;
 import com.fongmi.android.tv.ui.fragment.CollectFragment;
 import com.fongmi.android.tv.ui.presenter.CollectPresenter;
+import com.fongmi.android.tv.utils.PaginationState;
 import com.fongmi.android.tv.utils.PauseExecutor;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.fongmi.android.tv.utils.Util;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -49,6 +52,7 @@ import java.util.Objects;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class CollectActivity extends BaseActivity {
 
@@ -70,6 +74,8 @@ public class CollectActivity extends BaseActivity {
     private boolean mPagerDirty;
     private boolean mFlushScheduled;
     private boolean mResumed;
+    private boolean mSearchFinished;
+    private final Runnable mSearchTimeout = () -> finishSearch(mSearchToken, true);
     private final Observer<Result> mSearchObserver = result -> {
         if (!isFinishing() && !isDestroyed() && isCurrentSearchResult(result)) enqueueResult(result.getList());
     };
@@ -136,7 +142,7 @@ public class CollectActivity extends BaseActivity {
     }
 
     private boolean isCurrentSearchResult(Result result) {
-        return mSearchToken != null && result != null
+        return !mSearchFinished && mSearchToken != null && result != null
                 && TextUtils.equals(result.getKeyword(), getKeyword().trim())
                 && TextUtils.equals(result.getRequestToken(), mSearchToken);
     }
@@ -171,6 +177,7 @@ public class CollectActivity extends BaseActivity {
         mPendingResults.clear();
         App.removeCallbacks(mFlushResults);
         mSearchToken = SearchRequestToken.next("collect");
+        mSearchFinished = false;
         mPagerDirty = false;
         mFlushScheduled = false;
         Collect all = Collect.all();
@@ -182,14 +189,27 @@ public class CollectActivity extends BaseActivity {
         mBinding.recycler.setSelectedPosition(0);
         mBinding.pager.setCurrentItem(0, false);
         mBinding.result.setText(getString(R.string.collect_result, getKeyword()));
-        if (TextUtils.isEmpty(getKeyword().trim()) || mSites.isEmpty()) return;
+        if (TextUtils.isEmpty(getKeyword().trim()) || mSites.isEmpty()) {
+            mSearchFinished = true;
+            showEmptyIfFinished();
+            return;
+        }
         // LiveData replays only the last value after STOP. Buffer every in-flight batch
         // until the result page resumes, and detach the observer in stop().
         mViewModel.search().observeForever(mSearchObserver);
         mExecutor = new PauseExecutor(Math.min(10, ThreadPools.searchConcurrency()), Math.max(1, mSites.size()));
         String keyword = getKeyword().trim();
         String token = mSearchToken;
-        for (Site site : mSites) mSearchTasks.add(mExecutor.submit(() -> search(site, keyword, token)));
+        AtomicInteger remaining = new AtomicInteger(mSites.size());
+        for (Site site : mSites) mSearchTasks.add(mExecutor.submit(() -> {
+            try {
+                search(site, keyword, token);
+            } finally {
+                // Search results are posted to the same main queue before this completion.
+                if (remaining.decrementAndGet() == 0) App.post(() -> finishSearch(token, false));
+            }
+        }));
+        scheduleSearchTimeout();
     }
 
     private void addCollect(List<Vod> items) {
@@ -204,6 +224,7 @@ public class CollectActivity extends BaseActivity {
     private void enqueueResult(List<Vod> items) {
         if (items == null || items.isEmpty()) return;
         mPendingResults.add(items);
+        scheduleSearchTimeout();
         if (!mResumed || mFlushScheduled) return;
         mFlushScheduled = true;
         App.post(mFlushResults, mCollectMap.size() == 1 ? FIRST_RESULT_DELAY : RESULT_FLUSH_DELAY);
@@ -218,19 +239,23 @@ public class CollectActivity extends BaseActivity {
         Map<String, List<Vod>> siteAdded = new LinkedHashMap<>();
         String allKey = Collect.all().getSite().getKey();
         for (List<Vod> items : batches) {
-            if (items.isEmpty()) continue;
-            String siteKey = items.get(0).getSiteKey();
-            allAdded.addAll(items);
-            siteAdded.computeIfAbsent(siteKey, k -> new ArrayList<>()).addAll(items);
+            for (Vod item : items) {
+                if (item == null || TextUtils.isEmpty(item.getSiteKey()) || allKey.equals(item.getSiteKey())) continue;
+                siteAdded.computeIfAbsent(item.getSiteKey(), k -> new ArrayList<>()).add(item);
+            }
         }
-        boolean allChanged = false;
-        if (!allAdded.isEmpty()) allChanged = appendCollect(allKey, allAdded);
         for (Map.Entry<String, List<Vod>> entry : siteAdded.entrySet()) {
             String key = entry.getKey();
-            List<Vod> items = entry.getValue();
-            if (getCollect(key) == null) addCollect(items);
+            Collect existing = getCollect(key);
+            List<Vod> items = PaginationState.newItems(existing == null ? Collections.emptyList() : existing.getList(),
+                    entry.getValue(), Vod::getVodId);
+            entry.setValue(items);
+            if (items.isEmpty()) continue;
+            allAdded.addAll(items);
+            if (existing == null) addCollect(items);
             else appendCollect(key, items);
         }
+        boolean allChanged = !allAdded.isEmpty() && appendCollect(allKey, allAdded);
         for (Fragment fragment : getSupportFragmentManager().getFragments()) {
             if (!(fragment instanceof CollectFragment)) continue;
             CollectFragment target = (CollectFragment) fragment;
@@ -322,7 +347,31 @@ public class CollectActivity extends BaseActivity {
         }
     }
 
+    private void scheduleSearchTimeout() {
+        if (mResumed && !mSearchFinished && mSearchToken != null) App.post(mSearchTimeout, 2L * Constant.TIMEOUT_VOD);
+    }
+
+    private void finishSearch(String token, boolean expired) {
+        if (token == null || !token.equals(mSearchToken) || mSearchFinished) return;
+        mSearchFinished = true;
+        App.removeCallbacks(mSearchTimeout);
+        mViewModel.search().removeObserver(mSearchObserver);
+        if (expired) mViewModel.cancelSearch(token);
+        else mViewModel.finishSearch(token);
+        releaseWorkers();
+        App.removeCallbacks(mFlushResults);
+        flushResults();
+        showEmptyIfFinished();
+    }
+
+    private void showEmptyIfFinished() {
+        if (mResumed && mSearchFinished && mCollectMap.size() == 1 && !isFinishing() && !isDestroyed()) {
+            mBinding.result.setText(getString(R.string.collect_result, getKeyword()) + " · " + getString(R.string.no_results));
+        }
+    }
+
     private void stop() {
+        App.removeCallbacks(mSearchTimeout);
         App.removeCallbacks(mFlushResults);
         mPendingResults.clear();
         mFlushScheduled = false;
@@ -331,6 +380,10 @@ public class CollectActivity extends BaseActivity {
             mViewModel.cancelSearch(mSearchToken);
         }
         mSearchToken = null;
+        releaseWorkers();
+    }
+
+    private void releaseWorkers() {
         for (Future<?> task : mSearchTasks) task.cancel(true);
         mSearchTasks.clear();
         if (mExecutor == null) return;
@@ -369,12 +422,15 @@ public class CollectActivity extends BaseActivity {
         super.onResume();
         mResumed = true;
         if (!mPendingResults.isEmpty()) flushResults();
+        showEmptyIfFinished();
+        scheduleSearchTimeout();
         if (mExecutor != null) mExecutor.resume();
     }
 
     @Override
     protected void onPause() {
         mResumed = false;
+        App.removeCallbacks(mSearchTimeout);
         App.removeCallbacks(mFlushResults);
         mFlushScheduled = false;
         super.onPause();
