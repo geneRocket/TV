@@ -40,6 +40,25 @@ public class VodSourceSwitchStateTest {
         assertSame(first, state.findTargetFlag(Arrays.asList(null, flag(), first)));
     }
 
+    @Test public void skipWrongSingleEpisodeAndUseMatchingPartialCatalog() {
+        VodSourceSwitchState state = new VodSourceSwitchState();
+        state.search("第一季第3集", flag("第一季第3集"));
+        state.startLoading();
+        Flag matching = flag("S01E02", "S01E03");
+        assertSame(matching, state.findTargetFlag(Arrays.asList(flag("S02E03"), flag("第4集"), matching)));
+        state.search("第3集", matching);
+        state.startLoading();
+        Flag partial = flag("EP03");
+        assertSame(partial, state.findTargetFlag(Collections.singletonList(partial)));
+    }
+
+    @Test public void unnumberedMovieCannotJumpToAnEpisodeList() {
+        VodSourceSwitchState state = new VodSourceSwitchState();
+        state.search("正片", flag("正片"));
+        state.startLoading();
+        assertNull(state.findTargetFlag(Collections.singletonList(flag("预告", "正片"))));
+    }
+
     private static Flag flag(String... names) {
         Flag flag = new Flag();
         for (String name : names) {
