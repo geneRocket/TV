@@ -66,10 +66,14 @@ public class DynamicVolumeAudioProcessor extends BaseAudioProcessor {
 
     @Override
     public void queueInput(ByteBuffer inputBuffer) {
+        ByteBuffer outputBuffer = replaceOutputBuffer(inputBuffer.remaining());
+        gain = processPcm(inputBuffer, outputBuffer, gain, Setting.getLoudness(), Setting.getVolumeScale(), getVolume());
+    }
+
+    /** Consumes the input slice and returns the limiter gain for the next buffer. */
+    static double processPcm(ByteBuffer inputBuffer, ByteBuffer outputBuffer, double gain,
+                             double maxVolume, double volumeScale, double volumeRatio) {
         double currentVolume = calculateRms(inputBuffer);
-        double maxVolume = Setting.getLoudness();
-        double volumeScale = Setting.getVolumeScale();
-        double volumeRatio = getVolume();
         if (currentVolume != 0 && volumeRatio > 0 && volumeScale > 0) {
             if (gain <= 0D && maxVolume > 0D) gain = TARGET_GAIN;
             double maxGain = maxVolume / (currentVolume * volumeRatio * volumeScale);
@@ -81,7 +85,8 @@ public class DynamicVolumeAudioProcessor extends BaseAudioProcessor {
             }
             gain = Math.min(gain, maxGain);
         }
-        applyGain(inputBuffer, gain * volumeScale);
+        applyGain(inputBuffer, outputBuffer, gain * volumeScale);
+        return gain;
     }
 
     private static double calculateRms(ByteBuffer inputBuffer) {
@@ -96,11 +101,10 @@ public class DynamicVolumeAudioProcessor extends BaseAudioProcessor {
         return Math.sqrt(sum / samples);
     }
 
-    private void applyGain(ByteBuffer inputBuffer, double gain) {
+    private static void applyGain(ByteBuffer inputBuffer, ByteBuffer outputBuffer, double gain) {
         final int position = inputBuffer.position();
         final int limit = inputBuffer.limit();
         final int end = position + ((limit - position) / 2) * 2;
-        ByteBuffer outputBuffer = replaceOutputBuffer(limit - position);
         // Preserve the original PCM bytes when no attenuation is needed.
         if (gain == 1D && inputBuffer.order() == outputBuffer.order()) {
             outputBuffer.put(inputBuffer);
@@ -117,7 +121,7 @@ public class DynamicVolumeAudioProcessor extends BaseAudioProcessor {
         outputBuffer.flip();
     }
 
-    private short saturateToShort(double value) {
+    private static short saturateToShort(double value) {
         long rounded = Math.round(value);
         if (rounded > Short.MAX_VALUE) return Short.MAX_VALUE;
         if (rounded < Short.MIN_VALUE) return Short.MIN_VALUE;
