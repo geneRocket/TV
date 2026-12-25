@@ -38,6 +38,41 @@ public class VodDetailPresenterTest {
             assertEquals(!collect&&!failed&&name?1:0,h.recovered);
         }
     }
+    @Test public void timeoutInvalidatesLateDetailAndAdvancesOnlyOnce() {
+        Harness h = new Harness();
+        h.switching = true;
+        VodDetailPresenter page = new VodDetailPresenter(h);
+        page.request();
+        String old = page.token();
+        page.sourceTimedOut();
+        page.sourceTimedOut();
+        page.accept(result("site", "video", old, true, ""));
+        assertEquals(0, h.renders);
+        assertEquals(1, h.cancelled);
+        assertEquals(1, h.cleared);
+        assertEquals(1, h.resumed);
+        assertEquals(1, h.continued);
+        page.request();
+        page.accept(result("site", "video", page.token(), true, ""));
+        assertEquals(1, h.renders);
+    }
+
+    @Test public void replayedDetailAndLateTimeoutCannotReplaceAcceptedEpisode() {
+        Harness h = new Harness();
+        h.switching = true;
+        VodDetailPresenter page = new VodDetailPresenter(h);
+        page.request();
+        String token = page.token();
+        Result delivered = result("site", "video", token, true, "");
+        page.accept(delivered);
+        page.accept(delivered);
+        page.sourceTimedOut();
+        assertEquals(token, page.token());
+        assertEquals(1, h.renders);
+        assertEquals(0, h.continued);
+        assertEquals(0, h.cancelled);
+    }
+
     private static Result result(String key,String video,String token,boolean content,String message) {
         Result result=new Result() {
             @Override public String getKey(){return key;}
