@@ -88,6 +88,7 @@ public class Action implements Process {
                 case "seek_fwd": player.seekTo(15000); break;
                 case "speed_up": player.addSpeed(0.25f); break;
                 case "speed_down": player.subSpeed(0.25f); break;
+                case "speed_reset": player.setSpeed(1.0f); break;
                 case "sub_delay_minus":
                     if (player.supportsSubtitleDelay()) {
                         long delay = player.addSubtitleDelay(-500);
@@ -98,6 +99,12 @@ public class Action implements Process {
                     if (player.supportsSubtitleDelay()) {
                         long delay = player.addSubtitleDelay(500);
                         Notify.show(String.format(Locale.US, "字幕时间轴: %+.1fs", delay / 1000.0));
+                    }
+                    break;
+                case "sub_delay_reset":
+                    if (player.supportsSubtitleDelay()) {
+                        player.resetSubtitleDelay();
+                        Notify.show("字幕时间轴: 0.0s");
                     }
                     break;
             }
