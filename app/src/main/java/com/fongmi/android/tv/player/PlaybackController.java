@@ -427,7 +427,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     }
 
     public List<MediaChapter> getChapters() {
-        return engines.mpv() != null ? engines.mpv().getChapters() : Collections.emptyList();
+        return engines.getChapters();
     }
 
     public boolean isPlaying() {

@@ -39,32 +39,42 @@ final class MpvHttpBridge extends NanoHTTPD {
         return "http://127.0.0.1:" + getListeningPort() + "/" + token + "/" + Base64.getUrlEncoder().withoutPadding().encodeToString(url.getBytes(StandardCharsets.UTF_8));
     }
 
+    String wrapSubtitle(String url) {
+        return "http://127.0.0.1:" + getListeningPort() + "/" + token + "/sub/" + Base64.getUrlEncoder().withoutPadding().encodeToString(url.getBytes(StandardCharsets.UTF_8));
+    }
+
     @Override public Response serve(IHTTPSession session) {
-        String prefix = "/" + token + "/";
-        if (!session.getUri().startsWith(prefix) || session.getMethod() != Method.GET) return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "");
+        String subPrefix = "/" + token + "/sub/";
+        String mediaPrefix = "/" + token + "/";
+        String uri = session.getUri();
+        boolean isSubtitle = uri.startsWith(subPrefix);
+        String prefix = isSubtitle ? subPrefix : mediaPrefix;
+        if (!uri.startsWith(prefix) || session.getMethod() != Method.GET) return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "");
         okhttp3.Response upstream = null;
         try {
-            String target = new String(Base64.getUrlDecoder().decode(session.getUri().substring(prefix.length())), StandardCharsets.UTF_8);
+            String target = new String(Base64.getUrlDecoder().decode(uri.substring(prefix.length())), StandardCharsets.UTF_8);
             okhttp3.HttpUrl url = okhttp3.HttpUrl.parse(target);
             if (url == null) return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Invalid URL");
+            boolean isSameOrigin = sameOrigin(url, origin);
             Request.Builder builder = new Request.Builder().url(url);
             for (Map.Entry<String, String> h : headers.entrySet()) {
-                String name = h.getKey();
-                if (name.equalsIgnoreCase("host") || name.equalsIgnoreCase("range")) continue;
-                if ((name.equalsIgnoreCase("authorization") || name.equalsIgnoreCase("cookie")) && !sameOrigin(url, origin)) continue;
-                builder.header(name, h.getValue());
+                if (!shouldForwardHeader(h.getKey(), isSameOrigin, isSubtitle)) continue;
+                builder.header(h.getKey(), h.getValue());
             }
             String range = session.getHeaders().get("range");
             // libmpv sends an open-ended range even for the initial HLS playlist.
-            if ("bytes=0-".equalsIgnoreCase(range) && M3u8AdFilter.isLikelyM3u8("", target)) range = null;
+            if (!isSubtitle && "bytes=0-".equalsIgnoreCase(range) && M3u8AdFilter.isLikelyM3u8("", target)) range = null;
             if (range != null) builder.header("Range", range);
-            upstream = OkHttp.client().newCall(AuthInterceptor.apply(builder.build(), origin)).execute();
+            Request request = builder.build();
+            if (!isSubtitle || isSameOrigin) request = AuthInterceptor.apply(request, origin);
+            upstream = OkHttp.client().newCall(request).execute();
             // Some HLS endpoints have no playlist extension; identify them by response MIME.
-            if ("bytes=0-".equalsIgnoreCase(range) && upstream.isSuccessful()
+            if (!isSubtitle && "bytes=0-".equalsIgnoreCase(range) && upstream.isSuccessful()
                     && M3u8AdFilter.isLikelyM3u8(upstream.header("Content-Type"), upstream.request().url().toString())) {
                 if (upstream.code() == 206) {
                     upstream.close();
-                    upstream = OkHttp.client().newCall(AuthInterceptor.apply(builder.removeHeader("Range").build(), origin)).execute();
+                    Request retry = builder.removeHeader("Range").build();
+                    upstream = OkHttp.client().newCall(AuthInterceptor.apply(retry, origin)).execute();
                 }
                 range = null;
             }
@@ -73,7 +83,7 @@ final class MpvHttpBridge extends NanoHTTPD {
             String type = upstream.header("Content-Type", "application/octet-stream");
             InputStream stream = body.byteStream();
             long length = body.contentLength();
-            if (upstream.code() == 200 && range == null && M3u8AdFilter.isLikelyM3u8(type, upstream.request().url().toString())) {
+            if (!isSubtitle && upstream.code() == 200 && range == null && M3u8AdFilter.isLikelyM3u8(type, upstream.request().url().toString())) {
                 ByteArrayOutputStream buffer = new ByteArrayOutputStream();
                 byte[] chunk = new byte[8192];
                 int n;
@@ -119,6 +129,14 @@ final class MpvHttpBridge extends NanoHTTPD {
             if (upstream != null) upstream.close();
             return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Upstream request failed");
         }
+    }
+
+    static boolean shouldForwardHeader(String name, boolean sameOrigin, boolean isSubtitle) {
+        if (name == null || name.isEmpty()) return false;
+        if (name.equalsIgnoreCase("host") || name.equalsIgnoreCase("range")) return false;
+        if (!sameOrigin && (name.equalsIgnoreCase("authorization") || name.equalsIgnoreCase("cookie"))) return false;
+        if (isSubtitle && !sameOrigin && (name.equalsIgnoreCase("referer") || name.equalsIgnoreCase("origin"))) return false;
+        return true;
     }
 
     private static boolean sameOrigin(okhttp3.HttpUrl a, okhttp3.HttpUrl b) {

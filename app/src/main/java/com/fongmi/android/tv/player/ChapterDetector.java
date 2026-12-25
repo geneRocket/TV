@@ -1,5 +1,9 @@
 package com.fongmi.android.tv.player;
 
+import androidx.media3.common.Metadata;
+import androidx.media3.extractor.metadata.id3.ChapterFrame;
+import androidx.media3.extractor.metadata.id3.TextInformationFrame;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -7,6 +11,7 @@ import com.google.gson.JsonParser;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -46,6 +51,37 @@ public final class ChapterDetector {
         } catch (RuntimeException ignored) {
             return Collections.emptyList();
         }
+    }
+
+    public static List<MediaChapter> parseExoChapters(Metadata metadata, long durationMs) {
+        if (metadata == null || metadata.length() == 0) return Collections.emptyList();
+        List<MediaChapter> chapters = new ArrayList<>();
+        for (int i = 0; i < metadata.length(); i++) {
+            Metadata.Entry entry = metadata.get(i);
+            if (!(entry instanceof ChapterFrame)) continue;
+            ChapterFrame frame = (ChapterFrame) entry;
+            long start = Math.max(0L, frame.startTimeMs);
+            long end = frame.endTimeMs >= start ? frame.endTimeMs : Math.max(start, durationMs);
+            String title = extractChapterTitle(frame);
+            chapters.add(new MediaChapter(title, start, end));
+        }
+        if (chapters.size() > 1) {
+            chapters.sort(Comparator.comparingLong(MediaChapter::getStartMs));
+        }
+        return chapters;
+    }
+
+    private static String extractChapterTitle(ChapterFrame frame) {
+        for (int i = 0; i < frame.subFrameCount; i++) {
+            Metadata.Entry sub = frame.getSubFrame(i);
+            if (sub instanceof TextInformationFrame) {
+                TextInformationFrame text = (TextInformationFrame) sub;
+                if (!text.values.isEmpty() && text.values.get(0) != null && !text.values.get(0).trim().isEmpty()) {
+                    return text.values.get(0).trim();
+                }
+            }
+        }
+        return frame.chapterId == null ? "" : frame.chapterId.trim();
     }
 
     public static long findOpeningEndMs(List<MediaChapter> chapters) {

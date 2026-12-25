@@ -4,10 +4,18 @@ import androidx.annotation.NonNull;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.Metadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
+
+import com.fongmi.android.tv.player.ChapterDetector;
+import com.fongmi.android.tv.player.MediaChapter;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.bean.Track;
@@ -27,6 +35,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     private boolean pendingStartSeek;
     private boolean pendingReady;
     private boolean released;
+    private volatile List<MediaChapter> chapters = Collections.emptyList();
 
     public ExoPlayerEngine(PlayerView view, int decode, boolean playWithOthers, boolean tunnel) {
         this.view = view;
@@ -50,6 +59,10 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         return player;
     }
 
+    public List<MediaChapter> getChapters() {
+        return chapters;
+    }
+
     @Override
     public void prepare(EngineRequest request, Listener listener) {
         requireActive();
@@ -59,6 +72,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         this.phase = EnginePhase.PREPARING;
         this.pendingStartSeek = requestedStartPosition > 0;
         this.pendingReady = true;
+        this.chapters = Collections.emptyList();
         MediaItem item = ExoUtil.getMediaItem(request.getHeaders(), UrlUtil.uri(request.getUrl()), request.getFormat(), request.getDrm(), request.getSubtitles(), decode, request.isForceLive());
         player.setPlayWhenReady(request.isPlayWhenReady());
         player.setMediaItem(item, request.getStartPosition());
@@ -88,6 +102,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         if (released) return;
         pendingStartSeek = false;
         pendingReady = false;
+        chapters = Collections.emptyList();
         phase = EnginePhase.STOPPED;
         player.stop();
         player.clearMediaItems();
@@ -168,6 +183,29 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
             phase = player.isPlaying() ? EnginePhase.READY : EnginePhase.PAUSED;
             emit(null);
         }
+    }
+
+    @Override
+    public void onMetadata(@NonNull Metadata metadata) {
+        List<MediaChapter> parsed = ChapterDetector.parseExoChapters(metadata, Math.max(0L, player.getDuration()));
+        if (parsed.isEmpty()) return;
+        if (chapters.isEmpty()) {
+            chapters = parsed;
+            return;
+        }
+        List<MediaChapter> merged = new ArrayList<>(chapters);
+        for (MediaChapter candidate : parsed) {
+            boolean exists = false;
+            for (MediaChapter existing : merged) {
+                if (existing.getStartMs() == candidate.getStartMs() && existing.getTitle().equals(candidate.getTitle())) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists) merged.add(candidate);
+        }
+        merged.sort((a, b) -> Long.compare(a.getStartMs(), b.getStartMs()));
+        chapters = merged;
     }
 
     @Override

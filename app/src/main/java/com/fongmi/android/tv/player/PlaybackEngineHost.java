@@ -39,6 +39,11 @@ public final class PlaybackEngineHost implements AutoCloseable {
     public IjkVideoView ijk() { return ijk; }
     public ExoPlayer exo() { return engine instanceof ExoPlayerEngine ? ((ExoPlayerEngine) engine).player() : null; }
     public MpvPlayerEngine mpv() { return engine instanceof MpvPlayerEngine ? (MpvPlayerEngine) engine : null; }
+    public java.util.List<MediaChapter> getChapters() {
+        if (engine instanceof MpvPlayerEngine) return ((MpvPlayerEngine) engine).getChapters();
+        if (engine instanceof ExoPlayerEngine) return ((ExoPlayerEngine) engine).getChapters();
+        return java.util.Collections.emptyList();
+    }
     public void setScale(int scale) { if (engine instanceof MpvPlayerEngine) ((MpvPlayerEngine) engine).setScale(scale); }
     public int type() { return type; }
     public int decode() { return decode; }

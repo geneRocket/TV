@@ -143,8 +143,10 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
             if (opening > 0 && position > 0 && position < opening) {
                 port.seekPresentation(opening);
                 coordinator.seekTo(opening);
+                port.onAutoSkip(true, opening);
             } else if (ending > 0 && duration > 0 && position >= duration - ending && generation != markerGeneration) {
                 markerGeneration = generation;
+                port.onAutoSkip(false, duration - ending);
                 navigate(true);
             }
         });

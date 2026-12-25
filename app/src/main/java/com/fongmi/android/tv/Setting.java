@@ -145,12 +145,27 @@ public class Setting {
         return getBuffer() * 64 * 1024 * 1024;
     }
 
+    private static final java.util.Set<Runnable> AUDIO_LISTENERS = new java.util.concurrent.CopyOnWriteArraySet<>();
+
+    public static void addAudioListener(Runnable listener) {
+        if (listener != null) AUDIO_LISTENERS.add(listener);
+    }
+
+    public static void removeAudioListener(Runnable listener) {
+        if (listener != null) AUDIO_LISTENERS.remove(listener);
+    }
+
+    private static void notifyAudioListeners() {
+        for (Runnable listener : AUDIO_LISTENERS) listener.run();
+    }
+
     public static float getVolumeScale() {
         return Math.min(Math.max(Prefers.getFloat("volume_scale", 1.0f), 0f), 1f);
     }
 
     public static void putVolumeScale(float value) {
         getEditor().putFloat("volume_scale", Math.min(Math.max(value, 0f), 1f)).apply();
+        notifyAudioListeners();
     }
 
     public static int getLoudness() {
@@ -159,6 +174,7 @@ public class Setting {
 
     public static void putLoudness(int value) {
         getEditor().putInt("loudness", value).apply();
+        notifyAudioListeners();
     }
 
     public static float getPlaySpeed() {

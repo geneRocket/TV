@@ -227,6 +227,9 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 if (!moved) Notify.show(next ? R.string.error_play_next : R.string.error_play_prev);
             }
             @Override public void saveBeforeStop() { saveHistoryNow(); }
+            @Override public void onAutoSkip(boolean opening, long positionMs) {
+                Notify.show(opening ? "已跳过片头" : "已跳过片尾");
+            }
             @Override public void finish() { VideoActivity.this.finish(); }
         }, MainThreadExecutor.get());
         mPlaybackFlow.installRecovery(new RecoveryPort(), com.fongmi.android.tv.utils.AppTaskScheduler.get());
@@ -269,10 +272,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private Runnable mR6;
     private com.fongmi.android.tv.player.vod.SourceSwitchCarryOver mCarryOver;
     private long mPendingSubtitleDelayMs;
-    private long mFlagStartMs;
-    private long mLastSeekMs;
-    private boolean mHasPlayedReady;
-    private int mBufferCount;
+    private final com.fongmi.android.tv.player.vod.VodHealthTracker mHealthTracker = new com.fongmi.android.tv.player.vod.VodHealthTracker();
     private Clock mClock;
     private PiP mPiP;
 
@@ -1733,20 +1733,12 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             case RESOLVING:
             case BUFFERING:
                 renderPlaybackProgress();
-                if (mHasPlayedReady && System.currentTimeMillis() - mLastSeekMs >= 3_000L && ++mBufferCount == 3) {
-                    mBufferCount = 0;
-                    Flag flag = getFlag();
-                    if (flag != null) {
-                        com.fongmi.android.tv.player.SourceHealthRegistry.get().recordFlagBufferPenalty(getKey(), flag.getFlag(), mPlayers.getUrl());
-                    }
-                }
+                Flag bufferingFlag = getFlag();
+                mHealthTracker.onBuffering(getKey(), bufferingFlag == null ? null : bufferingFlag.getFlag(), mPlayers.getUrl());
                 break;
             case PREPARING:
                 setPlayerView();
-                mFlagStartMs = System.currentTimeMillis();
-                mHasPlayedReady = false;
-                mBufferCount = 0;
-                mLastSeekMs = 0L;
+                mHealthTracker.onPreparing();
                 setInitTrack(true);
                 setTrackVisible(false);
                 mClock.setCallback(this);
@@ -1772,15 +1764,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 mBinding.display.titleLayout.setVisibility(View.GONE);
                 clearPlaybackTimeout();
                 stopSearch();
-                mHasPlayedReady = true;
-                mBufferCount = 0;
-                if (mFlagStartMs > 0) {
-                    Flag flag = getFlag();
-                    if (flag != null) {
-                        com.fongmi.android.tv.player.SourceHealthRegistry.get().recordFlagSuccess(getKey(), flag.getFlag(), System.currentTimeMillis() - mFlagStartMs, mPlayers.getUrl());
-                    }
-                    mFlagStartMs = 0L;
-                }
+                Flag readyFlag = getFlag();
+                mHealthTracker.onReady(getKey(), readyFlag == null ? null : readyFlag.getFlag(), mPlayers.getUrl());
                 mBroken.clear();
                 checkRotate();
                 setMetadata();
@@ -1889,16 +1874,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void markBrokenCurrent(ErrorEvent event) {
         if (event == null || (!event.isUrl() && !event.isExtract() && !event.isTimeout())) return;
-        com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
         Flag flag = getFlag();
-        if (flag != null) health.recordFlagFailure(getKey(), flag.getFlag(), mPlayers.getUrl());
-        if (flag == null || !health.hasHealthyFlag(getKey(), mPage.flags())) {
-            health.recordFailure(getKey());
-        }
-        mFlagStartMs = 0L;
-        mLastSeekMs = 0L;
-        mHasPlayedReady = false;
-        mBufferCount = 0;
+        mHealthTracker.onFailure(getKey(), flag == null ? null : flag.getFlag(), mPlayers.getUrl(), mPage.flags());
         String key = getBrokenKey();
         if (!TextUtils.isEmpty(key)) mBroken.add(key);
     }
@@ -2289,8 +2266,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             updateRecommendationReadiness();
             return;
         }
-        mLastSeekMs = System.currentTimeMillis();
-        mBufferCount = 0;
+        mHealthTracker.onSeek();
         // Seeking preserves the engine's play intent, including while buffering.
         mPlaybackFlow.dispatch(PlaybackInput.seek(mSeekGesture.commit(mPlayers.getPosition(), mPlayers.getDuration(), time)));
         if (isBuffering()) renderPlaybackProgress();

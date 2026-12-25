@@ -1,6 +1,9 @@
 package com.fongmi.android.tv.player.engine;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Rect;
 import android.media.AudioManager;
 import android.os.Handler;
@@ -8,6 +11,7 @@ import android.os.Looper;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 
+import androidx.core.content.ContextCompat;
 import androidx.media3.common.C;
 
 import com.fongmi.android.tv.Setting;
@@ -47,37 +51,46 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     private String cachedChapterJson = "";
     private long cachedChapterDuration = -1L;
     private List<MediaChapter> cachedChapters = Collections.emptyList();
-    private final Runnable refreshAudio = new Runnable() {
-        @Override public void run() {
-            if (released) return;
-            int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-            double systemVolume = max == 0 ? 0 : audio.getStreamVolume(AudioManager.STREAM_MUSIC) / (double) max;
-            double playerVolume = Setting.getVolumeScale();
-            int loudness = Setting.getLoudness();
-            double volume = MpvAudio.volume(loudness, systemVolume, playerVolume);
-            double threshold = MpvAudio.threshold(loudness, systemVolume, playerVolume);
-            if (volume != lastVolume) {
-                // mpv's software volume is cubic; the existing setting is linear.
-                mpv.setPropertyDouble("volume", 100 * Math.cbrt(volume));
-                lastVolume = volume;
-            }
-            if (Math.abs(threshold - lastThreshold) > 0.0005) {
-                String filter = threshold >= 0.9999 ? "" : String.format(Locale.US,
-                        "lavfi=[acompressor=threshold=%.8f:ratio=20:knee=1:detection=rms:attack=0.01:release=250]", threshold);
-                int result = mpv.commandWithResult(new String[]{"set", "af", filter});
-                if (result < 0) {
-                    android.util.Log.e("MpvPlayerEngine", "Unable to set loudness filter: " + result);
-                } else {
-                    lastThreshold = threshold;
-                }
-            }
-            main.postDelayed(this, phase == EnginePhase.READY ? 500 : 2000);
+    private static final String ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION";
+    private final Context appContext;
+    private boolean audioReceiverRegistered;
+    private final Runnable refreshAudio = this::applyAudio;
+    private final Runnable onAudioSettingChanged = () -> main.post(this::applyAudio);
+    private final BroadcastReceiver volumeReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (ACTION_VOLUME_CHANGED.equals(intent.getAction())) applyAudio();
         }
     };
+
+    private void applyAudio() {
+        if (released) return;
+        int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        double systemVolume = max == 0 ? 0 : audio.getStreamVolume(AudioManager.STREAM_MUSIC) / (double) max;
+        double playerVolume = Setting.getVolumeScale();
+        int loudness = Setting.getLoudness();
+        double volume = MpvAudio.volume(loudness, systemVolume, playerVolume);
+        double threshold = MpvAudio.threshold(loudness, systemVolume, playerVolume);
+        if (volume != lastVolume) {
+            // mpv's software volume is cubic; the existing setting is linear.
+            mpv.setPropertyDouble("volume", 100 * Math.cbrt(volume));
+            lastVolume = volume;
+        }
+        if (Math.abs(threshold - lastThreshold) > 0.0005) {
+            String filter = threshold >= 0.9999 ? "" : String.format(Locale.US,
+                    "lavfi=[acompressor=threshold=%.8f:ratio=20:knee=1:detection=rms:attack=0.01:release=250]", threshold);
+            int result = mpv.commandWithResult(new String[]{"set", "af", filter});
+            if (result < 0) {
+                android.util.Log.e("MpvPlayerEngine", "Unable to set loudness filter: " + result);
+            } else {
+                lastThreshold = threshold;
+            }
+        }
+    }
 
     public MpvPlayerEngine(SurfaceView view, int decode) {
         this.view = view;
         this.decode = decode;
+        this.appContext = view.getContext().getApplicationContext();
         audio = (AudioManager) view.getContext().getSystemService(Context.AUDIO_SERVICE);
         mpv = MPVLib.create(view.getContext());
         if (mpv == null) throw new IllegalStateException("Could not create mpv");
@@ -111,10 +124,27 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             mpv.observeProperty("chapter-list", MPVLib.MpvFormat.MPV_FORMAT_STRING);
             view.getHolder().addCallback(this);
             if (view.getHolder().getSurface().isValid()) surfaceCreated(view.getHolder());
+            Setting.addAudioListener(onAudioSettingChanged);
+            try {
+                ContextCompat.registerReceiver(appContext, volumeReceiver, new IntentFilter(ACTION_VOLUME_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED);
+                audioReceiverRegistered = true;
+            } catch (RuntimeException ignored) {
+            }
             main.post(refreshAudio);
         } catch (RuntimeException error) {
+            Setting.removeAudioListener(onAudioSettingChanged);
+            unregisterVolumeReceiver();
             mpv.destroy();
             throw error;
+        }
+    }
+
+    private void unregisterVolumeReceiver() {
+        if (!audioReceiverRegistered) return;
+        audioReceiverRegistered = false;
+        try {
+            appContext.unregisterReceiver(volumeReceiver);
+        } catch (IllegalArgumentException ignored) {
         }
     }
 
@@ -252,6 +282,8 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     @Override public void release() {
         if (released) return;
         released = true;
+        Setting.removeAudioListener(onAudioSettingChanged);
+        unregisterVolumeReceiver();
         main.removeCallbacksAndMessages(null);
         view.getHolder().removeCallback(this);
         mpv.removeObserver(this);
@@ -342,10 +374,10 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             String url = sub.getUrl();
             if (url.startsWith("http://") || url.startsWith("https://")) {
                 if (bridge == null) {
-                    try { bridge = new MpvHttpBridge(url, request.getHeaders()); }
+                    try { bridge = new MpvHttpBridge(url, Collections.emptyMap()); }
                     catch (java.io.IOException ignored) { }
                 }
-                if (bridge != null) url = bridge.wrap(url);
+                if (bridge != null) url = bridge.wrapSubtitle(url);
             }
             int result = mpv.commandWithResult(new String[]{"sub-add", url, select ? "select" : "auto", sub.getName(), sub.getLang()});
             if (select && result >= 0) selected = true;

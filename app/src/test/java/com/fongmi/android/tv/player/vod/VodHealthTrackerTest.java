@@ -1,0 +1,54 @@
+package com.fongmi.android.tv.player.vod;
+
+import com.fongmi.android.tv.bean.Flag;
+import com.fongmi.android.tv.player.SourceHealthRegistry;
+
+import org.junit.Test;
+
+import java.util.Collections;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public class VodHealthTrackerTest {
+
+    @Test
+    public void bufferingPenaltyDebouncesAndRespectsSeekGracePeriod() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        String site = "vod-health-site";
+        String flag = "line-buf";
+        String url = "https://buf-tracker.example/v.m3u8";
+        VodHealthTracker tracker = new VodHealthTracker(registry);
+
+        tracker.onPreparing(1_000L);
+        assertFalse(tracker.onBuffering(site, flag, url, 2_000L));
+        tracker.onReady(site, flag, url, 1_200L);
+        long before = registry.flagScoreRank(site, flag);
+
+        tracker.onSeek(2_000L);
+        assertFalse(tracker.onBuffering(site, flag, url, 3_000L));
+        assertFalse(tracker.onBuffering(site, flag, url, 4_000L));
+        assertFalse(tracker.onBuffering(site, flag, url, 4_500L));
+
+        assertFalse(tracker.onBuffering(site, flag, url, 6_000L));
+        assertFalse(tracker.onBuffering(site, flag, url, 6_500L));
+        assertTrue(tracker.onBuffering(site, flag, url, 7_000L));
+        assertTrue(registry.flagScoreRank(site, flag) > before);
+    }
+
+    @Test
+    public void failureResetsStateAndRecordsSiteFailureWhenNoHealthyFlag() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        String site = "vod-health-fail-site";
+        VodHealthTracker tracker = new VodHealthTracker(registry);
+        int initialFailures = registry.failures(site);
+
+        tracker.onPreparing(100L);
+        tracker.onReady(site, "only", "https://fail-tracker.example/v.m3u8", 200L);
+        tracker.onFailure(site, "only", "https://fail-tracker.example/v.m3u8", Collections.<Flag>emptyList());
+
+        assertEquals(initialFailures + 1, registry.failures(site));
+        assertFalse(tracker.onBuffering(site, "only", "https://fail-tracker.example/v.m3u8", 10_000L));
+    }
+}

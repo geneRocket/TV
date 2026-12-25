@@ -209,10 +209,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public boolean wantsPlayback() { return mPlaybackCoordinator == null || mPlaybackCoordinator.wantsPlayback(); }
 
         @Override public void beginPreparing() {
-            mFlagStartMs = System.currentTimeMillis();
-            mHasPlayedReady = false;
-            mBufferCount = 0;
-            mLastSeekMs = 0L;
+            mHealthTracker.onPreparing();
             setInitTrack(true);
             setTrackVisible(false);
             mClock.setCallback(VideoActivity.this);
@@ -224,15 +221,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void clearPlaybackTimeout() { VideoActivity.this.clearPlaybackTimeout(); }
         @Override public void updateMetadata() { setMetadata(); }
         @Override public void clearBrokenSources() {
-            mHasPlayedReady = true;
-            mBufferCount = 0;
-            if (mFlagStartMs > 0) {
-                Flag flag = getFlag();
-                if (flag != null) {
-                    com.fongmi.android.tv.player.SourceHealthRegistry.get().recordFlagSuccess(getKey(), flag.getFlag(), System.currentTimeMillis() - mFlagStartMs, mPlayers.getUrl());
-                }
-                mFlagStartMs = 0L;
-            }
+            Flag flag = getFlag();
+            mHealthTracker.onReady(getKey(), flag == null ? null : flag.getFlag(), mPlayers.getUrl());
             mSourceCandidates.clearBroken();
         }
         @Override public void hideProgress() { VideoActivity.this.hideProgress(); }
@@ -623,10 +613,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private final TvVodSourceCandidates mSourceCandidates = new TvVodSourceCandidates();
     private final Runnable mQuickFlush = this::flushQuickItems;
     private boolean mQuickFlushScheduled;
-    private long mFlagStartMs;
-    private long mLastSeekMs;
-    private boolean mHasPlayedReady;
-    private int mBufferCount;
+    private final com.fongmi.android.tv.player.vod.VodHealthTracker mHealthTracker = new com.fongmi.android.tv.player.vod.VodHealthTracker();
     private final VodDetailPresenter mDetail = new VodDetailPresenter(new DetailPort());
     private final PlaybackSeekGesture mSeekGesture = new PlaybackSeekGesture();
     private final TvVodPlaybackNavigation mPlaybackNavigation = new TvVodPlaybackNavigation(new NavigationPort());
@@ -2246,13 +2233,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             case BUFFERING:
                 if (mPlaybackCoordinator.wantsPlayback()) {
                     mPlaybackState.onBuffering();
-                    if (mHasPlayedReady && System.currentTimeMillis() - mLastSeekMs >= 3_000L && ++mBufferCount == 3) {
-                        mBufferCount = 0;
-                        Flag flag = getFlag();
-                        if (flag != null) {
-                            com.fongmi.android.tv.player.SourceHealthRegistry.get().recordFlagBufferPenalty(getKey(), flag.getFlag(), mPlayers.getUrl());
-                        }
-                    }
+                    Flag bufferingFlag = getFlag();
+                    mHealthTracker.onBuffering(getKey(), bufferingFlag == null ? null : bufferingFlag.getFlag(), mPlayers.getUrl());
                 }
                 else showPausedState();
                 break;
@@ -2537,16 +2519,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void markCurrentSourceBroken() {
-        com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
         Flag flag = getFlag();
-        if (flag != null) health.recordFlagFailure(getKey(), flag.getFlag(), mPlayers.getUrl());
-        if (flag == null || !health.hasHealthyFlag(getKey(), mPage.flags())) {
-            health.recordFailure(getKey());
-        }
-        mFlagStartMs = 0L;
-        mLastSeekMs = 0L;
-        mHasPlayedReady = false;
-        mBufferCount = 0;
+        mHealthTracker.onFailure(getKey(), flag == null ? null : flag.getFlag(), mPlayers.getUrl(), mPage.flags());
         mSourceCandidates.markBroken(getCurrentBrokenKey());
     }
 
@@ -2764,8 +2738,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     @Override
     public void onSeekTo(int time) {
-        mLastSeekMs = System.currentTimeMillis();
-        mBufferCount = 0;
+        mHealthTracker.onSeek();
         mPlaybackFlow.dispatch(PlaybackInput.seek(mSeekGesture.commit(mPlayers.getPosition(), mPlayers.getDuration(), time)));
         mKeyDown.resetTime();
         updateRecommendationReadiness();
