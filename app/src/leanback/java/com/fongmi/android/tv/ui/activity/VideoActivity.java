@@ -349,7 +349,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 mPlaybackFlow.sources().start(sourceSwitchKeyword(), true);
                 return;
             }
-            continueSourceSwitch();
+            if (!mSiteSearch.hasPending()) finishExhaustedSearch();
         }
         @Override public void cancelSearch() { if (mSiteSearch != null) mSiteSearch.cancel(); }
 
@@ -374,7 +374,10 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public boolean earlyThresholdReached() { return mSourceCandidates.shouldAutoFlush(); }
         @Override public void flushCandidates() { flushQuickItems(); }
         @Override public void clearSourceSwitch() { VideoActivity.this.clearSourceSwitch(); }
-        @Override public void empty(boolean automatic) { if (!automatic) Notify.show(R.string.play_switch_empty); }
+        @Override public void empty(boolean automatic) {
+            if (automatic) onSourcesExhausted();
+            else Notify.show(R.string.play_switch_empty);
+        }
     }
 
     private final class DetailPort implements VodDetailPresenter.Port {
@@ -2441,7 +2444,18 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void continueSourceSwitch() {
         if (!isSourceSwitching()) return;
         if (mSourceCandidates.hasItems() && advanceSourceSwitchCandidate()) return;
-        if (!mSiteSearch.hasPending()) clearSourceSwitch();
+        if (!mSiteSearch.hasPending()) finishExhaustedSearch();
+    }
+
+    private void finishExhaustedSearch() {
+        mPlaybackFlow.sources().finish();
+        clearSourceSwitch();
+        onSourcesExhausted();
+    }
+
+    private void onSourcesExhausted() {
+        if (mPlaybackFlow.recovery().isRecovering()) mPlaybackFlow.recovery().reset();
+        Notify.show(R.string.play_switch_empty);
     }
 
     private boolean advanceSourceSwitchCandidate() {
