@@ -451,7 +451,22 @@ public class Result implements Parcelable {
         return result;
     }
 
+    // Spider payloads can contain null placeholders alongside valid items.
+    private static <T> List<T> withoutNulls(List<T> items) {
+        if (items == null) return null;
+        for (T item : items) {
+            if (item != null) continue;
+            List<T> valid = new ArrayList<>(items.size());
+            for (T value : items) if (value != null) valid.add(value);
+            return valid;
+        }
+        return items;
+    }
+
     public Result trans() {
+        types = withoutNulls(types);
+        list = withoutNulls(list);
+        subs = withoutNulls(subs);
         if (Trans.pass()) return this;
         for (Class type : getTypes()) type.trans();
         for (Vod vod : getList()) vod.trans();
