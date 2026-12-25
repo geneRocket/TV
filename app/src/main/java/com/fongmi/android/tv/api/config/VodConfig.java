@@ -303,10 +303,13 @@ public class VodConfig {
         if (success > 0) {
             parseConfig(merged, callback);
         }
-        else if (!TextValues.isEmpty(config.getJson())) checkJson(Json.parse(config.getJson()).getAsJsonObject(), callback);
+        else if (hasUsableCachedConfig(config)) {
+            setPersistCache(false);
+            checkJson(Json.parse(config.getJson()).getAsJsonObject(), callback);
+        }
         else {
             Throwable cause = error == null ? new Throwable("No valid config") : error;
-            ConfigLoadTask.post(() -> callback.error(Notify.getError(R.string.error_config_get, cause)));
+            if (callback != null) ConfigLoadTask.post(() -> callback.error(Notify.getError(R.string.error_config_get, cause)));
         }
     }
 
