@@ -84,7 +84,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     @Override public void pause() {
         requireActive();
         player.pause();
-        if (player.getPlaybackState() == Player.STATE_READY && phase != EnginePhase.PAUSED) {
+        if (acceptsCallbacks() && player.getPlaybackState() == Player.STATE_READY && phase != EnginePhase.PAUSED) {
             phase = EnginePhase.PAUSED;
             emit(null);
         }
@@ -143,16 +143,20 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     @Override
     public void onPlaybackStateChanged(int state) {
         // ExoPlayer follows a fatal error with IDLE. Keep the failure visible until prepare or stop.
-        if (released || phase == EnginePhase.STOPPED || phase == EnginePhase.ERROR) return;
+        if (!acceptsCallbacks()) return;
+        if (state != player.getPlaybackState()) return;
         switch (state) {
             case Player.STATE_IDLE:
-                pendingReady = false;
                 if (phase == EnginePhase.PREPARING) return;
+                pendingReady = false;
                 phase = EnginePhase.IDLE;
                 break;
             case Player.STATE_BUFFERING: phase = EnginePhase.BUFFERING; break;
             case Player.STATE_READY:
+                long expected = sessionId;
                 ensureStartPositionApplied();
+                // A corrective seek may synchronously start buffering or replace the source.
+                if (expected != sessionId || !acceptsCallbacks() || player.getPlaybackState() != Player.STATE_READY) return;
                 if (pendingReady && player.getPlayWhenReady() && player.getPlaybackSuppressionReason() == Player.PLAYBACK_SUPPRESSION_REASON_NONE) return;
                 pendingReady = false;
                 phase = player.isPlaying() ? EnginePhase.READY : EnginePhase.PAUSED;
@@ -168,24 +172,24 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
 
     @Override
     public void onIsPlayingChanged(boolean isPlaying) {
-        if (released || phase == EnginePhase.STOPPED || phase == EnginePhase.ERROR) return;
-        if (isPlaying && pendingReady) {
-            pendingReady = false;
-            phase = EnginePhase.READY;
-            emit(null);
-        } else if (player.getPlaybackState() == Player.STATE_READY) {
-            phase = isPlaying ? EnginePhase.READY : EnginePhase.PAUSED;
-            emit(null);
-        }
+        if (!acceptsCallbacks()) return;
+        if (player.getPlaybackState() != Player.STATE_READY || player.isPlaying() != isPlaying) return;
+        pendingReady = false;
+        phase = isPlaying ? EnginePhase.READY : EnginePhase.PAUSED;
+        emit(null);
     }
 
     @Override
     public void onRenderedFirstFrame() {
-        if (pendingReady && player.getPlaybackState() == Player.STATE_READY) {
-            pendingReady = false;
-            phase = player.isPlaying() ? EnginePhase.READY : EnginePhase.PAUSED;
-            emit(null);
-        }
+        if (!acceptsCallbacks() || !pendingReady || player.getPlaybackState() != Player.STATE_READY) return;
+        pendingReady = false;
+        phase = player.isPlaying() ? EnginePhase.READY : EnginePhase.PAUSED;
+        emit(null);
+    }
+
+    private boolean acceptsCallbacks() {
+        return !released && sessionId > 0 && phase != EnginePhase.STOPPED
+                && phase != EnginePhase.ERROR && phase != EnginePhase.ENDED;
     }
 
     @Override
@@ -213,7 +217,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
 
     @Override
     public void onPlayerError(@NonNull PlaybackException error) {
-        if (released || phase == EnginePhase.STOPPED || phase == EnginePhase.ERROR) return;
+        if (!acceptsCallbacks()) return;
         pendingReady = false;
         phase = EnginePhase.ERROR;
         emit(error);
