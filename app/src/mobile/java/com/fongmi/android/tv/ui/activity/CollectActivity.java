@@ -43,6 +43,7 @@ import com.fongmi.android.tv.ui.dialog.SiteDialog;
 import com.fongmi.android.tv.utils.PauseExecutor;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.fongmi.android.tv.utils.ResUtil;
+import com.fongmi.android.tv.utils.SearchRecords;
 import com.fongmi.android.tv.utils.Util;
 import com.github.catvod.net.OkHttp;
 import com.github.catvod.utils.Trans;
@@ -109,7 +110,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     }
 
     private boolean empty() {
-        return mBinding.keyword.getText().toString().trim().isEmpty();
+        return SearchRecords.trimKeyword(mBinding.keyword.getText()).isEmpty();
     }
 
     @Override
@@ -141,7 +142,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
         mBinding.keyword.addTextChangedListener(new CustomTextListener() {
             @Override
             public void afterTextChanged(Editable s) {
-                String keyword = s.toString().trim();
+                String keyword = SearchRecords.trimKeyword(s);
                 cancelSuggestTask();
                 if (keyword.isEmpty()) {
                     getHot();
@@ -251,7 +252,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
         mBinding.result.setVisibility(View.VISIBLE);
         stopSearch();
         mExecutor = new PauseExecutor(Math.min(6, ThreadPools.searchConcurrency()), Math.max(1, mSites.size()));
-        String keyword = mBinding.keyword.getText().toString().trim();
+        String keyword = SearchRecords.trimKeyword(mBinding.keyword.getText());
         mSearchKeyword = keyword;
         mScroller.reset();
         mSearchAdapter.setKeyword(keyword);
@@ -372,7 +373,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     }
 
     private boolean isSuggestRequestValid(Call call, String keyword) {
-        return isSuggestRequestCurrent(call) && keyword.equals(mBinding.keyword.getText().toString().trim());
+        return isSuggestRequestCurrent(call) && keyword.equals(SearchRecords.trimKeyword(mBinding.keyword.getText()));
     }
 
     private boolean isSuggestRequestCurrent(Call call) {
