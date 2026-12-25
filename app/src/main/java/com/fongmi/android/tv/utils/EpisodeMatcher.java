@@ -64,7 +64,8 @@ public final class EpisodeMatcher {
         Integer target = parse(digits);
         if (target == null) return Collections.emptyList();
         List<Integer> matches = new ArrayList<>();
-        boolean numbered = false;
+        boolean allowPosition = true;
+        boolean monthDay = digits.length() == 4 && target >= 101 && target <= 1231;
         for (int i = 0; i < names.size(); i++) {
             String label = names.get(i);
             if (label == null) continue;
@@ -75,11 +76,12 @@ public final class EpisodeMatcher {
             EpisodeNumber parsed = normalizedNumber(title);
             Integer number = parsed == null ? null : parsed.episode;
             if (number == null && date == null) number = find(LABELED_NUMBER, title);
-            if (number != null) numbered = true;
-            boolean dateMatch = digits.length() == 4 && date != null && target == date.getMonthValue() * 100 + date.getDayOfMonth();
+            // In long catalogs 0102 must not also select row 102, even when January 2 is missing.
+            if (number != null || (monthDay && date != null)) allowPosition = false;
+            boolean dateMatch = monthDay && date != null && target == date.getMonthValue() * 100 + date.getDayOfMonth();
             if ((dateMatch || target.equals(number)) && !isPreview(normalized)) matches.add(i);
         }
-        if (!numbered && target > 0 && target <= names.size()) {
+        if (allowPosition && target > 0 && target <= names.size()) {
             String row = names.get(target - 1);
             String label = row == null ? "" : Normalizer.normalize(row, Normalizer.Form.NFKC).trim();
             if (!label.isEmpty() && !isPreview(label)) matches.add(target - 1);

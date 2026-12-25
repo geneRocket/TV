@@ -241,4 +241,17 @@ public class EpisodeMatcherTest {
         assertEquals(-1, EpisodeMatcher.findByRemoteNumber(Arrays.asList(null, "　"), "1"));
         assertEquals(-1, EpisodeMatcher.findByRemoteNumber(Arrays.asList(null, "　"), "2"));
     }
+
+    @Test
+    public void fourDigitDateNeverFallsThroughToAnUnrelatedRowInLongCatalogs() {
+        List<String> names = new java.util.ArrayList<>(Collections.nCopies(120, "往期回顾"));
+        names.set(5, "20260102");
+        names.set(6, "20260103预告");
+        assertEquals(Collections.singletonList(5), EpisodeMatcher.remoteCandidates(names, "0102"));
+        assertEquals(Collections.emptyList(), EpisodeMatcher.remoteCandidates(names, "0103"));
+        assertEquals(Collections.emptyList(), EpisodeMatcher.remoteCandidates(names, "0104"));
+        assertEquals(101, EpisodeMatcher.findByRemoteNumber(names, "102"));
+        assertEquals(0, EpisodeMatcher.findByRemoteNumber(names, "0001"));
+        assertEquals(101, EpisodeMatcher.findByRemoteNumber(Collections.nCopies(120, "正片"), "0102"));
+    }
 }
