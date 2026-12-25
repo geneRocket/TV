@@ -53,6 +53,10 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.ViewHold
         notifyItemRangeChanged(0, mItems.size());
     }
 
+    public List<History> snapshot() {
+        return new ArrayList<>(mItems);
+    }
+
     public void addAll(List<History> items) {
         DiffUtil.DiffResult result = DiffUtil.calculateDiff(diffCallback(mItems, items));
         mItems.clear();

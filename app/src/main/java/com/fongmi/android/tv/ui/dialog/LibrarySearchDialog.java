@@ -12,6 +12,7 @@ import android.widget.ListView;
 import androidx.appcompat.app.AlertDialog;
 
 import com.fongmi.android.tv.R;
+import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.bean.Keep;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
@@ -23,6 +24,16 @@ public final class LibrarySearchDialog {
     public static void keep(Activity activity, List<Keep> items, Consumer<Keep> open) {
         LibrarySearch<Keep> search = new LibrarySearch<>();
         for (Keep item : items) search.add(item, item.getVodName(), item.getSiteName(), null);
+        show(activity, search, open);
+    }
+
+    public static void history(Activity activity, List<History> items, Consumer<History> open) {
+        LibrarySearch<History> search = new LibrarySearch<>();
+        String finished = activity.getString(R.string.vod_finished);
+        for (History item : items) {
+            String site = item.getSiteName();
+            search.add(item, item.getVodName(), item.formatProgressLabel(site, finished), item.getVodRemarks());
+        }
         show(activity, search, open);
     }
 

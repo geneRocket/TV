@@ -7,6 +7,7 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.viewbinding.ViewBinding;
 
 import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.ui.dialog.LibrarySearchDialog;
 import com.fongmi.android.tv.Product;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.repository.VodEntryResolver;
@@ -51,6 +52,10 @@ public class HistoryActivity extends BaseActivity implements HistoryAdapter.OnCl
 
     @Override
     protected void initEvent() {
+        mBinding.librarySearch.setOnClickListener(view -> {
+            if (mAdapter.isDelete()) mAdapter.setDelete(false);
+            LibrarySearchDialog.history(this, mAdapter.snapshot(), this::onItemClick);
+        });
         mBinding.delete.setOnClickListener(this::onDelete);
     }
 
@@ -80,6 +85,7 @@ public class HistoryActivity extends BaseActivity implements HistoryAdapter.OnCl
 
     private void updateViews() {
         boolean visible = mAdapter.getItemCount() > 0;
+        mBinding.librarySearch.setVisibility(visible ? View.VISIBLE : View.GONE);
         mBinding.delete.setVisibility(visible ? View.VISIBLE : View.GONE);
         mBinding.delete.setFocusable(visible);
         mBinding.empty.getRoot().setVisibility(visible ? View.GONE : View.VISIBLE);
