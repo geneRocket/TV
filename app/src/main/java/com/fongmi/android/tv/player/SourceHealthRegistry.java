@@ -60,7 +60,7 @@ public final class SourceHealthRegistry {
         long clamped = Math.max(1L, Math.min(latencyMs, 9_999L));
         long now = System.currentTimeMillis();
         entries.compute(key, (k, existing) -> {
-            Entry next = existing == null ? new Entry() : existing;
+            Entry next = isFresh(existing, now) ? existing : new Entry();
             updateHost(next, host);
             if (next.latencyMs < 0) next.latencyMs = clamped;
             else next.latencyMs = Math.max(1L, Math.min(9_999L, Math.round(next.latencyMs * EMA_OLD_WEIGHT + clamped * EMA_NEW_WEIGHT)));
@@ -76,7 +76,7 @@ public final class SourceHealthRegistry {
         if (key == null || key.isEmpty()) return;
         long now = System.currentTimeMillis();
         entries.compute(key, (k, existing) -> {
-            Entry next = existing == null ? new Entry() : existing;
+            Entry next = isFresh(existing, now) ? existing : new Entry();
             long base = next.latencyMs < 0 ? UNKNOWN_LATENCY_MS : next.latencyMs;
             next.latencyMs = Math.min(9_999L, base + BUFFER_PENALTY_MS);
             next.probedAt = now;
@@ -93,7 +93,7 @@ public final class SourceHealthRegistry {
         if (key == null || key.isEmpty()) return;
         long now = System.currentTimeMillis();
         entries.compute(key, (k, existing) -> {
-            Entry next = existing == null ? new Entry() : existing;
+            Entry next = isFresh(existing, now) ? existing : new Entry();
             updateHost(next, host);
             next.failures = Math.min(next.failures + 1, 100);
             next.failedAt = now;
@@ -112,21 +112,30 @@ public final class SourceHealthRegistry {
         });
     }
 
+    private static boolean isFresh(Entry entry, long now) {
+        return entry != null && now - entry.probedAt <= ENTRY_TTL_MS;
+    }
+
+    private Entry currentEntry(String key) {
+        Entry entry = entries.get(key);
+        return isFresh(entry, System.currentTimeMillis()) ? entry : null;
+    }
+
     public long latencyMs(String key) {
         if (key == null || key.isEmpty()) return -1L;
-        Entry entry = entries.get(key);
+        Entry entry = currentEntry(key);
         return entry == null ? -1L : entry.latencyMs;
     }
 
     public int failures(String key) {
         if (key == null || key.isEmpty()) return 0;
-        Entry entry = entries.get(key);
+        Entry entry = currentEntry(key);
         return entry == null ? 0 : entry.failures;
     }
 
     public boolean isCircuitOpen(String key) {
         if (key == null || key.isEmpty()) return false;
-        Entry entry = entries.get(key);
+        Entry entry = currentEntry(key);
         return entry != null && isCircuitOpen(entry, System.currentTimeMillis());
     }
 
@@ -196,7 +205,7 @@ public final class SourceHealthRegistry {
         String key = flagKey(siteKey, flag);
         if (!key.isEmpty()) {
             if (isCircuitOpen(key)) return true;
-            Entry entry = entries.get(key);
+            Entry entry = currentEntry(key);
             if (entry != null && entry.lastHost != null && isCircuitOpen(entry.lastHost)) return true;
         }
         return false;
@@ -213,15 +222,12 @@ public final class SourceHealthRegistry {
 
     public long flagScoreRank(String siteKey, String flag) {
         String key = flagKey(siteKey, flag);
-        if (!key.isEmpty() && entries.containsKey(key)) {
-            long rank = scoreRank(key);
-            Entry entry = entries.get(key);
-            if (entry != null && entry.lastHost != null && entries.containsKey(entry.lastHost)) {
-                rank = Math.max(rank, scoreRank(entry.lastHost));
-            }
-            return rank;
-        }
-        return scoreRank(siteKey);
+        Entry entry = currentEntry(key);
+        if (entry == null) return scoreRank(siteKey);
+        String host = entry.lastHost;
+        Entry hostEntry = host == null ? null : currentEntry(host);
+        long rank = scoreRank(entry);
+        return hostEntry == null ? rank : Math.max(rank, scoreRank(hostEntry));
     }
 
     public List<Flag> sortFlags(String siteKey, List<Flag> flags) {
@@ -245,8 +251,11 @@ public final class SourceHealthRegistry {
 
     public long scoreRank(String key) {
         if (key == null || key.isEmpty()) return UNKNOWN_LATENCY_MS;
-        Entry entry = entries.get(key);
-        if (entry == null) return UNKNOWN_LATENCY_MS;
+        Entry entry = currentEntry(key);
+        return entry == null ? UNKNOWN_LATENCY_MS : scoreRank(entry);
+    }
+
+    private static long scoreRank(Entry entry) {
         long base = entry.latencyMs < 0 ? UNKNOWN_LATENCY_MS : (entry.latencyMs / LATENCY_BUCKET_MS) * LATENCY_BUCKET_MS;
         long penalty = entry.failures * FAILURE_PENALTY;
         if (isCircuitOpen(entry, System.currentTimeMillis())) penalty += CIRCUIT_OPEN_PENALTY;
@@ -279,10 +288,8 @@ public final class SourceHealthRegistry {
     private long urlScoreRank(String url) {
         long rank = scoreRank(url);
         String host = hostKey(url);
-        if (!host.isEmpty() && entries.containsKey(host)) {
-            rank = Math.max(rank, scoreRank(host));
-        }
-        return rank;
+        Entry hostEntry = host.isEmpty() ? null : currentEntry(host);
+        return hostEntry == null ? rank : Math.max(rank, scoreRank(hostEntry));
     }
 
     private boolean isUrlCircuitOpen(String url) {
@@ -375,21 +382,24 @@ public final class SourceHealthRegistry {
     }
 
     public int trackedCount() {
-        return entries.size();
+        long now = System.currentTimeMillis();
+        int count = 0;
+        for (Entry entry : entries.values()) if (isFresh(entry, now)) count++;
+        return count;
     }
 
     public int circuitOpenCount() {
         long now = System.currentTimeMillis();
         int count = 0;
         for (Entry entry : entries.values()) {
-            if (isCircuitOpen(entry, now)) count++;
+            if (isFresh(entry, now) && isCircuitOpen(entry, now)) count++;
         }
         return count;
     }
 
     private void evictIfNeeded(long now) {
         if (entries.size() <= MAX_ENTRIES) return;
-        entries.entrySet().removeIf(e -> now - e.getValue().probedAt > ENTRY_TTL_MS);
+        entries.entrySet().removeIf(e -> !isFresh(e.getValue(), now));
         while (entries.size() > MAX_ENTRIES) {
             String victim = null;
             long oldest = Long.MAX_VALUE;
@@ -413,7 +423,7 @@ public final class SourceHealthRegistry {
         com.google.gson.JsonArray array = new com.google.gson.JsonArray();
         for (Map.Entry<String, Entry> item : entries.entrySet()) {
             Entry e = item.getValue();
-            if (now - e.probedAt > ENTRY_TTL_MS) continue;
+            if (!isFresh(e, now)) continue;
             com.google.gson.JsonObject obj = new com.google.gson.JsonObject();
             obj.addProperty("k", item.getKey());
             obj.addProperty("l", e.latencyMs);

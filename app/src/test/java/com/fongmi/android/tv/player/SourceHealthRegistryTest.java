@@ -259,6 +259,34 @@ public class SourceHealthRegistryTest {
     }
 
     @Test
+    public void expiredMeasurementsStopRankingWithoutRestartOrCachePressure() {
+        SourceHealthRegistry registry = new SourceHealthRegistry();
+        long then = System.currentTimeMillis() - 3_700_000L;
+        registry.importSnapshotJson("[{\"k\":\"site#line\",\"p\":" + then + ",\"l\":9000,\"f\":3},"
+                + "{\"k\":\"host:old.example\",\"p\":" + then + ",\"l\":8500}]", then);
+        registry.recordSuccess("site", 250);
+        assertEquals(registry.scoreRank("site"), registry.flagScoreRank("site", "line"));
+        assertEquals(-1L, registry.latencyMs("site#line"));
+        assertEquals(0, registry.failures("site#line"));
+        registry.recordSuccess("https://old.example/a", 100);
+        assertEquals(1, registry.bestIndex(Arrays.asList("unknown", "https://old.example/a"), 0));
+        assertEquals(2, registry.trackedCount());
+    }
+
+    @Test
+    public void firstMeasurementAfterExpiryDoesNotReviveFailuresOrBlendOldLatency() {
+        SourceHealthRegistry registry = new SourceHealthRegistry();
+        long then = System.currentTimeMillis() - 3_700_000L;
+        registry.importSnapshotJson("[{\"k\":\"fast\",\"p\":" + then + ",\"l\":8800},"
+                + "{\"k\":\"retry\",\"p\":" + then + ",\"f\":2}]", then);
+        registry.recordSuccess("fast", 120);
+        registry.recordFailure("retry");
+        assertEquals(120L, registry.latencyMs("fast"));
+        assertEquals(1, registry.failures("retry"));
+        assertTrue(!registry.isCircuitOpen("retry"));
+    }
+
+    @Test
     public void lateStartupRestoreCannotUndoALiveRecovery() {
         SourceHealthRegistry registry = new SourceHealthRegistry();
         long now = System.currentTimeMillis();
