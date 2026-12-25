@@ -341,7 +341,15 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void startSourceLoading() { VideoActivity.this.startSourceLoading(); }
         @Override public void openDetail(Vod vod) { mPlaybackNavigation.showDetail(vod, false); }
         @Override public int candidateCount() { return mSourceCandidates.size(); }
-        @Override public void selectNextCandidate() { if (!advanceSourceSwitchCandidate()) continueSourceSwitch(); }
+        @Override public void selectNextCandidate() {
+            if (advanceSourceSwitchCandidate()) return;
+            // A manual list may contain only fuzzy matches or the current source.
+            if (!automatic() && !switching()) {
+                mPlaybackFlow.sources().start(sourceSwitchKeyword(), true);
+                return;
+            }
+            continueSourceSwitch();
+        }
         @Override public void cancelSearch() { if (mSiteSearch != null) mSiteSearch.cancel(); }
 
         @Override public void clearCandidates() {
@@ -1600,6 +1608,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void onChange() {
+        // Repeated OK presses must not restart discovery or skip an in-flight detail request.
+        if (isSourceLoading() || (mSiteSearch.shouldSelectFirst() && mSiteSearch.hasPending())) return;
         mPlaybackFlow.sources().recover();
     }
 
