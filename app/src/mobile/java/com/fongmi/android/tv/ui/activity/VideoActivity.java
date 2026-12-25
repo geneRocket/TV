@@ -1037,17 +1037,22 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void switchFlag(Flag item) {
-        int episodePosition = mEpisodeAdapter.getPosition();
-        capturePlaybackPosition();
-        if (!selectFlag(item)) return;
-        item = mPage.flag();
-        if (item.getEpisodes().isEmpty()) return;
         String name = isSourceSwitching() ? mPlaybackFlow.sourceSwitch().getEpisode()
                 : mPage.history() == null ? "" : mPage.history().getVodRemarks();
+        switchFlag(item, name);
+    }
+
+    private boolean switchFlag(Flag item, String name) {
+        int episodePosition = mEpisodeAdapter.getPosition();
+        capturePlaybackPosition();
+        if (!selectFlag(item)) return false;
+        item = mPage.flag();
+        if (item.getEpisodes().isEmpty()) return false;
         Episode episode = mPage.chooseEpisode(item, name, episodePosition);
         mPlaybackFlow.intent().keepCurrentPositionOnNextPlay();
         onItemClick(episode);
         hidePreview();
+        return true;
     }
 
     @Override
@@ -1987,23 +1992,22 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private boolean nextFlag(int position) {
         boolean singleEpisode = getFlag() != null && getFlag().getEpisodes().size() == 1;
-        String episode = mPage.history() == null ? "" : mPage.history().getVodRemarks();
+        String episode = isSourceSwitching() ? mPlaybackFlow.sourceSwitch().getEpisode() : getCurrentSwitchEpisode();
         com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
         String siteKey = getKey();
         Flag fallback = null;
         for (int next = position + 1; next < mFlagAdapter.getItemCount(); next++) {
             Flag flag = mFlagAdapter.get(next);
-            if (!VodSourceMatcher.canResume(flag, episode, singleEpisode)) continue;
+            if (flag == null || flag.isActivated() || !VodSourceMatcher.canResume(flag, episode, singleEpisode)) continue;
             if (!health.isFlagCircuitOpen(siteKey, flag.getFlag())) {
+                if (!switchFlag(flag, episode)) continue;
                 Notify.show(getString(R.string.play_switch_flag, flag.getFlag()));
-                switchFlag(flag);
                 return true;
             }
             if (fallback == null) fallback = flag;
         }
-        if (fallback != null) {
+        if (fallback != null && switchFlag(fallback, episode)) {
             Notify.show(getString(R.string.play_switch_flag, fallback.getFlag()));
-            switchFlag(fallback);
             return true;
         }
         return false;
