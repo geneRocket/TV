@@ -69,6 +69,32 @@ public final class SiteSearchSession implements AutoCloseable {
         this.concurrency = Math.max(1, concurrency);
     }
 
+    /** Preserve the chosen home site, then prioritize responsive sources without excluding slow ones. */
+    public static List<Site> searchSites(List<Site> sites, Site home) {
+        return searchSites(sites, home, SourceHealthRegistry.get()::scoreRank);
+    }
+
+    static List<Site> searchSites(List<Site> sites, Site home, java.util.function.ToLongFunction<String> rank) {
+        Map<String, Site> unique = new LinkedHashMap<>();
+        if (sites != null) for (Site site : sites) {
+            if (site == null || !site.isSearchable()) continue;
+            String key = site.getKey();
+            if (key != null && !key.isEmpty()) unique.putIfAbsent(key, site);
+        }
+        Site first = home == null ? null : unique.remove(home.getKey());
+        List<Site> ordered = new ArrayList<>(unique.values());
+        sortByHealth(ordered, rank);
+        if (first != null) ordered.add(0, first);
+        return ordered;
+    }
+
+    private static void sortByHealth(List<Site> requests, java.util.function.ToLongFunction<String> rank) {
+        if (requests.size() < 2) return;
+        Map<String, Long> scores = new HashMap<>(requests.size());
+        for (Site site : requests) scores.put(site.getKey(), rank.applyAsLong(site.getKey()));
+        requests.sort((a, b) -> Long.compare(scores.get(a.getKey()), scores.get(b.getKey())));
+    }
+
     public synchronized void start(List<Site> sites, String keyword, boolean auto, Runnable onComplete) {
         cancel();
         String query = keyword == null ? "" : keyword.trim();
@@ -93,12 +119,7 @@ public final class SiteSearchSession implements AutoCloseable {
             unique.putAll(circuitOpenFallback);
         }
         List<Site> requests = new ArrayList<>(unique.values());
-        if (requests.size() > 1) {
-            SourceHealthRegistry health = SourceHealthRegistry.get();
-            Map<String, Long> healthRanks = new HashMap<>(requests.size());
-            for (Site site : requests) healthRanks.put(site.getKey(), health.scoreRank(site.getKey()));
-            requests.sort((a, b) -> Long.compare(healthRanks.get(a.getKey()), healthRanks.get(b.getKey())));
-        }
+        sortByHealth(requests, SourceHealthRegistry.get()::scoreRank);
         settled = false;
         timedOut = false;
         this.token = SearchRequestToken.next("search");
