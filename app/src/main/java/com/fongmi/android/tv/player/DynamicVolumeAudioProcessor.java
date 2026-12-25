@@ -5,7 +5,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.media.AudioManager;
-import android.os.SystemClock;
 import android.util.Log;
 
 import androidx.media3.common.C;
@@ -23,9 +22,6 @@ public class DynamicVolumeAudioProcessor extends BaseAudioProcessor {
     private static boolean registered;
 
     private double gain;
-    private double analyzedRms;
-    private double analyzedMaxGain;
-    private long lastLog;
 
     public DynamicVolumeAudioProcessor() {
         registerReceiver();
@@ -70,11 +66,7 @@ public class DynamicVolumeAudioProcessor extends BaseAudioProcessor {
 
     @Override
     public void queueInput(ByteBuffer inputBuffer) {
-        if (!analyzeVolume(inputBuffer)) {
-            applyGain(inputBuffer, TARGET_GAIN * Setting.getVolumeScale());
-            return;
-        }
-        double currentVolume = analyzedRms;
+        double currentVolume = calculateRms(inputBuffer);
         double maxVolume = Setting.getLoudness();
         double volumeScale = Setting.getVolumeScale();
         double volumeRatio = getVolume();
@@ -88,50 +80,33 @@ public class DynamicVolumeAudioProcessor extends BaseAudioProcessor {
                 gain = Math.min(gain * 1.005D, TARGET_GAIN);
             }
             gain = Math.min(gain, maxGain);
-            long now = SystemClock.elapsedRealtime();
-            if (now - lastLog > 1000) {
-                lastLog = now;
-                currentVolumeAfterGain = currentVolume * gain * volumeRatio * volumeScale;
-                Log.d("DynamicVolume", "Volume: " + (int) currentVolume + " Ratio: " + String.format("%.2f", volumeRatio) + " Scale: " + String.format("%.2f", volumeScale) + " Gain: " + String.format("%.2f", gain) + " Result: " + (int) currentVolumeAfterGain + " Max: " + (int) maxVolume);
-            }
         }
-        gain = Math.min(gain, Math.min(TARGET_GAIN, analyzedMaxGain));
         applyGain(inputBuffer, gain * volumeScale);
     }
 
-    private boolean analyzeVolume(ByteBuffer inputBuffer) {
-        final int position = inputBuffer.position();
-        final int limit = inputBuffer.limit();
-        int numSamples = (limit - position) / 2;
-        if (numSamples == 0) {
-            analyzedRms = 0D;
-            analyzedMaxGain = Double.POSITIVE_INFINITY;
-            return false;
-        }
-
+    private static double calculateRms(ByteBuffer inputBuffer) {
+        int samples = inputBuffer.remaining() / 2;
+        if (samples == 0) return 0D;
+        int end = inputBuffer.position() + samples * 2;
         double sum = 0D;
-        double maxGain = Double.POSITIVE_INFINITY;
-        int end = position + numSamples * 2;
-
-        for (int i = position; i < end; i += 2) {
-            short sample = inputBuffer.getShort(i);
-            double sampleDouble = sample;
-            sum += sampleDouble * sampleDouble;
-            int abs = sample == Short.MIN_VALUE ? Short.MAX_VALUE : Math.abs(sample);
-            maxGain = Math.min(maxGain, (double) Short.MAX_VALUE / Math.max(1, abs));
+        for (int i = inputBuffer.position(); i < end; i += 2) {
+            double sample = inputBuffer.getShort(i);
+            sum += sample * sample;
         }
-
-        analyzedRms = Math.sqrt(sum / numSamples);
-        analyzedMaxGain = maxGain;
-        return true;
+        return Math.sqrt(sum / samples);
     }
-
 
     private void applyGain(ByteBuffer inputBuffer, double gain) {
         final int position = inputBuffer.position();
         final int limit = inputBuffer.limit();
         final int end = position + ((limit - position) / 2) * 2;
         ByteBuffer outputBuffer = replaceOutputBuffer(limit - position);
+        // Preserve the original PCM bytes when no attenuation is needed.
+        if (gain == 1D && inputBuffer.order() == outputBuffer.order()) {
+            outputBuffer.put(inputBuffer);
+            outputBuffer.flip();
+            return;
+        }
 
         for (int i = position; i < end; i += 2) {
             outputBuffer.putShort(saturateToShort(inputBuffer.getShort(i) * gain));
@@ -152,9 +127,6 @@ public class DynamicVolumeAudioProcessor extends BaseAudioProcessor {
     @Override
     protected void onReset() {
         gain = TARGET_GAIN;
-        analyzedRms = 0D;
-        analyzedMaxGain = Double.POSITIVE_INFINITY;
-        lastLog = 0L;
     }
 
 }
