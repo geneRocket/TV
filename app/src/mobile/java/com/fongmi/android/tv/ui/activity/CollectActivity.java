@@ -10,11 +10,13 @@ import android.view.View;
 import android.view.inputmethod.EditorInfo;
 
 import androidx.annotation.NonNull;
+import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.viewbinding.ViewBinding;
 
 import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.Constant;
 import com.fongmi.android.tv.Product;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.Setting;
@@ -67,7 +69,8 @@ import okhttp3.Response;
 
 public class CollectActivity extends BaseActivity implements CustomScroller.Callback, SiteCallback, WordAdapter.OnClickListener, RecordAdapter.OnClickListener, CollectAdapter.OnClickListener, VodAdapter.OnClickListener {
 
-    private static final long RESULT_FLUSH_DELAY = 500;
+    private static final long FIRST_RESULT_DELAY = 50;
+    private static final long RESULT_FLUSH_DELAY = 200;
     private static final int SEARCH_HINT_TIMEOUT = 5000;
 
     private ActivityCollectBinding mBinding;
@@ -88,6 +91,11 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     private volatile Call mSuggestTwoCall;
     private int mPendingSearchCount;
     private boolean mFlushScheduled;
+    private boolean mResumed;
+    private final Runnable mSearchTimeout = () -> finishSearch(true);
+    private final Observer<Result> mSearchObserver = result -> {
+        if (isCurrentSearchResult(result)) enqueueResult(result);
+    };
     private final List<Result> mPendingResults = new ArrayList<>();
     private final Runnable mAddRecord = () -> {
         if (!Setting.isIncognito() && !isFinishing() && !isDestroyed()) mRecordAdapter.add(mSearchKeyword);
@@ -198,10 +206,6 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
 
     private void setViewModel() {
         mViewModel = new ViewModelProvider(this).get(SiteViewModel.class);
-        mViewModel.search().observe(this, result -> {
-            if (!isCurrentSearchResult(result)) return;
-            enqueueResult(result);
-        });
         mViewModel.result().observe(this, result -> {
             if (result == null || mPageToken == null || mCollectAdapter.getItemCount() == 0
                     || !TextUtils.equals(mPageToken, result.getRequestToken())
@@ -227,7 +231,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     }
 
     private boolean isCurrentSearchResult(Result result) {
-        return result != null
+        return mSearchToken != null && mPendingSearchCount > 0 && result != null
                 && TextUtils.equals(result.getKeyword(), mSearchKeyword)
                 && TextUtils.equals(result.getRequestToken(), mSearchToken);
     }
@@ -256,9 +260,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
         cancelSuggestTask();
         cancelSuggestRequest();
         App.removeCallbacks(mAddRecord);
-        App.removeCallbacks(mFlushResults);
-        mFlushScheduled = false;
-        mPendingResults.clear();
+        stopSearch();
         mSearchAdapter.clear();
         mCollectAdapter.clear();
         Util.hideKeyboard(mBinding.keyword);
@@ -266,9 +268,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
         mBinding.agent.setVisibility(View.GONE);
         mBinding.view.setVisibility(View.VISIBLE);
         mBinding.result.setVisibility(View.VISIBLE);
-        stopSearch();
         setSite();
-        mExecutor = new PauseExecutor(Math.min(6, ThreadPools.searchConcurrency()), Math.max(1, mSites.size()));
         mSearchKeyword = keyword;
         mScroller.restore(1, false);
         mSearchAdapter.setKeyword(keyword);
@@ -276,10 +276,17 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
         mPendingSearchCount = mSites.size();
         mBinding.result.setEmptyText(R.string.error_empty);
         mBinding.result.showProgress();
-        String token = mSearchToken;
-        for (Site site : mSites) mExecutor.execute(() -> search(site, keyword, token));
-        if (mPendingSearchCount == 0) mBinding.result.showEmpty();
         if (!Setting.isIncognito()) App.post(mAddRecord, 250);
+        if (mSites.isEmpty()) {
+            mBinding.result.showEmpty();
+            return;
+        }
+        // Keep every result while details cover this screen. Detach at completion or cancellation.
+        mViewModel.search().observeForever(mSearchObserver);
+        String token = mSearchToken;
+        mExecutor = new PauseExecutor(Math.min(6, ThreadPools.searchConcurrency()), mSites.size());
+        for (Site site : mSites) mExecutor.submit(() -> search(site, keyword, token));
+        scheduleTimeout();
     }
 
     private void search(Site site, String keyword, String token) {
@@ -292,23 +299,38 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     }
 
     private void onSearchFinished(String token) {
-        if (!TextUtils.equals(token, mSearchToken) || --mPendingSearchCount > 0) return;
-        App.removeCallbacks(mFlushResults);
+        if (!TextUtils.equals(token, mSearchToken) || mPendingSearchCount <= 0) return;
+        if (--mPendingSearchCount == 0) finishSearch(false);
+    }
+
+    private void scheduleTimeout() {
+        if (mResumed && mPendingSearchCount > 0) App.post(mSearchTimeout, 2L * Constant.TIMEOUT_VOD);
+    }
+
+    private void finishSearch(boolean expired) {
+        if (mSearchToken == null || mExecutor == null) return;
+        mPendingSearchCount = 0;
+        releaseSearch(expired);
+        if (mResumed) renderSearch();
+    }
+
+    private void renderSearch() {
+        if (mSearchToken == null || isFinishing() || isDestroyed()) return;
         flushResults();
-        if (mSearchAdapter.getItemCount() == 0) mBinding.result.showEmpty();
-        else mBinding.result.showContent();
+        if (mPendingSearchCount == 0 && mSearchAdapter.getItemCount() == 0) mBinding.result.showEmpty();
     }
 
     private void enqueueResult(Result result) {
         mPendingResults.add(result);
-        if (mFlushScheduled) return;
+        scheduleTimeout();
+        if (!mResumed || mFlushScheduled) return;
         mFlushScheduled = true;
-        App.post(mFlushResults, RESULT_FLUSH_DELAY);
+        App.post(mFlushResults, mSearchAdapter.getItemCount() == 0 ? FIRST_RESULT_DELAY : RESULT_FLUSH_DELAY);
     }
 
     private void flushResults() {
         mFlushScheduled = false;
-        if (isFinishing() || isDestroyed() || mPendingResults.isEmpty()) return;
+        if (!mResumed || isFinishing() || isDestroyed() || mPendingResults.isEmpty()) return;
         List<Result> results = new ArrayList<>(mPendingResults);
         List<Vod> allItems = new ArrayList<>();
         boolean allSelected = mCollectAdapter.getPosition() == 0;
@@ -450,14 +472,23 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
 
     private void stopSearch() {
         cancelPageSearch();
-        App.removeCallbacks(mFlushResults);
-        mFlushScheduled = false;
+        releaseSearch(true);
         mPendingResults.clear();
-        if (mViewModel != null) mViewModel.cancelSearch(mSearchToken);
-        if (mExecutor != null) mExecutor.shutdownNow();
-        mExecutor = null;
         mSearchToken = null;
         mPendingSearchCount = 0;
+    }
+
+    private void releaseSearch(boolean cancel) {
+        App.removeCallbacks(mSearchTimeout);
+        App.removeCallbacks(mFlushResults);
+        mFlushScheduled = false;
+        if (mViewModel != null) {
+            mViewModel.search().removeObserver(mSearchObserver);
+            if (cancel) mViewModel.cancelSearch(mSearchToken);
+            else mViewModel.finishSearch(mSearchToken);
+        }
+        if (mExecutor != null) mExecutor.shutdownNow();
+        mExecutor = null;
     }
 
     @Override
@@ -525,11 +556,18 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
             cancelSuggestRequest();
             mWordAdapter.addAll(Collections.emptyList());
         }
+        mResumed = true;
+        renderSearch();
+        scheduleTimeout();
         if (mExecutor != null) mExecutor.resume();
     }
 
     @Override
     protected void onPause() {
+        mResumed = false;
+        App.removeCallbacks(mSearchTimeout);
+        App.removeCallbacks(mFlushResults);
+        mFlushScheduled = false;
         App.removeCallbacks(mShowSite);
         super.onPause();
         if (mExecutor != null) mExecutor.pause();
