@@ -49,17 +49,20 @@ public final class VodRecoveryFlow implements AutoCloseable {
 
     public void onPhase(VodPlaybackPhase phase) {
         if (closed) return;
-        if (phase == VodPlaybackPhase.READY) {
-            window.ready();
-            policy.reset();
-        } else window.unstable();
+        if (phase == VodPlaybackPhase.READY) window.ready();
+        else window.unstable();
     }
 
     public void recover(ErrorEvent error) {
         if (closed || error == null || !port.mayRecover()) return;
         boolean active = window.isActive();
         if (!window.begin()) return;
-        if (!active) port.started();
+        // A brief READY does not end the recovery window. Reset attempts only
+        // when starting a new window after stable playback or user control.
+        if (!active) {
+            policy.reset();
+            port.started();
+        }
         switch (policy.next(error, port.playerType() == PlayerType.EXO, port.playerType(), true, true)) {
             case RETRY: port.retry(); break;
             case TOGGLE_DECODE: port.toggleDecode(); break;
