@@ -266,6 +266,8 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
             case PLAY: coordinator.play(); break;
             case PAUSE: coordinator.pause(); break;
             case SEEK:
+                // A viewer who seeks back into the intro should be able to watch it.
+                suppressedOpeningGeneration = coordinator.generation();
                 port.seekPresentation(input.getPosition());
                 coordinator.seekTo(input.getPosition());
                 break;
