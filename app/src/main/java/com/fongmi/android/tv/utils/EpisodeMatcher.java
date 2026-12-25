@@ -17,6 +17,8 @@ public final class EpisodeMatcher {
     private static final Pattern LABELED_NUMBER = Pattern.compile("^0*(\\d{1,4})\\s*[（(【\\[]");
     private static final Pattern PLAIN_NUMBER = Pattern.compile("^0*(\\d{1,4})$");
     private static final Pattern PLAIN_CHINESE_NUMBER = Pattern.compile("^([零〇一二兩两三四五六七八九十百千]+)$");
+    private static final Pattern CHINESE_SEASON = Pattern.compile("第\\s*0*(\\d{1,3})\\s*季");
+    private static final Pattern CHINESE_NUMBER_SEASON = Pattern.compile("第\\s*([零〇一二兩两三四五六七八九十百千]+)\\s*季");
     private static final Pattern SEASON = Pattern.compile("(?i)(?:^|\\b)S(?:EASON)?\\s*0*(\\d{1,3})(?:\\b|$)");
 
     private EpisodeMatcher() {
@@ -32,7 +34,7 @@ public final class EpisodeMatcher {
             if (numberMatch >= 0) return numberMatch;
             int partMatch = uniquePart(names, partOf(normalizedTarget));
             if (partMatch != -1) return partMatch;
-            int fuzzy = numberMatch == AMBIGUOUS ? -1 : uniqueContains(names, normalizedTarget);
+            int fuzzy = numberMatch == AMBIGUOUS ? -1 : uniqueContains(names, normalizedTarget, targetNumber);
             if (fuzzy != -1) return fuzzy;
         }
         if (strict) return -1;
@@ -82,12 +84,13 @@ public final class EpisodeMatcher {
         return match;
     }
 
-    private static int uniqueContains(List<String> names, String target) {
+    private static int uniqueContains(List<String> names, String target, EpisodeNumber targetNumber) {
         if (target.codePointCount(0, target.length()) < 2) return -1;
         int match = -1;
         for (int i = 0; i < names.size(); i++) {
             String name = normalize(names.get(i));
             if (name.isEmpty() || !containsAtNumberBoundary(name, target) && !containsAtNumberBoundary(target, name)) continue;
+            if (targetNumber != null && numberOf(names.get(i)) != null) continue;
             if (match != -1) return -1;
             match = i;
         }
@@ -153,6 +156,10 @@ public final class EpisodeMatcher {
                 || value == '·' || value == '•';
     }
 
+    public static boolean hasEpisodeNumber(String label) {
+        return numberOf(label) != null;
+    }
+
     private static EpisodeNumber numberOf(String value) {
         if (value == null) return null;
         value = Normalizer.normalize(value, Normalizer.Form.NFKC);
@@ -168,6 +175,8 @@ public final class EpisodeMatcher {
         if (episode == null) episode = findChinese(PLAIN_CHINESE_NUMBER, value.trim());
         if (episode == null) return null;
         Integer season = find(SEASON, value);
+        if (season == null) season = find(CHINESE_SEASON, value);
+        if (season == null) season = findChinese(CHINESE_NUMBER_SEASON, value);
         return new EpisodeNumber(season, episode);
     }
 
