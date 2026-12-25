@@ -49,7 +49,6 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
     private Runnable handoff = () -> {};
     private long endedGeneration = -1;
     private long markerGeneration = -1;
-    private long suppressedOpeningGeneration = -1;
     private final VodPlaybackIntent intent = new VodPlaybackIntent();
     private final VodHistoryCommitGate historyGate = new VodHistoryCommitGate();
 
@@ -142,7 +141,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
         enqueue(() -> {
             if (generation != coordinator.generation() || !canCommitHistory()
                     || state.getPhase() != VodPlaybackPhase.READY || !coordinator.wantsPlayback()) return;
-            if (opening > 0 && position > 0 && position < opening && generation != suppressedOpeningGeneration) {
+            if (opening > 0 && position > 0 && position < opening && !coordinator.isOpeningSuppressed()) {
                 port.seekPresentation(opening);
                 coordinator.seekTo(opening);
                 port.onAutoSkip(true, opening);
@@ -158,9 +157,8 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
         long generation = coordinator.generation();
         enqueue(() -> {
             if (generation != coordinator.generation()) return;
-            suppressedOpeningGeneration = generation;
             port.seekPresentation(0);
-            coordinator.seekTo(0);
+            coordinator.seekByUser(0);
         });
     }
 
@@ -266,10 +264,8 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
             case PLAY: coordinator.play(); break;
             case PAUSE: coordinator.pause(); break;
             case SEEK:
-                // A viewer who seeks back into the intro should be able to watch it.
-                suppressedOpeningGeneration = coordinator.generation();
                 port.seekPresentation(input.getPosition());
-                coordinator.seekTo(input.getPosition());
+                coordinator.seekByUser(input.getPosition());
                 break;
             case NEXT: navigate(true); break;
             case PREVIOUS: navigate(false); break;
