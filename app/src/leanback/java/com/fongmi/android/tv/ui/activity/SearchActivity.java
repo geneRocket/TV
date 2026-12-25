@@ -55,7 +55,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
     private ActivitySearchBinding mBinding;
     private RecordAdapter mRecordAdapter;
     private WordAdapter mWordAdapter;
-    private boolean mAutoSearched;
+    private final Runnable mAutoSearchTask = this::onSearch;
     private volatile Call mHotCall;
     private volatile Call mSuggestOneCall;
     private volatile Call mSuggestTwoCall;
@@ -109,6 +109,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
         mBinding.keyword.addTextChangedListener(new CustomTextListener() {
             @Override
             public void afterTextChanged(Editable s) {
+                App.removeCallbacks(mAutoSearchTask);
                 String keyword = s.toString().trim();
                 if (keyword.isEmpty()) {
                     cancelSuggestTask();
@@ -145,10 +146,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
         if (TextUtils.isEmpty(keyword)) return;
         mBinding.keyword.setText(keyword);
         mBinding.keyword.setSelection(mBinding.keyword.length());
-        if (auto && !mAutoSearched) {
-            mAutoSearched = true;
-            App.post(this::onSearch, 200);
-        }
+        if (auto) App.post(mAutoSearchTask, 200);
     }
 
     private void setRecyclerView() {
@@ -274,6 +272,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
 
     @Override
     public void onSearch() {
+        App.removeCallbacks(mAutoSearchTask);
         if (isFinishing() || isDestroyed()) return;
         String keyword = getKeyword();
         mBinding.keyword.setSelection(mBinding.keyword.length());
@@ -322,6 +321,12 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
 
     @Override
     public void onChanged() {
+    }
+
+    @Override
+    protected void onPause() {
+        App.removeCallbacks(mAutoSearchTask);
+        super.onPause();
     }
 
     @Override
