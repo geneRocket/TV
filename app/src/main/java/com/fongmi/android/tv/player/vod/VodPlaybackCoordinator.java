@@ -34,6 +34,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     // Old engine events must not leave RESOLVING, even when reloading the same episode.
     private boolean acceptingSession;
     private long opening;
+    private boolean openingSuppressed;
     private boolean closed;
     private com.fongmi.android.tv.utils.TaskScheduler timeoutScheduler;
     private long resolveTimeoutMillis;
@@ -178,6 +179,8 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
                 || !target.getIdentity().equals(state.getEpisode().getIdentity())
                 || !target.getResolverUrl().equals(state.getEpisode().getResolverUrl())) overrideFormat = false;
         policy = normalizeStartPolicy(index, policy);
+        if (policy != StartPolicy.KEEP_CURRENT_POSITION || state.getEpisode() == null
+                || !target.getIdentity().equals(state.getEpisode().getIdentity())) openingSuppressed = false;
         if (policy == StartPolicy.KEEP_CURRENT_POSITION && !preserveControls) {
             EngineSnapshot snapshot = session.snapshot();
             preserveControls(!playWhenReady, snapshot.getSpeed());
@@ -334,6 +337,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         recoveryFormat = null;
         resumeEpisodeId = "";
         resumePosition = opening = 0;
+        openingSuppressed = false;
         preserveControls = false;
         checkpoint = null;
         playWhenReady = true;
@@ -355,6 +359,17 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         if (state != previous || !previous.getPhase().isLoading()) return;
         publish(new VodPlaybackState(previous.getPhase(), previous.getEpisode(), previous.getEpisodeIndex(),
                 previous.getPosition(), previous.getDuration(), previous.getError()));
+    }
+
+    synchronized boolean isOpeningSuppressed() {
+        return openingSuppressed;
+    }
+
+    // Manual seeks survive a subtitle or decoder reload, unlike an automatic chapter skip.
+    synchronized void seekByUser(long position) {
+        requireOpen();
+        if (acceptingSession || state.getPhase() == VodPlaybackPhase.RESOLVING) openingSuppressed = true;
+        seekTo(position);
     }
 
     public synchronized void seekTo(long position) {
@@ -501,7 +516,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
 
     private long startPosition(StartPolicy policy, long saved, long current, long preserved) {
         switch (policy) {
-            case KEEP_CURRENT_POSITION: return Math.max(opening, preserved >= 0 ? preserved : current >= 0 ? current : saved);
+            case KEEP_CURRENT_POSITION: return Math.max(openingSuppressed ? 0 : opening, preserved >= 0 ? preserved : current >= 0 ? current : saved);
             case RESUME_SAVED: return Math.max(opening, Math.max(saved, 0));
             default: return opening;
         }
