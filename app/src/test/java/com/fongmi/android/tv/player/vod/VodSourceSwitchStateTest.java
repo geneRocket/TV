@@ -59,6 +59,30 @@ public class VodSourceSwitchStateTest {
         assertNull(state.findTargetFlag(Collections.singletonList(flag("预告", "正片"))));
     }
 
+    @Test public void lateSearchBatchesCannotReplaceAPreparingSource() {
+        VodSourceSwitchState state = new VodSourceSwitchState();
+        state.search("第8集", flag("第7集", "第8集"));
+        state.startLoading();
+        state.startPlayback();
+        assertTrue(state.isBusy());
+        assertFalse(state.isLoading());
+        assertEquals("第8集", state.getEpisode());
+        for (boolean settled : new boolean[]{false, true}) {
+            for (int candidates : new int[]{0, 1, 10}) {
+                assertEquals(VodSourcePolicy.Decision.WAIT, VodSourcePolicy.decide(settled,
+                        state.isBusy(), false, false, true, state.isActive(), candidates, true));
+            }
+        }
+        state.resumeSearch();
+        assertFalse(state.isBusy());
+        assertEquals(VodSourcePolicy.Decision.SELECT, VodSourcePolicy.decide(false,
+                state.isBusy(), false, false, true, state.isActive(), 1, false));
+        state.clear();
+        state.startPlayback();
+        assertFalse(state.isActive());
+        assertEquals("", state.getEpisode());
+    }
+
     private static Flag flag(String... names) {
         Flag flag = new Flag();
         for (String name : names) {
