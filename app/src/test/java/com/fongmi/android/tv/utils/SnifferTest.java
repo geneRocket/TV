@@ -67,4 +67,19 @@ public class SnifferTest {
         Rule second = rule("{\"hosts\":[\".*example[.]com\"]}");
         assertSame(first, Sniffer.findRule(Arrays.asList(first, second), "video.example.com", ""));
     }
+
+    @Test public void emptyEntriesNeverMatchAllUrls() {
+        Rule mixed = rule("{\"exclude\":[\"\",null,\"  \",\"/advert/\"],\"regex\":[null,\"\", \" \"]}");
+        assertTrue(Sniffer.isVideoFormat("https://cdn.example/video.mp4", mixed));
+        assertFalse(Sniffer.isVideoFormat("https://cdn.example/advert/video.mp4", mixed));
+        assertFalse(Sniffer.isVideoFormat("https://cdn.example/index.html", mixed));
+    }
+
+    @Test public void invalidExpressionsKeepLiteralAndValidExclusions() {
+        Rule mixed = rule("{\"exclude\":[\"[ad\",\"[?]preview=1\"],\"regex\":[\"(\",\"/clip/\"]}");
+        assertFalse(Sniffer.isVideoFormat("https://cdn.example/video.mp4?preview=1", mixed));
+        assertFalse(Sniffer.isVideoFormat("https://cdn.example/[ad.mp4", mixed));
+        assertTrue(Sniffer.isVideoFormat("https://cdn.example/clip/test", mixed));
+        assertTrue(Sniffer.isVideoFormat("https://cdn.example/video.mp4", mixed));
+    }
 }
