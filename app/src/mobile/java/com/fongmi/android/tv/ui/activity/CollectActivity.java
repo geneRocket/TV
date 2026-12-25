@@ -44,6 +44,8 @@ import com.fongmi.android.tv.ui.dialog.SiteDialog;
 import com.fongmi.android.tv.utils.PauseExecutor;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.fongmi.android.tv.utils.ResUtil;
+import com.fongmi.android.tv.utils.PaginationState;
+import com.fongmi.android.tv.utils.SearchSorter;
 import com.fongmi.android.tv.utils.SearchRecords;
 import com.fongmi.android.tv.utils.Util;
 import com.github.catvod.net.OkHttp;
@@ -188,7 +190,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     }
 
     private void setViewType(int viewType) {
-        int count = Product.getColumn(this) - 1;
+        int count = Math.max(1, Product.getColumn(this) - 1);
         mSearchAdapter.setViewType(viewType, count);
         mSearchAdapter.setSize(Product.getSpec(this, ResUtil.dp2px(128 + (count) * 16), count));
         ((GridLayoutManager) mBinding.recycler.getLayoutManager()).setSpanCount(mSearchAdapter.isGrid() ? count : 1);
@@ -213,11 +215,15 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
                 com.fongmi.android.tv.utils.Notify.show(R.string.vod_load_failed);
                 return;
             }
-            activated.getList().addAll(result.getList());
-            activated.setPageCount(result.getPageCount());
-            mSearchAdapter.addAll(result.getList());
-            mScroller.endLoading(result);
-            activated.setPage(mScroller.getPage());
+            List<Vod> added = PaginationState.newItems(activated.getList(), result.getList(), SearchSorter::key);
+            PaginationState next = PaginationState.complete(mScroller.getPage(), result.getPageCount(), added.size(), false);
+            mScroller.restore(next.getPage(), next.canLoadMore());
+            activated.setPage(next.getPage());
+            activated.setPageCount(next.canLoadMore() ? result.getPageCount() : next.getPage());
+            if (added.isEmpty()) return;
+            activated.getList().addAll(added);
+            mCollectAdapter.add(added);
+            mSearchAdapter.addAll(added);
         });
     }
 
@@ -267,7 +273,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
         stopSearch();
         mExecutor = new PauseExecutor(Math.min(6, ThreadPools.searchConcurrency()), Math.max(1, mSites.size()));
         mSearchKeyword = keyword;
-        mScroller.reset();
+        mScroller.restore(1, false);
         mSearchAdapter.setKeyword(keyword);
         mSearchToken = SearchRequestToken.next("collect");
         mPendingSearchCount = mSites.size();
@@ -311,12 +317,13 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
         boolean allSelected = mCollectAdapter.getPosition() == 0;
         mPendingResults.clear();
         for (Result result : results) {
-            if (result.getList().isEmpty()) continue;
-            if (allSelected) allItems.addAll(result.getList());
-            Collect collect = Collect.create(result.getList());
+            List<Vod> items = PaginationState.newItems(Collections.emptyList(), result.getList(), SearchSorter::key);
+            if (items.isEmpty()) continue;
+            if (allSelected) allItems.addAll(items);
+            Collect collect = Collect.create(items);
             collect.setPageCount(result.getPageCount());
             mCollectAdapter.add(collect);
-            mCollectAdapter.add(result.getList());
+            mCollectAdapter.add(items);
         }
         if (allSelected && !allItems.isEmpty()) mSearchAdapter.addAll(allItems);
         if (mSearchAdapter.getItemCount() > 0) mBinding.result.showContent();
@@ -439,7 +446,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     }
 
     private void cancelPageSearch() {
-        if (mViewModel != null) mViewModel.cancelSearchPage(mPageToken);
+        if (mViewModel != null && mPageToken != null) mViewModel.cancelSearchPage(mPageToken);
         mPageToken = null;
         if (mScroller != null) mScroller.setLoading(false);
     }
@@ -482,12 +489,16 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
 
     @Override
     public void onItemClick(int position, Collect item) {
+        if (position == mCollectAdapter.getPosition()) {
+            mBinding.recycler.scrollToPosition(0);
+            return;
+        }
         cancelPageSearch();
         mBinding.recycler.scrollToPosition(0);
         mCollectAdapter.setActivated(position);
         mSearchAdapter.setAll(item.getList());
-        mScroller.setPage(item.getPage());
-        mScroller.setEnable(item.getPageCount());
+        mScroller.restore(item.getPage(), position != 0);
+        if (position != 0) mScroller.setEnable(item.getPageCount());
     }
 
     @Override
@@ -503,11 +514,11 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
 
     @Override
     public void onLoadMore(String page) {
+        if (mPageToken != null || mCollectAdapter.getItemCount() == 0 || mCollectAdapter.getPosition() == 0) return;
         Collect activated = mCollectAdapter.getActivated();
-        if ("all".equals(activated.getSite().getKey())) return;
         mPageToken = SearchRequestToken.next("collect-page");
-        mViewModel.searchContent(activated.getSite(), mSearchKeyword, page, mPageToken);
         mScroller.setLoading(true);
+        mViewModel.searchContent(activated.getSite(), mSearchKeyword, page, mPageToken);
     }
 
     @Override
