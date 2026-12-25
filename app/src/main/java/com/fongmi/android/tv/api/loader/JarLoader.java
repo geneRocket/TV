@@ -94,7 +94,7 @@ public class JarLoader {
     }
 
     private void load(String key, File file, Object lock) {
-        if (Thread.interrupted()) return;
+        if (Thread.currentThread().isInterrupted()) return;
         if (!ownsLock(key, lock)) return;
         if (!file.exists()) return;
         File jarDir = Path.jar().getAbsoluteFile();
@@ -164,7 +164,7 @@ public class JarLoader {
     }
 
     public void parseJar(String key, String jar) {
-        if (loaders.containsKey(key) || jar.isEmpty()) return;
+        if (Thread.currentThread().isInterrupted() || loaders.containsKey(key) || jar.isEmpty()) return;
         if (jar.startsWith("assets")) jar = UrlUtil.convert(jar);
         String[] texts = jar.split(";md5;");
         String md5Url = texts.length > 1 ? texts[1].trim() : "";
@@ -174,16 +174,20 @@ public class JarLoader {
         File file = Path.jar(jarUrl);
         if (md5Url.isEmpty() && file.isFile() && file.length() > 0) {
             synchronized (lock) {
-                if (!ownsLock(key, lock)) return;
-                if (!loaders.containsKey(key)) load(key, file, lock);
+                if (!ownsLock(key, lock) || loaders.containsKey(key)) return;
+                load(key, file, lock);
+                if (!loaders.containsKey(key)) return;
             }
-            if (jarUrl.startsWith("http")) ThreadPools.loader().execute(() -> download(jarUrl, file, ""));
+            // Only the thread that installed the loader refreshes the shared archive.
+            if (jarUrl.startsWith("http")) ThreadPools.loader().execute(() -> {
+                if (ownsLock(key, lock)) download(jarUrl, file, "");
+            });
             return;
         }
 
         synchronized (lock) {
             if (!ownsLock(key, lock)) return;
-            if (loaders.containsKey(key)) return;
+            if (Thread.currentThread().isInterrupted() || loaders.containsKey(key)) return;
             String md5 = sanitizeRemoteMd5(md5Url.startsWith("http") ? OkHttp.string(md5Url, 5000) : md5Url);
             if (jarUrl.startsWith("http")) {
                 loadHttpJar(key, jarUrl, md5Url, md5, file, lock);
