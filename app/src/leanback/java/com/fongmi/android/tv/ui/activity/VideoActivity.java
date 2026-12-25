@@ -3,6 +3,7 @@ package com.fongmi.android.tv.ui.activity;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
@@ -661,6 +662,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private boolean mDisplayTrafficPolling;
     private boolean mProgressTrafficPolling;
     private float mSpeedBeforeLongPress = Float.NaN;
+    private AlertDialog episodeChoices;
     private final StringBuilder mEpisodeInput = new StringBuilder();
     private final Runnable mEpisodeInputCommit = this::playNumberedEpisode;
 
@@ -2719,6 +2721,10 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void cancelEpisodeInput() {
+        if (episodeChoices != null) {
+            episodeChoices.dismiss();
+            episodeChoices = null;
+        }
         mUiCallbacks.remove(mEpisodeInputCommit);
         mEpisodeInput.setLength(0);
     }
@@ -2738,13 +2744,37 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         if (isFullscreen() || !getEpisodeView().hasFocus() || mEpisodeAdapter.size() == 0) return;
         List<String> names = new ArrayList<>();
         for (int i = 0; i < mEpisodeAdapter.size(); i++) names.add(((Episode) mEpisodeAdapter.get(i)).getName());
-        int position = EpisodeMatcher.findByRemoteNumber(names, number);
-        if (position < 0) {
+        List<Integer> matches = EpisodeMatcher.remoteCandidates(names, number);
+        if (matches.isEmpty()) {
             Notify.show(R.string.no_results);
-            return;
+        } else if (matches.size() == 1) {
+            playEpisodeAt(matches.get(0));
+        } else {
+            String[] labels = new String[matches.size()];
+            List<Episode> choices = new ArrayList<>();
+            for (int i = 0; i < matches.size(); i++) {
+                int row = matches.get(i);
+                labels[i] = (row + 1) + " · " + names.get(row);
+                choices.add((Episode) mEpisodeAdapter.get(row));
+            }
+            episodeChoices = new AlertDialog.Builder(this)
+                    .setTitle(getString(R.string.play_episodes) + " · " + number)
+                    .setItems(labels, (dialog, which) -> {
+                        int row = matches.get(which);
+                        if (dialog != episodeChoices || isFullscreen() || row >= mEpisodeAdapter.size()) return;
+                        if (mEpisodeAdapter.get(row) == choices.get(which)) playEpisodeAt(row);
+                    }).create();
+            episodeChoices.setOnDismissListener(dialog -> {
+                if (dialog == episodeChoices) episodeChoices = null;
+            });
+            episodeChoices.show();
         }
+    }
+
+    private void playEpisodeAt(int position) {
+        Episode episode = (Episode) mEpisodeAdapter.get(position);
         setEpisodeSelectedPosition(position);
-        setEpisodeActivated((Episode) mEpisodeAdapter.get(position));
+        setEpisodeActivated(episode);
     }
 
     @Override

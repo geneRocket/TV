@@ -164,4 +164,28 @@ public class EpisodeMatcherTest {
         assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("第1集下"), "第2集下", true, -1));
         assertEquals(0, EpisodeMatcher.find(Collections.singletonList("第1集 上海之旅"), "EP01", true, -1));
     }
+
+    @Test
+    public void remoteChoicesKeepOriginalOrderAcrossSeasonsAndSkipTrailers() {
+        List<String> names = Arrays.asList("S02E03", "第3集预告", "第2集", "第一季第三集");
+        assertEquals(Arrays.asList(0, 3), EpisodeMatcher.remoteCandidates(names, "03"));
+        assertEquals(-1, EpisodeMatcher.findByRemoteNumber(names, "03"));
+    }
+
+    @Test
+    public void remoteChoicesOfferBothPartsWithoutGuessing() {
+        List<String> names = Arrays.asList("第12期（下）", "第11期", "第十二期上");
+        assertEquals(Arrays.asList(0, 2), EpisodeMatcher.remoteCandidates(names, "12"));
+        assertEquals(Collections.singletonList(1), EpisodeMatcher.remoteCandidates(names, "11"));
+        assertEquals(Collections.emptyList(), EpisodeMatcher.remoteCandidates(names, "4"));
+    }
+
+    @Test
+    public void remoteChoicesPreservePositionFallbackAndRejectInvalidInput() {
+        List<String> names = Arrays.asList("上篇", "下篇");
+        assertEquals(Collections.singletonList(1), EpisodeMatcher.remoteCandidates(names, "2"));
+        assertEquals(Collections.emptyList(), EpisodeMatcher.remoteCandidates(names, "0"));
+        assertEquals(Collections.emptyList(), EpisodeMatcher.remoteCandidates(names, "x"));
+        assertEquals(Collections.emptyList(), EpisodeMatcher.remoteCandidates(null, "1"));
+    }
 }

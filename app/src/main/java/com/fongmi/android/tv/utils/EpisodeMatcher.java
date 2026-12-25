@@ -1,6 +1,8 @@
 package com.fongmi.android.tv.utils;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -47,10 +49,16 @@ public final class EpisodeMatcher {
 
     /** Remote digits name an episode. Use list position only for unnumbered catalogs. */
     public static int findByRemoteNumber(List<String> names, String digits) {
-        if (names == null || names.isEmpty() || digits == null || !PLAIN_NUMBER.matcher(digits).matches()) return -1;
+        List<Integer> matches = remoteCandidates(names, digits);
+        return matches.size() == 1 ? matches.get(0) : -1;
+    }
+
+    /** Keep original adapter positions so the viewer can choose a season or segment. */
+    public static List<Integer> remoteCandidates(List<String> names, String digits) {
+        if (names == null || names.isEmpty() || digits == null || !PLAIN_NUMBER.matcher(digits).matches()) return Collections.emptyList();
         Integer target = parse(digits);
-        if (target == null) return -1;
-        int match = -1;
+        if (target == null) return Collections.emptyList();
+        List<Integer> matches = new ArrayList<>();
         boolean numbered = false;
         for (int i = 0; i < names.size(); i++) {
             String label = names.get(i);
@@ -60,11 +68,10 @@ public final class EpisodeMatcher {
             if (number == null) continue;
             numbered = true;
             if (!target.equals(number) || isPreview(label)) continue;
-            if (match >= 0) return -1;
-            match = i;
+            matches.add(i);
         }
-        if (numbered) return match;
-        return target > 0 && target <= names.size() ? target - 1 : -1;
+        if (!numbered && target > 0 && target <= names.size()) matches.add(target - 1);
+        return matches;
     }
 
     private static int uniqueNumber(List<String> names, EpisodeNumber target, boolean preview, int part) {
