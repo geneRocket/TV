@@ -661,10 +661,11 @@ public class Setting {
     }
 
     public static String getKeyword() {
-        return Prefers.getString("keyword", "");
+        return isIncognito() ? "" : Prefers.getString("keyword", "");
     }
 
     public static void putKeyword(String keyword) {
+        if (isIncognito()) return;
         getEditor().putString("keyword", keyword).apply();
     }
 
