@@ -55,11 +55,38 @@ public class VodSourceSearchTest {
         assertEquals(2, port.cancelled);
     }
 
+    @Test public void exhaustedSwitchFinishesOnceAndRejectsLateCompletion() {
+        Port port = new Port();
+        VodSourceSearch search = new VodSourceSearch(port, Runnable::run, ArrayList::new);
+        search.start("film", true);
+        port.switching = true;
+        port.completion.run();
+        port.completion.run();
+        assertEquals(2, port.cancelled); // start discards the previous search
+        assertEquals(1, port.cleared);
+        assertEquals(1, port.exhausted);
+    }
+
+    @Test public void settlementCannotInterruptLoadingDetail() {
+        Port port = new Port();
+        port.switching = true;
+        port.loading = true;
+        new VodSourceSearch(port).settled();
+        assertEquals(0, port.cancelled);
+        assertEquals(0, port.cleared);
+        assertEquals(0, port.exhausted);
+    }
+
     private static final class Port implements VodSourceSearch.Port {
         final List<Vod> candidates = new ArrayList<>();
         Vod opened;
         int cancelled;
         int searches;
+        int cleared;
+        int exhausted;
+        boolean loading;
+        boolean switching;
+        Runnable completion;
 
         @Override public boolean accepts(Result result) { return true; }
         @Override public String expectedKeyword() { return "film"; }
@@ -79,14 +106,14 @@ public class VodSourceSearchTest {
         @Override public void cancelSearch() { cancelled++; }
         @Override public void clearCandidates() { candidates.clear(); }
         @Override public void setSearchKeyword(String keyword) {}
-        @Override public void startSearch(List<Site> sites, String keyword, boolean auto, Runnable settled) { searches++; }
-        @Override public boolean loading() { return false; }
+        @Override public void startSearch(List<Site> sites, String keyword, boolean auto, Runnable settled) { searches++; completion = settled; }
+        @Override public boolean loading() { return loading; }
         @Override public boolean hasPending() { return false; }
         @Override public boolean shouldSelectFirst() { return false; }
-        @Override public boolean switching() { return false; }
+        @Override public boolean switching() { return switching; }
         @Override public boolean earlyThresholdReached() { return false; }
         @Override public void flushCandidates() {}
-        @Override public void clearSourceSwitch() {}
-        @Override public void empty(boolean automatic) {}
+        @Override public void clearSourceSwitch() { switching = false; cleared++; }
+        @Override public void empty(boolean automatic) { if (automatic) exhausted++; }
     }
 }
