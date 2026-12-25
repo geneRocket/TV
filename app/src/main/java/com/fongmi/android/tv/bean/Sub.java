@@ -99,7 +99,19 @@ public class Sub {
     }
 
     public MediaItem.SubtitleConfiguration getConfig() {
-        return new MediaItem.SubtitleConfiguration.Builder(Uri.parse(getUrl())).setLabel(getName()).setMimeType(getFormat()).setSelectionFlags(getFlag()).setLanguage(getLang()).build();
+        Uri uri = Uri.parse(getUrl());
+        String fileName = uri.getLastPathSegment();
+        String mimeType = getFormat().trim();
+        if (mimeType.isEmpty()) {
+            mimeType = ExoUtil.getMimeType(isEmpty(fileName) ? getName() : fileName);
+        } else if (mimeType.indexOf('/') < 0) {
+            // TVBox providers may supply an extension instead of a MIME type.
+            mimeType = ExoUtil.getMimeType("." + mimeType);
+        }
+        String label = getName().trim();
+        if (label.isEmpty()) label = !getLang().isEmpty() ? getLang() : fileName;
+        return new MediaItem.SubtitleConfiguration.Builder(uri).setLabel(label).setMimeType(mimeType)
+                .setSelectionFlags(getFlag()).setLanguage(getLang()).build();
     }
 
     @Override
