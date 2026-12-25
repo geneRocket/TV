@@ -180,7 +180,14 @@ public class SiteViewModel extends BaseSiteViewModel {
         try {
             result = calls.call(() -> SpiderRepository.get().searchContent(site, query, quick, "1", call -> trackSearchCall(ownerToken, call)));
             long elapsed = System.currentTimeMillis() - start;
-            if (result != null && !result.getList().isEmpty()) SourceHealthRegistry.get().recordSuccess(site.getKey(), elapsed);
+            throwIfInterrupted();
+            if (cancelledSearchTokens.contains(ownerToken)) return;
+            if (result == null || result.isRequestFailed()) {
+                SourceHealthRegistry.get().recordFailure(site.getKey());
+                return;
+            }
+            // An empty result can be a valid response to an uncommon title.
+            if (!result.getList().isEmpty()) SourceHealthRegistry.get().recordSuccess(site.getKey(), elapsed);
         } catch (Throwable error) {
             if (!isSearchCancelled(ownerToken, error)) SourceHealthRegistry.get().recordFailure(site.getKey());
             throw error;
