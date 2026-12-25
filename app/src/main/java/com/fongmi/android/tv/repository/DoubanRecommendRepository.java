@@ -30,7 +30,6 @@ public final class DoubanRecommendRepository {
 
     private static final String USER_AGENT = "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Mobile Safari/537.36";
     private static final Pattern YEAR = Pattern.compile("(?:19|20)\\d{2}");
-    private static final Pattern QUALITY = Pattern.compile("(?i)(?:\\s|[-_])*(?:4k|8k|1080p|2160p|720p|超清|高清|蓝光|原盘|完整版)$");
     private static final Map<String, List<Vod>> CACHE = Collections.synchronizedMap(new LinkedHashMap<String, List<Vod>>(48, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, List<Vod>> eldest) {
@@ -85,8 +84,10 @@ public final class DoubanRecommendRepository {
         }
 
         private String findSubject(String title, String year, String normalized) throws IOException {
+            String query = com.fongmi.android.tv.utils.TitleNormalizer.stripSearchMetadata(title);
+            if (query.isEmpty()) query = title;
             HttpUrl url = new HttpUrl.Builder().scheme("https").host("movie.douban.com")
-                    .addPathSegments("j/subject_suggest").addQueryParameter("q", title).build();
+                    .addPathSegments("j/subject_suggest").addQueryParameter("q", query).build();
             JsonArray array = App.gson().fromJson(get(url, "https://movie.douban.com/"), JsonArray.class);
             if (array == null) return "";
             String expectedYear = safeYear(year);
@@ -179,8 +180,7 @@ public final class DoubanRecommendRepository {
 
     static String normalize(String value) {
         if (TextUtils.isEmpty(value)) return "";
-        String result = value.trim();
-        while (QUALITY.matcher(result).find()) result = QUALITY.matcher(result).replaceFirst("").trim();
+        String result = com.fongmi.android.tv.utils.TitleNormalizer.stripSearchMetadata(value);
         return result.toLowerCase(Locale.ROOT).replaceAll("[\\p{P}\\p{Z}\\s]+", "");
     }
 }
