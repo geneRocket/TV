@@ -114,6 +114,7 @@ public class App extends Application {
             System.setProperty("cling.stream.server.impl", "org.fourthline.cling.transport.impl.jetty.StreamServerImpl");
             Server.get().start();
             DLNACastManager.INSTANCE.bindCastService(this);
+            com.fongmi.android.tv.player.SourceHealthRegistry.get().importSnapshotJson(Setting.getSourceHealthJson());
         });
         Notify.createChannel();
         LanguageUtil.init(this);
@@ -121,6 +122,14 @@ public class App extends Application {
         if (BuildConfig.DEBUG) Logger.addLogAdapter(getLogAdapter());
         ConfigNetworkService.refresh();
         CaocConfig.Builder.create().backgroundMode(CaocConfig.BACKGROUND_MODE_SILENT).errorActivity(CrashActivity.class).apply();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            execute(() -> Setting.putSourceHealthJson(com.fongmi.android.tv.player.SourceHealthRegistry.get().exportSnapshotJson()));
+        }
     }
 
     @Override

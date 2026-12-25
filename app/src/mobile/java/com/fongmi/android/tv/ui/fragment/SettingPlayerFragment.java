@@ -100,6 +100,7 @@ public class SettingPlayerFragment extends BaseFragment implements UaCallback, B
 
     private void onClearHealth(View view) {
         com.fongmi.android.tv.player.SourceHealthRegistry.get().clear();
+        Setting.putSourceHealthJson("");
         updateHealthText();
         com.fongmi.android.tv.utils.Notify.show(R.string.player_health_cleared);
     }

@@ -177,6 +177,14 @@ public class Setting {
         notifyAudioListeners();
     }
 
+    public static String getSourceHealthJson() {
+        return Prefers.getString("source_health_json", "");
+    }
+
+    public static void putSourceHealthJson(String json) {
+        getEditor().putString("source_health_json", json == null ? "" : json).apply();
+    }
+
     public static float getPlaySpeed() {
         return Prefers.getFloat("play_speed", 1.0f);
     }
