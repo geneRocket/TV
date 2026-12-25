@@ -115,4 +115,19 @@ public class EpisodeMatcherTest {
         assertEquals(-1, EpisodeMatcher.findByRemoteNumber(names, "3"));
         assertEquals(-1, EpisodeMatcher.findByRemoteNumber(Arrays.asList("预告", "第十集"), "1"));
     }
+
+    @Test
+    public void chineseSeasonsMatchEnglishLabelsWithoutCrossingSeasons() {
+        List<String> names = Arrays.asList("第一季 第三集", "第２季第03集");
+        assertEquals(1, EpisodeMatcher.find(names, "S02E03", true, -1));
+        assertEquals(0, EpisodeMatcher.find(names, "第1季第3集", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(names, "第3集", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("第二季第3集"), "第一季第3集", true, -1));
+    }
+
+    @Test
+    public void fuzzyMatchDoesNotUseSeasonOrQualityAsAnEpisode() {
+        assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("S12E01"), "12", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("第1集 720P"), "720", true, -1));
+    }
 }
