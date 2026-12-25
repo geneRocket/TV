@@ -1038,7 +1038,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         if (!selectFlag(item)) return;
         item = mPage.flag();
         if (item.getEpisodes().isEmpty()) return;
-        String name = mPage.history() == null ? "" : mPage.history().getVodRemarks();
+        String name = isSourceSwitching() ? mPlaybackFlow.sourceSwitch().getEpisode()
+                : mPage.history() == null ? "" : mPage.history().getVodRemarks();
         Episode episode = mPage.chooseEpisode(item, name, episodePosition);
         mPlaybackFlow.intent().keepCurrentPositionOnNextPlay();
         onItemClick(episode);
@@ -2021,7 +2022,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mBroken.add(getBrokenKey());
         mSiteSearch.markSelected();
         if (mCarryOver == null) mCarryOver = com.fongmi.android.tv.player.vod.SourceSwitchCarryOver.capture(mPage.history(), mPlayers);
-        mPlaybackFlow.sourceSwitch().search(getCurrentSwitchEpisode(), getFlag());
+        if (!isSourceSwitching()) mPlaybackFlow.sourceSwitch().search(getCurrentSwitchEpisode(), getFlag());
         mPlaybackFlow.sourceSwitch().startLoading();
         mPlaybackFlow.intent().keepCurrentPositionOnNextPlay();
         getDetail(item);
