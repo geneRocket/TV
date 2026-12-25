@@ -186,7 +186,8 @@ public final class HistoryStorage {
         if (item == null) return false;
         if (old == null) return true;
         if (item.getCreateTime() != old.getCreateTime()) return item.getCreateTime() > old.getCreateTime();
-        if (old.getPosition() <= 0 && item.getPosition() > 0) return true;
+        // A duration-only snapshot must not win over a playable resume point.
+        if ((item.getPosition() > 0) != (old.getPosition() > 0)) return item.getPosition() > 0;
         return old.getDuration() <= 0 && item.getDuration() > 0;
     }
 
