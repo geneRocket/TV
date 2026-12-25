@@ -76,4 +76,27 @@ public class ChapterDetectorTest {
         assertEquals(85_000L, ChapterDetector.findOpeningEndMs(chapters));
         assertEquals(100_000L, ChapterDetector.findEndingOffsetMs(chapters, 1_400_000L));
     }
+
+    @Test
+    public void preservesColdOpenAndSkipsOnlyInsideIntro() {
+        List<MediaChapter> items = java.util.Arrays.asList(
+                new MediaChapter("剧情", 0, 60_000), new MediaChapter("片头", 60_000, 150_000));
+        assertEquals(0L, ChapterDetector.openingAtPosition(items, 1_000, 900_000));
+        assertEquals(150_000L, ChapterDetector.openingAtPosition(items, 60_000, 900_000));
+        assertEquals(0L, ChapterDetector.openingAtPosition(items, 150_000, 900_000));
+        assertEquals(0L, ChapterDetector.openingAtPosition(items, 70_000, 0));
+    }
+
+    @Test
+    public void protectsUndelimitedIntrosShortExtrasAndPostCreditsScenes() {
+        List<MediaChapter> intro = java.util.Collections.singletonList(new MediaChapter("OP", 0, 900_000));
+        assertEquals(0L, ChapterDetector.openingAtPosition(intro, 1_000, 900_000));
+        List<MediaChapter> items = java.util.Arrays.asList(
+                new MediaChapter("Credits", 800_000, 850_000), new MediaChapter("彩蛋", 850_000, 900_000));
+        assertEquals(0L, ChapterDetector.findEndingOffsetMs(items, 900_000));
+        assertEquals(0L, ChapterDetector.findEndingOffsetMs(java.util.Collections.singletonList(
+                new MediaChapter("ED", 10_000, 90_000)), 90_000));
+        assertEquals(100_000L, ChapterDetector.findEndingOffsetMs(java.util.Collections.singletonList(
+                new MediaChapter("片尾曲", 800_000, 900_000)), 900_000));
+    }
 }
