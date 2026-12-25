@@ -130,4 +130,16 @@ public class HistoryTest {
         assertEquals(96, history.getProgressPercent());
         assertEquals("上次看到第03集 · 已看完", history.formatProgressLabel("上次看到第03集", "已看完"));
     }
+
+    @Test
+    public void progressWinsOverDurationOnlyAtTheSameTime() {
+        History progress = entry("film", 500);
+        progress.setPosition(45_000);
+        History metadata = entry("film", 500);
+        metadata.setDuration(900_000);
+        assertEquals(false, History.isNewerOrBetterSameVersion(metadata, progress));
+        assertEquals(true, History.isNewerOrBetterSameVersion(progress, metadata));
+        metadata.setCreateTime(501);
+        assertEquals(true, History.isNewerOrBetterSameVersion(metadata, progress));
+    }
 }
