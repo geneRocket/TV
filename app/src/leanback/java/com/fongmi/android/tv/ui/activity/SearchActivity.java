@@ -297,8 +297,9 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
         cancelSuggestTask();
         cancelSuggestRequest();
         CollectActivity.start(this, keyword);
+        if (Setting.isIncognito()) return;
         App.post(() -> {
-            if (!isFinishing() && !isDestroyed()) mRecordAdapter.add(keyword);
+            if (!Setting.isIncognito() && !isFinishing() && !isDestroyed()) mRecordAdapter.add(keyword);
         }, 250);
     }
 
