@@ -26,8 +26,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletionService;
 import java.util.concurrent.ExecutorService;
@@ -44,7 +46,7 @@ public class Source {
 
     private final List<Extractor> extractors;
     private final Map<String, CachedEpisodes> parseCache;
-    private final java.util.Set<Future<?>> preloadTasks = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<Future<?>> preloadTasks = Collections.synchronizedSet(new HashSet<>());
     private final java.util.concurrent.atomic.AtomicLong preloadGeneration = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong playbackGeneration = new java.util.concurrent.atomic.AtomicLong();
     private final Object playbackLock = new Object();
@@ -122,8 +124,15 @@ public class Source {
                     try {
                         Future<ParsedEpisodes> submitted = completed.submit(HttpCallScope.bind(() -> new ParsedEpisodes(task, task.callable.call())));
                         futures.add(submitted);
-                        preloadTasks.add(submitted);
-                        if (generation != preloadGeneration.get()) submitted.cancel(true);
+                        boolean stale;
+                        synchronized (preloadTasks) {
+                            stale = generation != preloadGeneration.get();
+                            if (!stale) preloadTasks.add(submitted);
+                        }
+                        if (stale) {
+                            cancel(futures);
+                            throw new InterruptedException();
+                        }
                     } catch (RejectedExecutionException error) {
                         ThreadPools.log(error, "Episode preload queue is full; keeping original episode.");
                     }
@@ -229,9 +238,14 @@ public class Source {
     }
 
     public void cancelPreloads() {
-        preloadGeneration.incrementAndGet();
-        for (Future<?> future : preloadTasks) ThreadPools.cancel(ThreadPools.preloadParse(), future);
-        preloadTasks.clear();
+        // Detach the old page's tasks before cancellation can race with new registrations.
+        List<Future<?>> pending;
+        synchronized (preloadTasks) {
+            preloadGeneration.incrementAndGet();
+            pending = new ArrayList<>(preloadTasks);
+            preloadTasks.clear();
+        }
+        for (Future<?> future : pending) ThreadPools.cancel(ThreadPools.preloadParse(), future);
     }
 
     public void stop() {
