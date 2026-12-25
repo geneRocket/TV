@@ -203,7 +203,10 @@ public final class SiteSearchSession implements AutoCloseable {
 
     private synchronized boolean finish(int generation) {
         if (!active || timedOut || this.generation != generation || pending <= 0) return false;
-        if (pending > 0) pending--;
+        pending--;
+        // A Spider may restore its own interrupt after a timeout. Only reset it
+        // between sites while this generation still owns a running worker.
+        if (pending > 0 && executor != null && !executor.isShutdown()) Thread.interrupted();
         if (pending == 0 && executor != null) {
             if (ownsExecutor) executor.shutdown();
             workers.clear();
