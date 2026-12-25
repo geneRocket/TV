@@ -68,11 +68,31 @@ final class MpvTrackList {
                 name.append(w).append("x").append(h);
             }
         }
+        if (type == C.TRACK_TYPE_AUDIO) {
+            int channels = getInt(obj, "demux-channel-count", 0);
+            String label = formatChannels(channels);
+            if (!label.isEmpty()) {
+                if (name.length() > 0) name.append(" · ");
+                name.append(label);
+            }
+        }
         if (!codec.isEmpty()) {
             if (name.length() > 0) name.append(" · ");
             name.append(codec);
         }
+        if (getBoolean(obj, "external")) {
+            if (name.length() > 0) name.append(" · ");
+            name.append("External");
+        }
         return name.length() > 0 ? name.toString() : "Track " + id;
+    }
+
+    private static String formatChannels(int channels) {
+        if (channels == 1) return "1.0";
+        if (channels == 2) return "2.0";
+        if (channels == 6) return "5.1";
+        if (channels == 8) return "7.1";
+        return channels > 0 ? channels + "ch" : "";
     }
 
     private static String getString(JsonObject obj, String key) {

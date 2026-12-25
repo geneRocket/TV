@@ -330,6 +330,9 @@ $(function () {
     $('.weui-tabbar__item').on('click', function () {
         showPanel(parseInt($(this).attr('id').substr(3)));
     });
+    $('#keyword').on('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); search(); } });
+    $('#push_url').on('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); push(); } });
+    $('#setting_text').on('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); setting(); } });
 });
 
 $(document).ready(function () {

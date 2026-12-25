@@ -62,4 +62,16 @@ public class MpvTrackListTest {
         assertEquals(C.TRACK_TYPE_VIDEO, tracks.get(0).getType());
         assertFalse(tracks.get(0).isSelected());
     }
+
+    @Test
+    public void labelsAudioChannelsAndExternalTracks() {
+        String json = "["
+                + "{\"id\":1,\"type\":\"audio\",\"lang\":\"eng\",\"demux-channel-count\":6,\"codec\":\"eac3\",\"selected\":true},"
+                + "{\"id\":2,\"type\":\"sub\",\"title\":\"CHS\",\"codec\":\"ass\",\"external\":true,\"selected\":true}"
+                + "]";
+        List<Track> tracks = MpvTrackList.parse(json);
+        assertEquals(2, tracks.size());
+        assertTrue(tracks.get(0).getName().contains("5.1"));
+        assertTrue(tracks.get(1).getName().contains("External"));
+    }
 }
