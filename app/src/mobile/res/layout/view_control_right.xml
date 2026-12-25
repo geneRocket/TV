@@ -11,6 +11,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/desc_back"
         android:padding="8dp"
         android:src="@drawable/ic_control_back" />
 
@@ -21,6 +22,7 @@
         android:layout_marginTop="4dp"
         android:layout_marginBottom="4dp"
         android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/desc_lock"
         android:padding="8dp"
         android:src="@drawable/ic_control_lock_off" />
 
@@ -29,6 +31,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/desc_rotate"
         android:padding="8dp"
         android:src="@drawable/ic_control_rotate" />
 

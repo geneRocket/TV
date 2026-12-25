@@ -392,4 +392,10 @@
     <string name="skip_ending_notice">Skipped ending</string>
     <string name="skip_undo">Undo</string>
     <string name="danmu_speed_normal">Medium</string>
+    <string name="desc_back">Back</string>
+    <string name="desc_lock">Lock screen</string>
+    <string name="desc_rotate">Rotate screen</string>
+    <string name="desc_refresh">Refresh</string>
+    <string name="desc_scan">Scan QR code</string>
+    <string name="desc_sync_mode">Sync mode</string>
 </resources>

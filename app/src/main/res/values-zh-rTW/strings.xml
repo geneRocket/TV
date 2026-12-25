@@ -369,4 +369,10 @@
     <string name="skip_ending_notice">已跳過片尾</string>
     <string name="skip_undo">復原</string>
     <string name="danmu_speed_normal">適中</string>
+    <string name="desc_back">返回</string>
+    <string name="desc_lock">鎖定螢幕</string>
+    <string name="desc_rotate">旋轉螢幕</string>
+    <string name="desc_refresh">重新整理</string>
+    <string name="desc_scan">掃碼</string>
+    <string name="desc_sync_mode">同步模式</string>
 </resources>

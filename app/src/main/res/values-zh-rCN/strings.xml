@@ -379,4 +379,10 @@
     <string name="skip_ending_notice">已跳过片尾</string>
     <string name="skip_undo">撤销</string>
     <string name="danmu_speed_normal">适中</string>
+    <string name="desc_back">返回</string>
+    <string name="desc_lock">锁定屏幕</string>
+    <string name="desc_rotate">旋转屏幕</string>
+    <string name="desc_refresh">刷新</string>
+    <string name="desc_scan">扫码</string>
+    <string name="desc_sync_mode">同步模式</string>
 </resources>
