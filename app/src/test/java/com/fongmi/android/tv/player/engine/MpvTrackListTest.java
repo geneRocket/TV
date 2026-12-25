@@ -49,4 +49,17 @@ public class MpvTrackListTest {
         assertTrue(MpvTrackList.parse(null).isEmpty());
         assertTrue(MpvTrackList.parse("not-json").isEmpty());
     }
+
+    @Test
+    public void skipsNullFieldsWithoutDroppingValidTracks() {
+        String json = "["
+                + "{\"id\":null,\"type\":\"video\"},"
+                + "{\"id\":1,\"type\":\"video\",\"demux-w\":null,\"demux-h\":1080,\"selected\":null,\"codec\":\"h264\"}"
+                + "]";
+        List<Track> tracks = MpvTrackList.parse(json);
+        assertEquals(1, tracks.size());
+        assertEquals(1, tracks.get(0).getTrack());
+        assertEquals(C.TRACK_TYPE_VIDEO, tracks.get(0).getType());
+        assertFalse(tracks.get(0).isSelected());
+    }
 }

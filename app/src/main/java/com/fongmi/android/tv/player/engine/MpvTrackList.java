@@ -25,7 +25,7 @@ final class MpvTrackList {
             for (JsonElement element : array) {
                 if (!element.isJsonObject()) continue;
                 JsonObject obj = element.getAsJsonObject();
-                int id = obj.has("id") ? obj.get("id").getAsInt() : -1;
+                int id = getInt(obj, "id", -1);
                 if (id < 0) continue;
                 int type = mapType(getString(obj, "type"));
                 if (type == C.TRACK_TYPE_UNKNOWN) continue;
@@ -33,7 +33,7 @@ final class MpvTrackList {
                 track.setPlayer(PlayerType.MPV);
                 track.setGroup(0);
                 track.setTrack(id);
-                track.setSelected(obj.has("selected") && obj.get("selected").getAsBoolean());
+                track.setSelected(getBoolean(obj, "selected"));
                 result.add(track);
             }
         } catch (RuntimeException ignored) {
@@ -60,9 +60,9 @@ final class MpvTrackList {
             if (name.length() > 0) name.append(" · ");
             name.append(lang);
         }
-        if (type == C.TRACK_TYPE_VIDEO && obj.has("demux-w") && obj.has("demux-h")) {
-            int w = obj.get("demux-w").getAsInt();
-            int h = obj.get("demux-h").getAsInt();
+        if (type == C.TRACK_TYPE_VIDEO) {
+            int w = getInt(obj, "demux-w", 0);
+            int h = getInt(obj, "demux-h", 0);
             if (w > 0 && h > 0) {
                 if (name.length() > 0) name.append(" · ");
                 name.append(w).append("x").append(h);
@@ -76,6 +76,19 @@ final class MpvTrackList {
     }
 
     private static String getString(JsonObject obj, String key) {
-        return obj.has(key) && !obj.get(key).isJsonNull() ? obj.get(key).getAsString().trim() : "";
+        return obj.has(key) && obj.get(key).isJsonPrimitive() ? obj.get(key).getAsString().trim() : "";
+    }
+
+    private static int getInt(JsonObject obj, String key, int fallback) {
+        if (!obj.has(key) || !obj.get(key).isJsonPrimitive()) return fallback;
+        try {
+            return obj.get(key).getAsInt();
+        } catch (RuntimeException ignored) {
+            return fallback;
+        }
+    }
+
+    private static boolean getBoolean(JsonObject obj, String key) {
+        return obj.has(key) && obj.get(key).isJsonPrimitive() && obj.get(key).getAsBoolean();
     }
 }

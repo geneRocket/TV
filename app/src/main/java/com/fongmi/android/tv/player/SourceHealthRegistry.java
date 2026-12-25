@@ -247,13 +247,16 @@ public final class SourceHealthRegistry {
         int safeCurrent = Math.max(0, Math.min(currentIndex, keys.size() - 1));
         int best = safeCurrent;
         String currentKey = keys.get(safeCurrent);
-        long bestRank = urlScoreRank(currentKey);
-        boolean bestOpen = isUrlCircuitOpen(currentKey);
+        boolean bestValid = currentKey != null && !currentKey.isEmpty();
+        long bestRank = bestValid ? urlScoreRank(currentKey) : Long.MAX_VALUE;
+        boolean bestOpen = !bestValid || isUrlCircuitOpen(currentKey);
         for (int i = 0; i < keys.size(); i++) {
             String candidate = keys.get(i);
+            if (candidate == null || candidate.isEmpty()) continue;
             boolean open = isUrlCircuitOpen(candidate);
             long rank = urlScoreRank(candidate);
-            if ((bestOpen && !open) || (bestOpen == open && rank < bestRank)) {
+            if (!bestValid || (bestOpen && !open) || (bestOpen == open && rank < bestRank)) {
+                bestValid = true;
                 bestOpen = open;
                 bestRank = rank;
                 best = i;
@@ -301,8 +304,13 @@ public final class SourceHealthRegistry {
                 Request.Builder builder = new Request.Builder().url(url).header("Range", "bytes=0-0");
                 if (headers != null) {
                     for (Map.Entry<String, String> header : headers.entrySet()) {
-                        if (header.getKey() != null && header.getValue() != null) {
-                            builder.header(header.getKey(), header.getValue());
+                        String key = header.getKey();
+                        String value = header.getValue();
+                        if (key == null || value == null || key.trim().isEmpty()) continue;
+                        if ("range".equalsIgnoreCase(key) || "host".equalsIgnoreCase(key)) continue;
+                        try {
+                            builder.header(key, value);
+                        } catch (IllegalArgumentException ignored) {
                         }
                     }
                 }
@@ -321,8 +329,8 @@ public final class SourceHealthRegistry {
                 return -1L;
             }
             URI uri = URI.create(url);
-            if (uri.getHost() != null && !uri.getHost().isEmpty()) {
-                int port = uri.getPort() > 0 ? uri.getPort() : ("rtsp".equalsIgnoreCase(uri.getScheme()) ? 554 : 1935);
+            int port = defaultTcpProbePort(uri);
+            if (port > 0 && uri.getHost() != null && !uri.getHost().isEmpty()) {
                 try (Socket socket = new Socket()) {
                     socket.connect(new InetSocketAddress(uri.getHost(), port), (int) timeoutMs);
                     long elapsed = System.currentTimeMillis() - start;
@@ -334,6 +342,25 @@ public final class SourceHealthRegistry {
             recordFailure(url);
         }
         return -1L;
+    }
+
+    static int defaultTcpProbePort(URI uri) {
+        if (uri == null || uri.getScheme() == null) return -1;
+        String scheme = uri.getScheme().toLowerCase(java.util.Locale.ROOT);
+        int explicit = uri.getPort();
+        switch (scheme) {
+            case "rtsp":
+            case "rtspt":
+                return explicit > 0 ? explicit : 554;
+            case "rtsps":
+                return explicit > 0 ? explicit : 322;
+            case "rtmp":
+                return explicit > 0 ? explicit : 1935;
+            case "rtmps":
+                return explicit > 0 ? explicit : 443;
+            default:
+                return -1;
+        }
     }
 
     public void clear() {

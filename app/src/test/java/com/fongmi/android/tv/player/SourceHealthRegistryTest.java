@@ -175,4 +175,25 @@ public class SourceHealthRegistryTest {
 
         assertEquals(1, registry.bestIndex(Arrays.asList(badHostUrl, goodHostUrl), 0));
     }
+
+    @Test
+    public void bestIndexSkipsNullAndEmptyCandidates() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        String slowUrl = "https://slow-cdn.example/ch1.m3u8";
+        registry.recordSuccess(slowUrl, 6000);
+
+        assertEquals(0, registry.bestIndex(Arrays.asList(slowUrl, "", null), 0));
+        assertEquals(2, registry.bestIndex(Arrays.asList("", null, slowUrl), 0));
+    }
+
+    @Test
+    public void defaultTcpProbePortAllowsOnlyTcpStreamingSchemes() {
+        assertEquals(554, SourceHealthRegistry.defaultTcpProbePort(java.net.URI.create("rtsp://example.com/live")));
+        assertEquals(8554, SourceHealthRegistry.defaultTcpProbePort(java.net.URI.create("rtsp://example.com:8554/live")));
+        assertEquals(322, SourceHealthRegistry.defaultTcpProbePort(java.net.URI.create("rtsps://example.com/live")));
+        assertEquals(1935, SourceHealthRegistry.defaultTcpProbePort(java.net.URI.create("rtmp://example.com/live")));
+        assertEquals(443, SourceHealthRegistry.defaultTcpProbePort(java.net.URI.create("rtmps://example.com/live")));
+        assertEquals(-1, SourceHealthRegistry.defaultTcpProbePort(java.net.URI.create("udp://239.0.0.1:1234")));
+        assertEquals(-1, SourceHealthRegistry.defaultTcpProbePort(java.net.URI.create("rtp://239.0.0.1:1234")));
+    }
 }
