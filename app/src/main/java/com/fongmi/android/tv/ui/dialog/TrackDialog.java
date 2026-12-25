@@ -102,7 +102,10 @@ public final class TrackDialog extends BaseDialog implements TrackAdapter.OnClic
         binding.recycler.setHasFixedSize(true);
         binding.recycler.setAdapter(adapter.addAll(getTrack()));
         binding.recycler.addItemDecoration(new SpaceItemDecoration(1, 16));
-        binding.recycler.post(() -> binding.recycler.scrollToPosition(adapter.getSelected()));
+        binding.recycler.post(() -> {
+            int selected = adapter.getSelected();
+            if (selected >= 0) binding.recycler.scrollToPosition(selected);
+        });
         binding.recycler.setVisibility(adapter.getItemCount() == 0 ? View.GONE : View.VISIBLE);
         binding.search.setVisibility(type == C.TRACK_TYPE_TEXT && vod ? View.VISIBLE : View.GONE);
         binding.choose.setVisibility(type == C.TRACK_TYPE_TEXT && vod ? View.VISIBLE : View.GONE);

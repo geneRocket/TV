@@ -45,7 +45,8 @@ final class MpvHttpBridge extends NanoHTTPD {
         String uri = session.getUri();
         boolean isSubtitle = uri.startsWith(subPrefix);
         String prefix = isSubtitle ? subPrefix : mediaPrefix;
-        if (!uri.startsWith(prefix) || session.getMethod() != Method.GET) return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "");
+        boolean isHead = session.getMethod() == Method.HEAD;
+        if (!uri.startsWith(prefix) || (!isHead && session.getMethod() != Method.GET)) return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "");
         okhttp3.Response upstream = null;
         try {
             String target = new String(Base64.getUrlDecoder().decode(uri.substring(prefix.length())), StandardCharsets.UTF_8);
@@ -53,17 +54,31 @@ final class MpvHttpBridge extends NanoHTTPD {
             if (url == null) return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Invalid URL");
             boolean isSameOrigin = sameOrigin(url, origin);
             Request.Builder builder = new Request.Builder().url(url);
+            if (isHead) builder.head();
             for (Map.Entry<String, String> h : headers.entrySet()) {
                 if (!shouldForwardHeader(h.getKey(), isSameOrigin, isSubtitle)) continue;
                 builder.header(h.getKey(), h.getValue());
             }
-            String range = session.getHeaders().get("range");
+            String range = isHead ? null : session.getHeaders().get("range");
             // libmpv sends an open-ended range even for the initial HLS playlist.
-            if (!isSubtitle && "bytes=0-".equalsIgnoreCase(range) && M3u8AdFilter.isLikelyM3u8("", target)) range = null;
+            if (!isHead && !isSubtitle && "bytes=0-".equalsIgnoreCase(range) && M3u8AdFilter.isLikelyM3u8("", target)) range = null;
             if (range != null) builder.header("Range", range);
             Request request = builder.build();
             if (!isSubtitle || isSameOrigin) request = AuthInterceptor.apply(request, origin);
             upstream = OkHttp.client().newCall(request).execute();
+            if (isHead) {
+                final int headCode = upstream.code();
+                Response.IStatus headStatus = Response.Status.lookup(headCode);
+                if (headStatus == null) headStatus = new Response.IStatus() { public int getRequestStatus() { return headCode; } public String getDescription() { return headCode + " Upstream"; } };
+                String headType = upstream.header("Content-Type", "application/octet-stream");
+                Response headResult = newFixedLengthResponse(headStatus, headType, "");
+                for (String name : new String[]{"Content-Length", "Content-Range", "Accept-Ranges", "ETag", "Last-Modified"}) {
+                    String value = upstream.header(name);
+                    if (value != null) headResult.addHeader(name, value);
+                }
+                upstream.close();
+                return headResult;
+            }
             // Some HLS endpoints have no playlist extension; identify them by response MIME.
             if (!isSubtitle && "bytes=0-".equalsIgnoreCase(range) && upstream.isSuccessful()
                     && M3u8AdFilter.isLikelyM3u8(upstream.header("Content-Type"), upstream.request().url().toString())) {

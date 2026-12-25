@@ -44,4 +44,23 @@ public class ChapterDetectorTest {
         assertEquals(0L, ChapterDetector.findEndingOffsetMs(chapters, 1200_000L));
         assertTrue(ChapterDetector.parseMpvChapters("invalid", 1000L).isEmpty());
     }
+
+    @Test
+    public void parsesExoChapterFramesAndDetectsOpeningEnding() {
+        androidx.media3.extractor.metadata.id3.ChapterFrame op = new androidx.media3.extractor.metadata.id3.ChapterFrame(
+                "ch1", 0, 85_000, -1, -1,
+                new androidx.media3.extractor.metadata.id3.Id3Frame[]{
+                        new androidx.media3.extractor.metadata.id3.TextInformationFrame("TIT2", null, java.util.Collections.singletonList("Opening"))
+                });
+        androidx.media3.extractor.metadata.id3.ChapterFrame ed = new androidx.media3.extractor.metadata.id3.ChapterFrame(
+                "Ending", 1_300_000, 1_400_000, -1, -1,
+                new androidx.media3.extractor.metadata.id3.Id3Frame[0]);
+        androidx.media3.common.Metadata metadata = new androidx.media3.common.Metadata(ed, op);
+
+        List<MediaChapter> chapters = ChapterDetector.parseExoChapters(metadata, 1_400_000L);
+        assertEquals(2, chapters.size());
+        assertEquals("Opening", chapters.get(0).getTitle());
+        assertEquals(85_000L, ChapterDetector.findOpeningEndMs(chapters));
+        assertEquals(100_000L, ChapterDetector.findEndingOffsetMs(chapters, 1_400_000L));
+    }
 }
