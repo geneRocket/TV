@@ -196,4 +196,23 @@ public class SourceHealthRegistryTest {
         assertEquals(-1, SourceHealthRegistry.defaultTcpProbePort(java.net.URI.create("udp://239.0.0.1:1234")));
         assertEquals(-1, SourceHealthRegistry.defaultTcpProbePort(java.net.URI.create("rtp://239.0.0.1:1234")));
     }
+
+    @Test
+    public void countsAndEvictsBeyondMaxEntries() {
+        SourceHealthRegistry registry = SourceHealthRegistry.get();
+        registry.clear();
+        registry.recordFailure("open1");
+        registry.recordFailure("open1");
+        registry.recordFailure("open1");
+        registry.recordSuccess("ok1", 120);
+        assertEquals(2, registry.trackedCount());
+        assertEquals(1, registry.circuitOpenCount());
+
+        for (int i = 0; i < SourceHealthRegistry.MAX_ENTRIES + 40; i++) {
+            registry.recordSuccess("cap-" + i, 100);
+        }
+        assertTrue(registry.trackedCount() <= SourceHealthRegistry.MAX_ENTRIES);
+        registry.clear();
+        assertEquals(0, registry.trackedCount());
+    }
 }

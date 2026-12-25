@@ -33,6 +33,8 @@ public final class SourceHealthRegistry {
     private static final int CIRCUIT_FAILURE_THRESHOLD = 3;
     private static final long CIRCUIT_COOLDOWN_MS = 10 * 60_000L;
     private static final long PROBE_COOLDOWN_MS = 60_000L;
+    private static final long ENTRY_TTL_MS = 60 * 60_000L;
+    static final int MAX_ENTRIES = 512;
     private static final SourceHealthRegistry INSTANCE = new SourceHealthRegistry();
 
     public static SourceHealthRegistry get() {
@@ -52,41 +54,50 @@ public final class SourceHealthRegistry {
     public void recordSuccess(String key, long latencyMs) {
         if (key == null || key.isEmpty()) return;
         long clamped = Math.max(1L, Math.min(latencyMs, 9_999L));
+        long now = System.currentTimeMillis();
         entries.compute(key, (k, existing) -> {
             Entry next = existing == null ? new Entry() : existing;
             if (next.latencyMs < 0) next.latencyMs = clamped;
             else next.latencyMs = Math.max(1L, Math.min(9_999L, Math.round(next.latencyMs * EMA_OLD_WEIGHT + clamped * EMA_NEW_WEIGHT)));
             next.failures = 0;
-            next.probedAt = System.currentTimeMillis();
+            next.failedAt = 0L;
+            next.probedAt = now;
             return next;
         });
+        evictIfNeeded(now);
     }
 
     public void recordBufferPenalty(String key) {
         if (key == null || key.isEmpty()) return;
+        long now = System.currentTimeMillis();
         entries.compute(key, (k, existing) -> {
             Entry next = existing == null ? new Entry() : existing;
             long base = next.latencyMs < 0 ? UNKNOWN_LATENCY_MS : next.latencyMs;
             next.latencyMs = Math.min(9_999L, base + BUFFER_PENALTY_MS);
-            next.probedAt = System.currentTimeMillis();
+            next.probedAt = now;
             return next;
         });
+        evictIfNeeded(now);
     }
 
     public void recordFailure(String key) {
         if (key == null || key.isEmpty()) return;
+        long now = System.currentTimeMillis();
         entries.compute(key, (k, existing) -> {
             Entry next = existing == null ? new Entry() : existing;
             next.failures = Math.min(next.failures + 1, 100);
-            next.probedAt = System.currentTimeMillis();
+            next.failedAt = now;
+            next.probedAt = now;
             return next;
         });
+        evictIfNeeded(now);
     }
 
     public void clearFailures(String key) {
         if (key == null || key.isEmpty()) return;
         entries.computeIfPresent(key, (k, existing) -> {
             existing.failures = 0;
+            existing.failedAt = 0L;
             return existing;
         });
     }
@@ -110,7 +121,7 @@ public final class SourceHealthRegistry {
     }
 
     private static boolean isCircuitOpen(Entry entry, long now) {
-        return entry.failures >= CIRCUIT_FAILURE_THRESHOLD && now - entry.probedAt < CIRCUIT_COOLDOWN_MS;
+        return entry.failures >= CIRCUIT_FAILURE_THRESHOLD && entry.failedAt > 0 && now - entry.failedAt < CIRCUIT_COOLDOWN_MS;
     }
 
     public static String flagKey(String siteKey, String flag) {
@@ -376,6 +387,24 @@ public final class SourceHealthRegistry {
         return count;
     }
 
+    private void evictIfNeeded(long now) {
+        if (entries.size() <= MAX_ENTRIES) return;
+        entries.entrySet().removeIf(e -> now - e.getValue().probedAt > ENTRY_TTL_MS);
+        while (entries.size() > MAX_ENTRIES) {
+            String victim = null;
+            long oldest = Long.MAX_VALUE;
+            for (Map.Entry<String, Entry> entry : entries.entrySet()) {
+                long ts = entry.getValue().probedAt;
+                if (ts < oldest) {
+                    oldest = ts;
+                    victim = entry.getKey();
+                }
+            }
+            if (victim == null) break;
+            entries.remove(victim);
+        }
+    }
+
     public void clear() {
         entries.clear();
     }
@@ -383,6 +412,7 @@ public final class SourceHealthRegistry {
     private static final class Entry {
         volatile long latencyMs = -1L;
         volatile int failures;
+        volatile long failedAt;
         volatile long probedAt;
         volatile String lastHost;
     }
