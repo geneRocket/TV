@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextUtils;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 
@@ -127,34 +128,43 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
         checkKeyword();
         setViewType();
         setSite();
-        getHot();
-        search();
+        if (empty()) getHot();
+        else search();
     }
 
     @Override
     protected void initEvent() {
         mBinding.site.setOnClickListener(this::onSite);
         mBinding.view.setOnClickListener(this::toggleView);
-        mBinding.keyword.setOnEditorActionListener((textView, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_DONE) search();
-            return true;
-        });
+        mBinding.keyword.setOnEditorActionListener((view, actionId, event) -> onEditorAction(actionId, event));
         mBinding.keyword.addTextChangedListener(new CustomTextListener() {
             @Override
             public void afterTextChanged(Editable s) {
                 String keyword = SearchRecords.trimKeyword(s);
                 cancelSuggestTask();
+                mSuggestKeyword = keyword;
                 if (keyword.isEmpty()) {
                     getHot();
                 } else {
                     cancelHotRequest();
                     cancelSuggestRequest();
+                    mWordAdapter.addAll(Collections.emptyList());
                     if (Setting.isIncognito()) return;
-                    mSuggestKeyword = keyword;
                     App.post(mSuggestTask, 250);
                 }
             }
         });
+    }
+
+    private boolean onEditorAction(int actionId, KeyEvent event) {
+        if (event != null) {
+            int key = event.getKeyCode();
+            if (key != KeyEvent.KEYCODE_ENTER && key != KeyEvent.KEYCODE_NUMPAD_ENTER) return false;
+            if (event.getAction() != KeyEvent.ACTION_UP || event.isCanceled()) return true;
+        } else if (actionId != EditorInfo.IME_ACTION_SEARCH && actionId != EditorInfo.IME_ACTION_DONE
+                && actionId != EditorInfo.IME_ACTION_GO) return false;
+        search();
+        return true;
     }
 
     private void setRecyclerView() {
@@ -236,7 +246,11 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     }
 
     private void search() {
-        if (empty()) return;
+        if (empty() || isFinishing() || isDestroyed()) return;
+        String keyword = SearchRecords.trimKeyword(mBinding.keyword.getText());
+        if (mPendingSearchCount > 0 && keyword.equals(mSearchKeyword)) return;
+        App.removeCallbacks(mShowSite);
+        cancelHotRequest();
         cancelSuggestTask();
         cancelSuggestRequest();
         App.removeCallbacks(mAddRecord);
@@ -252,7 +266,6 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
         mBinding.result.setVisibility(View.VISIBLE);
         stopSearch();
         mExecutor = new PauseExecutor(Math.min(6, ThreadPools.searchConcurrency()), Math.max(1, mSites.size()));
-        String keyword = SearchRecords.trimKeyword(mBinding.keyword.getText());
         mSearchKeyword = keyword;
         mScroller.reset();
         mSearchAdapter.setKeyword(keyword);
@@ -373,7 +386,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     }
 
     private boolean isSuggestRequestValid(Call call, String keyword) {
-        return isSuggestRequestCurrent(call) && keyword.equals(SearchRecords.trimKeyword(mBinding.keyword.getText()));
+        return !Setting.isIncognito() && isSuggestRequestCurrent(call) && keyword.equals(SearchRecords.trimKeyword(mBinding.keyword.getText()));
     }
 
     private boolean isSuggestRequestCurrent(Call call) {
@@ -500,11 +513,17 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     @Override
     protected void onResume() {
         super.onResume();
+        if (Setting.isIncognito() && !empty()) {
+            cancelSuggestTask();
+            cancelSuggestRequest();
+            mWordAdapter.addAll(Collections.emptyList());
+        }
         if (mExecutor != null) mExecutor.resume();
     }
 
     @Override
     protected void onPause() {
+        App.removeCallbacks(mShowSite);
         super.onPause();
         if (mExecutor != null) mExecutor.pause();
     }
