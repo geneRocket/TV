@@ -39,7 +39,6 @@ import com.google.common.net.HttpHeaders;
 
 import java.io.IOException;
 import java.net.URLEncoder;
-import java.util.Collections;
 import java.util.List;
 
 import okhttp3.Call;
@@ -122,10 +121,9 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
                     cancelSuggestTask();
                     cancelSuggestRequest();
                     mSuggestKeyword = keyword;
-                    if (Setting.isIncognito()) {
-                        mWordAdapter.clear();
-                        return;
-                    }
+                    // Invalidate visible rows now, before the next network debounce.
+                    mWordAdapter.clear();
+                    if (Setting.isIncognito()) return;
                     App.post(mSuggestTask, 250);
                 }
             }
@@ -195,7 +193,6 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
         cancelSuggestRequest();
         if (Setting.isIncognito()) return;
         mBinding.hint.setText(R.string.search_suggest);
-        mWordAdapter.addAll(Collections.emptyList());
         mSuggestOneCall = OkHttp.newCall(OkHttp.client(SEARCH_HINT_TIMEOUT), "https://tv.aiseet.atianqi.com/i-tvbin/qtv_video/search/get_search_smart_box?format=json&page_num=0&page_size=10&key=" + encodeKeyword(text));
         mSuggestOneCall.enqueue(new Callback() {
             @Override
@@ -342,6 +339,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
     @Override
     protected void onResume() {
         super.onResume();
+        mRecordAdapter.reload();
         // Returning from results starts a new interaction, even for the same query.
         mLastSearchKeyword = null;
         if (Setting.isIncognito() && !TextUtils.isEmpty(getKeyword())) {
