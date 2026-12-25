@@ -50,6 +50,10 @@ public class KeepAdapter extends RecyclerView.Adapter<KeepAdapter.ViewHolder> {
         notifyItemRangeChanged(0, mItems.size());
     }
 
+    public List<Keep> snapshot() {
+        return new ArrayList<>(mItems);
+    }
+
     public void addAll(List<Keep> items) {
         DiffUtil.DiffResult result = DiffUtil.calculateDiff(diffCallback(mItems, items));
         mItems.clear();

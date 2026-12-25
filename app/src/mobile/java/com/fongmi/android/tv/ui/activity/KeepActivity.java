@@ -9,6 +9,7 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.viewbinding.ViewBinding;
 
 import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.ui.dialog.LibrarySearchDialog;
 import com.fongmi.android.tv.Product;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.repository.VodEntryResolver;
@@ -54,6 +55,10 @@ public class KeepActivity extends BaseActivity implements KeepAdapter.OnClickLis
     @Override
     protected void initEvent() {
         mBinding.sync.setOnClickListener(this::onSync);
+        mBinding.librarySearch.setOnClickListener(view -> {
+            if (mAdapter.isDelete()) mAdapter.setDelete(false);
+            LibrarySearchDialog.keep(this, mAdapter.snapshot(), this::onItemClick);
+        });
         mBinding.delete.setOnClickListener(this::onDelete);
     }
 
@@ -79,6 +84,7 @@ public class KeepActivity extends BaseActivity implements KeepAdapter.OnClickLis
 
     private void updateViews() {
         int count = mAdapter.getItemCount();
+        mBinding.librarySearch.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
         mBinding.delete.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
         mBinding.progress.showContent(true, count);
     }

@@ -377,4 +377,5 @@
     <string name="desc_scan">掃碼</string>
     <string name="desc_sync_mode">同步模式</string>
     <string name="backup_empty">暫無備份檔案</string>
+    <string name="library_search_hint">輸入片名或來源，可用空格組合</string>
 </resources>

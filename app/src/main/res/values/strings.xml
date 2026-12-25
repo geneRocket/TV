@@ -400,4 +400,5 @@
     <string name="desc_scan">Scan QR code</string>
     <string name="desc_sync_mode">Sync mode</string>
     <string name="backup_empty">No backup files found</string>
+    <string name="library_search_hint">Title or source</string>
 </resources>

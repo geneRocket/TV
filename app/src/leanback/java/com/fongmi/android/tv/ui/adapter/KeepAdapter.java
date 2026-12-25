@@ -46,6 +46,10 @@ public class KeepAdapter extends RecyclerView.Adapter<KeepAdapter.ViewHolder> {
         boolean onLongClick();
     }
 
+    public List<Keep> snapshot() {
+        return new ArrayList<>(mItems);
+    }
+
     public void addAll(List<Keep> items) {
         DiffUtil.DiffResult result = DiffUtil.calculateDiff(diffCallback(mItems, items));
         mItems.clear();
