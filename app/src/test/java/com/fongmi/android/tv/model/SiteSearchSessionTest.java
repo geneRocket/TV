@@ -213,6 +213,41 @@ public class SiteSearchSessionTest {
         assertFalse(shared.isShutdown());
     }
 
+    @Test public void interruptedSpiderDoesNotStrandRemainingSitesOnSingleWorker() {
+        QueueExecutor pool = new QueueExecutor();
+        SiteSearchSession single = new SiteSearchSession(backend, () -> pool, scheduler, false, 1);
+        backend.interruptingSite = "slow";
+        single.start(Arrays.asList(site("slow"), site("backup")), "film", false, () -> completed++);
+        try {
+            pool.runAll();
+            assertEquals(Arrays.asList("slow:film", "backup:film"), backend.searches);
+            assertFalse(single.hasPending());
+            scheduler.runImmediate();
+            assertEquals(1, completed);
+            assertTrue(scheduler.tasks.isEmpty());
+        } finally {
+            Thread.interrupted();
+            single.close();
+        }
+    }
+
+    @Test public void cancellationDuringSiteSearchStillStopsTheWorker() {
+        QueueExecutor pool = new QueueExecutor();
+        SiteSearchSession single = new SiteSearchSession(backend, () -> pool, scheduler, false, 1);
+        backend.onSearch = single::cancel;
+        single.start(Arrays.asList(site("first"), site("backup")), "film", false, () -> completed++);
+        try {
+            pool.runAll();
+            assertEquals(Collections.singletonList("first:film"), backend.searches);
+            assertFalse(single.hasPending());
+            assertFalse(single.isActive());
+            assertTrue(scheduler.tasks.isEmpty());
+            assertEquals(0, completed);
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
     private static Result result(String token) {
         return new Result() { @Override public String getRequestToken() { return token; } };
     }
@@ -246,8 +281,12 @@ public class SiteSearchSessionTest {
         final List<String> searches = new ArrayList<>();
         final List<String> cancelled = new ArrayList<>();
         String failingSite;
+        String interruptingSite;
+        Runnable onSearch;
         public void search(Site site, String keyword, String token) {
             searches.add(site.getKey() + ":" + keyword);
+            if (onSearch != null) onSearch.run();
+            if (site.getKey().equals(interruptingSite)) Thread.currentThread().interrupt();
             if (site.getKey().equals(failingSite)) throw new IllegalStateException("Source unavailable");
         }
         public void cancel(String token) { cancelled.add(token); }
