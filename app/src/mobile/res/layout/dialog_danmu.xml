@@ -94,7 +94,7 @@
                 android:layout_weight="1"
                 android:layout_height="match_parent"
                 android:gravity="center_vertical|center_horizontal"
-                android:text="适中"
+                android:text="@string/danmu_speed_normal"
                 android:textColor="?android:attr/textColorPrimary"
                 android:textSize="16sp" />
 

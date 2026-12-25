@@ -368,4 +368,5 @@
     <string name="skip_opening_tv_notice">已跳過片頭，按左鍵可回看</string>
     <string name="skip_ending_notice">已跳過片尾</string>
     <string name="skip_undo">復原</string>
+    <string name="danmu_speed_normal">適中</string>
 </resources>

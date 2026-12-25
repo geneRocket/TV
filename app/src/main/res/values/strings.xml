@@ -391,4 +391,5 @@
     <string name="skip_opening_tv_notice">Skipped opening — press Left to rewind</string>
     <string name="skip_ending_notice">Skipped ending</string>
     <string name="skip_undo">Undo</string>
+    <string name="danmu_speed_normal">Medium</string>
 </resources>

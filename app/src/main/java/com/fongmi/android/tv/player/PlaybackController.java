@@ -379,6 +379,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         danmaku.clearSources();
         drm = null;
         url = null;
+        currentTitle = "";
         forceLive = false;
         replay = false;
     }
