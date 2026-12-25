@@ -31,6 +31,7 @@ import com.fongmi.android.tv.ui.custom.CustomTextListener;
 import com.fongmi.android.tv.ui.custom.SpaceItemDecoration;
 import com.fongmi.android.tv.ui.dialog.SiteDialog;
 import com.fongmi.android.tv.utils.KeyUtil;
+import com.fongmi.android.tv.utils.SearchRecords;
 import com.fongmi.android.tv.utils.Util;
 import com.github.catvod.net.OkHttp;
 import com.github.catvod.utils.Trans;
@@ -111,7 +112,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
             @Override
             public void afterTextChanged(Editable s) {
                 App.removeCallbacks(mAutoSearchTask);
-                String keyword = trimKeyword(s);
+                String keyword = SearchRecords.trimKeyword(s);
                 if (keyword.isEmpty()) {
                     cancelSuggestTask();
                     mSuggestKeyword = "";
@@ -247,20 +248,7 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
     }
 
     private String getKeyword() {
-        return trimKeyword(mBinding.keyword.getText());
-    }
-
-    private static String trimKeyword(CharSequence text) {
-        if (text == null) return "";
-        int start = 0;
-        int end = text.length();
-        while (start < end && isKeywordSpace(text.charAt(start))) start++;
-        while (end > start && isKeywordSpace(text.charAt(end - 1))) end--;
-        return text.toString().substring(start, end);
-    }
-
-    private static boolean isKeywordSpace(char c) {
-        return c <= ' ' || Character.isSpaceChar(c) || Character.isWhitespace(c);
+        return SearchRecords.trimKeyword(mBinding.keyword.getText());
     }
 
     private boolean isSuggestRequestValid(Call call, String requestKeyword) {
