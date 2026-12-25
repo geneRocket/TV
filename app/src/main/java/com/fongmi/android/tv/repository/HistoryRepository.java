@@ -2,7 +2,6 @@ package com.fongmi.android.tv.repository;
 
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.bean.Vod;
-import com.fongmi.android.tv.utils.TextValues;
 
 import java.util.List;
 
@@ -63,13 +62,7 @@ public final class HistoryRepository {
     public History loadDetail(String key, int cid, Vod vod, String mark) {
         PersistenceScope scope = scopes.get();
         History history = storage.find(key, scope.currentId());
-        if (history == null) {
-            history = prepareDefault(key, cid, vod, 1, null);
-            storage.findEpisode(history, vod.getVodFlags(), scope);
-        }
-        if (!TextValues.isEmpty(mark)) history.setVodRemarks(mark);
-        storage.findEpisode(history, vod.getVodFlags(), scope);
-        return history;
+        return storage.prepare(history, key, cid, vod, 1, mark, scope);
     }
 
     public History prepareBestMatch(String key, int cid, Vod vod, float speed, String mark) {
