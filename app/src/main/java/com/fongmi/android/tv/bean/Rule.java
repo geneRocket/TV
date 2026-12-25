@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 public class Rule {
 
@@ -83,7 +84,14 @@ public class Rule {
 
     private static List<Pattern> compilePatterns(List<String> expressions) {
         List<Pattern> patterns = new ArrayList<>(expressions.size());
-        for (String expression : expressions) patterns.add(Pattern.compile(expression));
+        for (String expression : expressions) {
+            if (expression == null || expression.trim().isEmpty()) continue;
+            try {
+                patterns.add(Pattern.compile(expression));
+            } catch (PatternSyntaxException ignored) {
+                // Literal matching remains available for entries such as "[ad".
+            }
+        }
         return Collections.unmodifiableList(patterns);
     }
 
