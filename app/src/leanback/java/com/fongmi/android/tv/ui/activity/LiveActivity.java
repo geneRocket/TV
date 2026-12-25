@@ -1121,7 +1121,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     @Override
     public void onShow(String number) {
         setTextIfChanged(mBinding.widget.digital, number);
-        setVisibilityIfChanged(mBinding.widget.digital, View.VISIBLE);
+        setVisibilityIfChanged(mBinding.widget.digital, TextUtils.isEmpty(number) ? View.GONE : View.VISIBLE);
     }
 
     @Override
@@ -1216,6 +1216,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
 
     @Override
     protected void onPause() {
+        onShow("");
         mKeyDown.release();
         if (mSeekRunnable != null) mUiCallbacks.remove(mSeekRunnable);
         mSeekRunnable = null;
