@@ -95,12 +95,29 @@ public final class ChapterDetector {
         return 0L;
     }
 
+    /** Skip only the chapter currently playing, never the cold open before it. */
+    public static long openingAtPosition(List<MediaChapter> chapters, long positionMs, long durationMs) {
+        if (chapters == null || positionMs < 0 || durationMs <= 0) return 0L;
+        for (MediaChapter chapter : chapters) {
+            long start = chapter.getStartMs();
+            long end = chapter.getEndMs();
+            if (start > positionMs || start > 300_000L || end <= positionMs) continue;
+            // Some sources use the entire film as the end of an undelimited intro.
+            if (end > durationMs / 2 || end - start > 300_000L) continue;
+            if (isOpeningTitle(chapter.getTitle())) return end;
+        }
+        return 0L;
+    }
+
     public static long findEndingOffsetMs(List<MediaChapter> chapters, long durationMs) {
         if (chapters == null || chapters.isEmpty() || durationMs <= 0) return 0L;
         for (int i = chapters.size() - 1; i >= 0; i--) {
             MediaChapter chapter = chapters.get(i);
             if (durationMs - chapter.getStartMs() > 10 * 60 * 1000L) break;
-            if (isEndingTitle(chapter.getTitle()) && chapter.getStartMs() > 0 && chapter.getStartMs() < durationMs) {
+            // A non-credit chapter after the credits may be a post-credits scene.
+            if (chapter.getStartMs() >= durationMs) continue;
+            if (chapter.getStartMs() < durationMs - durationMs / 2 || !isEndingTitle(chapter.getTitle())) return 0L;
+            if (chapter.getStartMs() > 0) {
                 return durationMs - chapter.getStartMs();
             }
         }
