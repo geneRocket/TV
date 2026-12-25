@@ -43,6 +43,13 @@ public final class VodEpisodeSelection {
         if (found != null) return found;
         return flag.getEpisodes().get(fallback >= 0 && fallback < flag.getEpisodes().size() ? fallback : 0);
     }
-    public void reverseEpisodes() { for (Flag flag : flags) Collections.reverse(flag.getEpisodes()); }
+    public void reverseEpisodes() {
+        for (Flag flag : flags) {
+            List<Episode> episodes = flag.getEpisodes();
+            int position = flag.getPosition();
+            Collections.reverse(episodes);
+            if (position >= 0 && position < episodes.size()) flag.setPosition(episodes.size() - 1 - position);
+        }
+    }
 
 }
