@@ -8,7 +8,8 @@ import java.util.regex.Pattern;
 public final class TitleNormalizer {
 
     private static final String VERSION_SUFFIX =
-            "(?:4k|8k|2160p|1080p|720p|uhd|hdr|蓝光|超清|高清版|高清|原盘|完整版|正片|全集"
+            "(?:4k|8k|2160p|1080p|720p|uhd|hdr10\\+?|hdr|bluray|blu-ray|web-dl|webrip|remux|hevc|60fps|120fps|60帧|高码率"
+                    + "|dolby|杜比全景声|杜比视界|杜比|蓝光原盘|蓝光|超清|高清版|高清|原盘|完整版|未删减版|导演剪辑版|加长版|修复版|正片|全集"
                     + "|粤语版|国语版|普通话版|粤语中字|国语中字|国粤双语|双语版|中英双字|中文字幕|中字"
                     + "|粤语|国语|普通话|hd中字|hd|bd|x264|x265|h264|h265|mp4|mkv|m3u8|mp3|avi|flv|wmv|ts|mov)";
 
