@@ -130,4 +130,18 @@ public class EpisodeMatcherTest {
         assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("S12E01"), "12", true, -1));
         assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("第1集 720P"), "720", true, -1));
     }
+
+    @Test
+    public void previewCannotStandInForAnEpisodeOrMovie() {
+        assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("第3集预告"), "第3集", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("正片預告"), "正片", true, -1));
+        assertEquals(1, EpisodeMatcher.find(Arrays.asList("EP03 Trailer", "第03集"), "第三集", true, -1));
+        assertEquals(0, EpisodeMatcher.find(Arrays.asList("第3集预告", "第3集"), "EP03 預告", true, -1));
+    }
+
+    @Test
+    public void remoteDigitsPreferFullEpisodesAndRejectPreviewOnlyNumbers() {
+        assertEquals(1, EpisodeMatcher.findByRemoteNumber(Arrays.asList("第3集预告", "EP03"), "3"));
+        assertEquals(-1, EpisodeMatcher.findByRemoteNumber(Arrays.asList("第1集预告", "正片"), "1"));
+    }
 }

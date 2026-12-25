@@ -12,6 +12,7 @@ public final class VodSourceMatcher {
         if (episode == null || episode.isEmpty()) return true;
         if (singleEpisode && candidate.getEpisodes().size() == 1) {
             String label = candidate.getEpisodes().get(0).getName();
+            if (EpisodeMatcher.isPreview(episode) != EpisodeMatcher.isPreview(label)) return false;
             // Movie quality labels may differ. A one-item series still needs an episode match.
             if (!EpisodeMatcher.hasEpisodeNumber(episode) && !EpisodeMatcher.hasEpisodeNumber(label)) return true;
         }

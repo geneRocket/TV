@@ -10,6 +10,7 @@ public final class EpisodeMatcher {
 
     private static final int AMBIGUOUS = -2;
 
+    private static final Pattern PREVIEW = Pattern.compile("预告|預告|先导片|先導片|(?i)(?<![a-z])(?:trailer|teaser|preview)(?![a-z])");
     private static final Pattern SEASON_EPISODE = Pattern.compile("(?i)(?:^|\\b)S(?:EASON)?\\s*0*(\\d{1,3})\\s*[-._ ]*E(?:P(?:ISODE)?)?\\s*0*(\\d{1,4})(?:\\b|$)");
     private static final Pattern CHINESE_EPISODE = Pattern.compile("第?\\s*0*(\\d{1,4})\\s*[集話话期]");
     private static final Pattern CHINESE_NUMBER_EPISODE = Pattern.compile("第?\\s*([零〇一二兩两三四五六七八九十百千]+)\\s*[集話话期]");
@@ -30,11 +31,12 @@ public final class EpisodeMatcher {
         if (!normalizedTarget.isEmpty()) {
             for (int i = 0; i < names.size(); i++) if (normalize(names.get(i)).equals(normalizedTarget)) return i;
             EpisodeNumber targetNumber = numberOf(target);
-            int numberMatch = targetNumber == null ? -1 : uniqueNumber(names, targetNumber);
+            boolean preview = isPreview(target);
+            int numberMatch = targetNumber == null ? -1 : uniqueNumber(names, targetNumber, preview);
             if (numberMatch >= 0) return numberMatch;
             int partMatch = uniquePart(names, partOf(normalizedTarget));
             if (partMatch != -1) return partMatch;
-            int fuzzy = numberMatch == AMBIGUOUS ? -1 : uniqueContains(names, normalizedTarget, targetNumber);
+            int fuzzy = numberMatch == AMBIGUOUS ? -1 : uniqueContains(names, normalizedTarget, targetNumber, preview);
             if (fuzzy != -1) return fuzzy;
         }
         if (strict) return -1;
@@ -55,7 +57,7 @@ public final class EpisodeMatcher {
             Integer number = parsed == null ? find(LABELED_NUMBER, Normalizer.normalize(label, Normalizer.Form.NFKC).trim()) : parsed.episode;
             if (number == null) continue;
             numbered = true;
-            if (!target.equals(number)) continue;
+            if (!target.equals(number) || isPreview(label)) continue;
             if (match >= 0) return -1;
             match = i;
         }
@@ -63,10 +65,10 @@ public final class EpisodeMatcher {
         return target > 0 && target <= names.size() ? target - 1 : -1;
     }
 
-    private static int uniqueNumber(List<String> names, EpisodeNumber target) {
+    private static int uniqueNumber(List<String> names, EpisodeNumber target, boolean preview) {
         int match = -1;
         for (int i = 0; i < names.size(); i++) {
-            if (!target.matches(numberOf(names.get(i)))) continue;
+            if (!target.matches(numberOf(names.get(i))) || isPreview(names.get(i)) != preview) continue;
             if (match != -1) return AMBIGUOUS;
             match = i;
         }
@@ -84,12 +86,13 @@ public final class EpisodeMatcher {
         return match;
     }
 
-    private static int uniqueContains(List<String> names, String target, EpisodeNumber targetNumber) {
+    private static int uniqueContains(List<String> names, String target, EpisodeNumber targetNumber, boolean preview) {
         if (target.codePointCount(0, target.length()) < 2) return -1;
         int match = -1;
         for (int i = 0; i < names.size(); i++) {
             String name = normalize(names.get(i));
             if (name.isEmpty() || !containsAtNumberBoundary(name, target) && !containsAtNumberBoundary(target, name)) continue;
+            if (isPreview(names.get(i)) != preview) continue;
             if (targetNumber != null && numberOf(names.get(i)) != null) continue;
             if (match != -1) return -1;
             match = i;
@@ -154,6 +157,10 @@ public final class EpisodeMatcher {
                 || type == Character.FINAL_QUOTE_PUNCTUATION
                 || type == Character.OTHER_PUNCTUATION
                 || value == '·' || value == '•';
+    }
+
+    public static boolean isPreview(String label) {
+        return label != null && PREVIEW.matcher(label).find();
     }
 
     public static boolean hasEpisodeNumber(String label) {

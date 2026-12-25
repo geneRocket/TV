@@ -32,6 +32,13 @@ public class VodSourceMatcherTest {
         assertFalse(VodSourceMatcher.canResume(flag("高清"), "第12集", true));
     }
 
+    @Test public void movieQualityFallbackDoesNotSwitchToTrailers() {
+        assertFalse(VodSourceMatcher.canResume(flag("预告片"), "高清", true));
+        assertFalse(VodSourceMatcher.canResume(flag("Trailer"), "正片", true));
+        assertFalse(VodSourceMatcher.canResume(flag("正片"), "預告片", true));
+        assertTrue(VodSourceMatcher.canResume(flag("HD"), "正片", true));
+    }
+
     private static Flag flag(String... names) {
         Flag flag = new Flag();
         for (String name : names) {
