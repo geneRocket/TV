@@ -116,6 +116,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     private PlaybackController mPlayers;
     private Channel mChannel;
     private final java.util.Set<Channel> mFailedChannels = new java.util.HashSet<>();
+    private boolean mKeepSelectedLine;
     private View mOldView;
     private Group mGroup;
     private Runnable mR0;
@@ -798,9 +799,13 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
         if (mChannel == null) return;
         mHistoricalReplay = false;
         mLiveStartMs = 0L;
+        boolean keepLine = mKeepSelectedLine;
+        mKeepSelectedLine = false;
         if (mChannel.getUrls().size() > 1) {
-            int best = com.fongmi.android.tv.player.SourceHealthRegistry.get().bestIndex(mChannel.getUrls(), mChannel.getLine());
-            if (best != mChannel.getLine() && mFailedChannels.isEmpty()) mChannel.setLine(best);
+            if (!keepLine && mFailedChannels.isEmpty()) {
+                int best = com.fongmi.android.tv.player.SourceHealthRegistry.get().bestIndex(mChannel.getUrls(), mChannel.getLine());
+                if (best != mChannel.getLine()) mChannel.setLine(best);
+            }
             com.fongmi.android.tv.player.SourceHealthRegistry.get().probeAll(mChannel.getUrls(), mChannel.getHeaders(), 3000);
         }
         LiveConfig.get().setKeep(mChannel);
@@ -1054,6 +1059,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
         if (mChannel == null || mChannel.isOnly()) return;
         mPlaybackFlow.beginSource();
         mChannel.prevLine();
+        mKeepSelectedLine = true;
         showInfo();
         fetch();
     }
@@ -1062,6 +1068,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
         if (mChannel == null || mChannel.isOnly()) return;
         if (userSelected) mPlaybackFlow.beginSource();
         mChannel.nextLine();
+        mKeepSelectedLine = true;
         if (show) showInfo();
         else setInfo();
         fetch();
