@@ -77,11 +77,26 @@ public class VodSourceSearchTest {
         assertEquals(0, port.exhausted);
     }
 
+    @Test public void disabledDuplicateCannotHideAnEligibleAutomaticSource() {
+        Site locked = new Site() { @Override public String getKey() { return "same"; } };
+        locked.setChangeable(Integer.valueOf(0));
+        Site enabled = new Site() { @Override public String getKey() { return "same"; } };
+        Port port = new Port();
+        VodSourceSearch search = new VodSourceSearch(port, Runnable::run, () -> Arrays.asList(locked, enabled, enabled));
+        search.start("film", true);
+        assertEquals(1, port.requested.size());
+        assertSame(enabled, port.requested.get(0));
+        search.start("film", false);
+        assertEquals(1, port.requested.size());
+        assertSame(locked, port.requested.get(0));
+    }
+
     private static final class Port implements VodSourceSearch.Port {
         final List<Vod> candidates = new ArrayList<>();
         Vod opened;
         int cancelled;
         int searches;
+        List<Site> requested;
         int cleared;
         int exhausted;
         boolean loading;
@@ -106,7 +121,7 @@ public class VodSourceSearchTest {
         @Override public void cancelSearch() { cancelled++; }
         @Override public void clearCandidates() { candidates.clear(); }
         @Override public void setSearchKeyword(String keyword) {}
-        @Override public void startSearch(List<Site> sites, String keyword, boolean auto, Runnable settled) { searches++; completion = settled; }
+        @Override public void startSearch(List<Site> sites, String keyword, boolean auto, Runnable settled) { requested = sites; searches++; completion = settled; }
         @Override public boolean loading() { return loading; }
         @Override public boolean hasPending() { return false; }
         @Override public boolean shouldSelectFirst() { return false; }
