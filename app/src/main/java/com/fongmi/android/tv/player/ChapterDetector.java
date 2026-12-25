@@ -72,7 +72,7 @@ public final class ChapterDetector {
     }
 
     private static String extractChapterTitle(ChapterFrame frame) {
-        for (int i = 0; i < frame.subFrameCount; i++) {
+        for (int i = 0; i < frame.getSubFrameCount(); i++) {
             Metadata.Entry sub = frame.getSubFrame(i);
             if (sub instanceof TextInformationFrame) {
                 TextInformationFrame text = (TextInformationFrame) sub;

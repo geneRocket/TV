@@ -31,6 +31,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
         default void clearForNewEpisode() {}
         void finish();
         default void saveBeforeStop() {}
+        default void onAutoSkip(boolean opening, long positionMs) {}
         default boolean errorAlreadyReported(Throwable error) { return false; }
     }
 
