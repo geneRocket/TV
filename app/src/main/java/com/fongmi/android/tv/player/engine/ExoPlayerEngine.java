@@ -142,10 +142,12 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
 
     @Override
     public void onPlaybackStateChanged(int state) {
+        // ExoPlayer follows a fatal error with IDLE. Keep the failure visible until prepare or stop.
+        if (released || phase == EnginePhase.STOPPED || phase == EnginePhase.ERROR) return;
         switch (state) {
             case Player.STATE_IDLE:
                 pendingReady = false;
-                if (phase == EnginePhase.PREPARING || phase == EnginePhase.STOPPED) return;
+                if (phase == EnginePhase.PREPARING) return;
                 phase = EnginePhase.IDLE;
                 break;
             case Player.STATE_BUFFERING: phase = EnginePhase.BUFFERING; break;
@@ -166,6 +168,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
 
     @Override
     public void onIsPlayingChanged(boolean isPlaying) {
+        if (released || phase == EnginePhase.STOPPED || phase == EnginePhase.ERROR) return;
         if (isPlaying && pendingReady) {
             pendingReady = false;
             phase = EnginePhase.READY;
@@ -178,7 +181,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
 
     @Override
     public void onRenderedFirstFrame() {
-        if (pendingReady) {
+        if (pendingReady && player.getPlaybackState() == Player.STATE_READY) {
             pendingReady = false;
             phase = player.isPlaying() ? EnginePhase.READY : EnginePhase.PAUSED;
             emit(null);
@@ -210,7 +213,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
 
     @Override
     public void onPlayerError(@NonNull PlaybackException error) {
-        if (released || phase == EnginePhase.STOPPED) return;
+        if (released || phase == EnginePhase.STOPPED || phase == EnginePhase.ERROR) return;
         pendingReady = false;
         phase = EnginePhase.ERROR;
         emit(error);
