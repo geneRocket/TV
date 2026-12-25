@@ -31,10 +31,59 @@ public class VodHealthTrackerTest {
         assertFalse(tracker.onBuffering(site, flag, url, 4_000L));
         assertFalse(tracker.onBuffering(site, flag, url, 4_500L));
 
+        tracker.onReady(site, flag, url, 5_000L);
         assertFalse(tracker.onBuffering(site, flag, url, 6_000L));
+        tracker.onReady(site, flag, url, 6_100L);
         assertFalse(tracker.onBuffering(site, flag, url, 6_500L));
+        tracker.onReady(site, flag, url, 6_600L);
         assertTrue(tracker.onBuffering(site, flag, url, 7_000L));
         assertTrue(registry.flagScoreRank(site, flag) > before);
+    }
+
+    @Test
+    public void duplicateCallbacksDoNotCountAsIndependentStalls() {
+        SourceHealthRegistry registry = new SourceHealthRegistry();
+        VodHealthTracker tracker = new VodHealthTracker(registry);
+        tracker.onPreparing(100L);
+        tracker.onReady("site", "line", null, 200L);
+        for (int i = 0; i < 10; i++) {
+            assertFalse(tracker.onBuffering("site", "line", null, 4_000L + i * 1_000L));
+        }
+        assertEquals(100L, registry.latencyMs(SourceHealthRegistry.flagKey("site", "line")));
+    }
+
+    @Test
+    public void slidingWindowDropsOnlyOldStallsAndChargesOncePerThree() {
+        SourceHealthRegistry registry = new SourceHealthRegistry();
+        VodHealthTracker tracker = new VodHealthTracker(registry);
+        tracker.onPreparing(100L);
+        tracker.onReady("site", "line", null, 200L);
+        for (long time : new long[]{4_000L, 55_000L, 65_000L}) {
+            assertFalse(tracker.onBuffering("site", "line", null, time));
+            tracker.onReady("site", "line", null, time + 100L);
+        }
+        assertTrue(tracker.onBuffering("site", "line", null, 70_000L));
+        tracker.onReady("site", "line", null, 70_100L);
+        assertFalse(tracker.onBuffering("site", "line", null, 71_000L));
+        assertEquals(1_600L, registry.latencyMs(SourceHealthRegistry.flagKey("site", "line")));
+        assertFalse(registry.isFlagCircuitOpen("site", "line"));
+    }
+
+    @Test
+    public void seekAndNewPreparationDiscardEarlierStalls() {
+        VodHealthTracker tracker = new VodHealthTracker(new SourceHealthRegistry());
+        tracker.onPreparing(100L);
+        tracker.onReady("site", "line", null, 200L);
+        for (long time : new long[]{4_000L, 5_000L, 10_000L, 11_000L, 13_000L}) {
+            if (time == 10_000L) tracker.onSeek(6_000L);
+            if (time == 13_000L) {
+                tracker.onPreparing(12_000L);
+                tracker.onReady("site", "other", null, 12_100L);
+            }
+            String flag = time == 13_000L ? "other" : "line";
+            assertFalse(tracker.onBuffering("site", flag, null, time));
+            tracker.onReady("site", flag, null, time + 100L);
+        }
     }
 
     @Test

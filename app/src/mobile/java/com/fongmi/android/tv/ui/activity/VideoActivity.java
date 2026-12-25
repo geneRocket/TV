@@ -1763,8 +1763,11 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mSubtitleDelay.restore(state, mPlayers);
         switch (state.getPhase()) {
             case RESOLVING:
+                renderPlaybackProgress();
+                break;
             case BUFFERING:
                 renderPlaybackProgress();
+                if (!mPlaybackCoordinator.wantsPlayback()) break;
                 Flag bufferingFlag = getFlag();
                 mHealthTracker.onBuffering(getKey(), bufferingFlag == null ? null : bufferingFlag.getFlag(), mPlayers.getUrl());
                 break;

@@ -3,19 +3,26 @@ package com.fongmi.android.tv.player.vod;
 import com.fongmi.android.tv.bean.Flag;
 import com.fongmi.android.tv.player.SourceHealthRegistry;
 
+import java.util.ArrayDeque;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /** Shared VOD flag health tracking, buffering-penalty debounce, and circuit-aware flag selection. */
 public final class VodHealthTracker {
 
     private static final long SEEK_GRACE_MS = 3_000L;
+    private static final long STALL_WINDOW_MS = 60_000L;
     private static final int BUFFER_PENALTY_THRESHOLD = 3;
 
     private final SourceHealthRegistry health;
-    private long flagStartMs;
-    private long lastSeekMs;
-    private boolean hasPlayedReady;
-    private int bufferCount;
+    private final ArrayDeque<Long> stalls = new ArrayDeque<>(BUFFER_PENALTY_THRESHOLD);
+    private Long flagStartMs;
+    private Long lastSeekMs;
+    private boolean readyForStall;
+
+    private static long nowMs() {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+    }
 
     public VodHealthTracker() {
         this(SourceHealthRegistry.get());
@@ -26,51 +33,52 @@ public final class VodHealthTracker {
     }
 
     public void onPreparing() {
-        onPreparing(System.currentTimeMillis());
+        onPreparing(nowMs());
     }
 
     public void onPreparing(long now) {
+        reset();
         flagStartMs = now;
-        hasPlayedReady = false;
-        bufferCount = 0;
-        lastSeekMs = 0L;
     }
 
     public void onSeek() {
-        onSeek(System.currentTimeMillis());
+        onSeek(nowMs());
     }
 
     public void onSeek(long now) {
         lastSeekMs = now;
-        bufferCount = 0;
+        stalls.clear();
     }
 
     public boolean onBuffering(String siteKey, String flagName, String url) {
-        return onBuffering(siteKey, flagName, url, System.currentTimeMillis());
+        return onBuffering(siteKey, flagName, url, nowMs());
     }
 
     public boolean onBuffering(String siteKey, String flagName, String url, long now) {
-        if (!hasPlayedReady || now - lastSeekMs < SEEK_GRACE_MS) return false;
-        if (++bufferCount < BUFFER_PENALTY_THRESHOLD) return false;
-        bufferCount = 0;
-        if (flagName != null && !flagName.isEmpty()) {
-            health.recordFlagBufferPenalty(siteKey, flagName, url);
-        }
+        // Count one READY -> BUFFERING transition, even if the engine repeats callbacks.
+        if (!readyForStall) return false;
+        readyForStall = false;
+        if (lastSeekMs != null && now - lastSeekMs < SEEK_GRACE_MS) return false;
+        if (flagName == null || flagName.isEmpty()) return false;
+        while (!stalls.isEmpty() && now - stalls.peekFirst() > STALL_WINDOW_MS) stalls.removeFirst();
+        stalls.addLast(now);
+        if (stalls.size() < BUFFER_PENALTY_THRESHOLD) return false;
+        stalls.clear();
+        health.recordFlagBufferPenalty(siteKey, flagName, url);
         return true;
     }
 
     public void onReady(String siteKey, String flagName, String url) {
-        onReady(siteKey, flagName, url, System.currentTimeMillis());
+        onReady(siteKey, flagName, url, nowMs());
     }
 
     public void onReady(String siteKey, String flagName, String url, long now) {
-        hasPlayedReady = true;
-        bufferCount = 0;
-        if (flagStartMs > 0) {
+        readyForStall = true;
+        if (flagStartMs != null) {
             if (flagName != null && !flagName.isEmpty()) {
                 health.recordFlagSuccess(siteKey, flagName, now - flagStartMs, url);
             }
-            flagStartMs = 0L;
+            flagStartMs = null;
         }
     }
 
@@ -85,10 +93,10 @@ public final class VodHealthTracker {
     }
 
     public void reset() {
-        flagStartMs = 0L;
-        lastSeekMs = 0L;
-        hasPlayedReady = false;
-        bufferCount = 0;
+        flagStartMs = null;
+        lastSeekMs = null;
+        readyForStall = false;
+        stalls.clear();
     }
 
     public boolean isFlagCircuitOpen(String siteKey, Flag flag) {
