@@ -87,7 +87,7 @@ import com.fongmi.android.tv.player.resolver.VodPlaybackResolver;
 import com.fongmi.android.tv.player.resolver.SpiderPlaybackGateway;
 import com.fongmi.android.tv.player.vod.StartPolicy;
 import com.fongmi.android.tv.player.vod.DefaultPlaybackItemFactory;
-import com.fongmi.android.tv.player.vod.VodEpisode;
+import com.fongmi.android.tv.player.vod.SourceSwitchCarryOver;
 import com.fongmi.android.tv.player.vod.VodEpisodeCatalog;
 import com.fongmi.android.tv.player.vod.VodSourceMatcher;
 import com.fongmi.android.tv.player.vod.VodPlaybackCoordinator;
@@ -558,9 +558,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private String mRenderedEpisode = "";
     private VodPlaybackCoordinator mPlaybackCoordinator;
     private VodPlaybackFlow mPlaybackFlow;
-    private com.fongmi.android.tv.player.vod.SourceSwitchCarryOver mCarryOver;
-    private long mPendingSubtitleDelayMs;
-    private String mPendingSubtitleEpisode;
+    private SourceSwitchCarryOver mCarryOver;
+    private final SourceSwitchCarryOver.PendingSubtitleDelay mSubtitleDelay = new SourceSwitchCarryOver.PendingSubtitleDelay();
     private VodSessionAdapter mSessionAdapter;
     private VodHistorySession mHistorySession;
     private VodPlaybackLifecycle mPlaybackLifecycle;
@@ -1148,10 +1147,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mSeekGesture.reset();
         StartPolicy policy = mPlaybackFlow.intent().consumeStartPolicy(replay, isSourceSwitching());
         Source.get().cancelPreloads();
-        // MPV resets sub-delay during prepare. Bind the restore to the accepted episode.
-        mPendingSubtitleDelayMs = isSourceSwitching() && mCarryOver != null ? mCarryOver.getSubtitleDelayMs() : 0L;
-        mPendingSubtitleEpisode = mPendingSubtitleDelayMs == 0 ? null
-                : VodEpisode.resumeIdentity(getKey(), flag.getFlag(), episode.getName());
+        mSubtitleDelay.prepare(isSourceSwitching() ? mCarryOver : null, getKey(), flag.getFlag(), episode.getName());
         mPlaybackFlow.playEpisode(index, policy);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         clearDanmakuView();
@@ -2272,18 +2268,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
     }
 
-    private void restoreSubtitleDelay(VodPlaybackPhase phase, String identity) {
-        if (mPendingSubtitleEpisode == null) return;
-        if (phase != VodPlaybackPhase.READY && phase != VodPlaybackPhase.PAUSED) return;
-        boolean matches = mPendingSubtitleEpisode.equals(identity);
-        long delay = mPendingSubtitleDelayMs;
-        mPendingSubtitleEpisode = null;
-        mPendingSubtitleDelayMs = 0L;
-        if (matches && mPlayers.supportsSubtitleDelay()) {
-            mPlayers.addSubtitleDelay(delay - mPlayers.getSubtitleDelay());
-        }
-    }
-
     private void renderPlayback(VodPlaybackState state) {
         updateRecommendationReadiness();
         if (state.getPhase() == VodPlaybackPhase.RESOLVING || state.getPhase() == VodPlaybackPhase.BUFFERING) {
@@ -2293,7 +2277,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         boolean commitHistory = canCommitCurrentHistory();
         if (commitHistory) mHistoryController.updateFields(mPage.history(), state.getPosition(), state.getDuration());
         String identity = state.getEpisode() == null ? "" : state.getEpisode().getIdentity();
-        restoreSubtitleDelay(state.getPhase(), identity);
+        mSubtitleDelay.restore(state, mPlayers);
         if (!identity.equals(mRenderedEpisode) && state.getEpisodeIndex() >= 0 && state.getEpisodeIndex() < mEpisodeAdapter.size()) {
             mRenderedEpisode = identity;
             Episode episode = (Episode) mEpisodeAdapter.get(state.getEpisodeIndex());
@@ -2443,7 +2427,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void beginSourceSwitch() {
         if (isSourceSwitching()) return;
         capturePlaybackPosition();
-        if (mCarryOver == null) mCarryOver = com.fongmi.android.tv.player.vod.SourceSwitchCarryOver.capture(mPage.history(), mPlayers);
+        if (mCarryOver == null) mCarryOver = SourceSwitchCarryOver.capture(mPage.history(), mPlayers);
         mPlaybackFlow.intent().keepCurrentPositionOnNextPlay();
         mPlaybackFlow.sourceSwitch().search(getCurrentSwitchEpisode(), getCurrentSwitchFlag());
     }
