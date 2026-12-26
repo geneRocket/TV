@@ -190,6 +190,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private List<Dialog> mDialogs;
     private List<Danmaku> mDanmakus;
     private Set<String> mBroken;
+    private boolean mAutoSearchExhausted;
     private final VodLineRecovery mLineRecovery = new VodLineRecovery();
     private final VodLineDialog mLineDialog = new VodLineDialog();
     private PlaybackController mPlayers;
@@ -488,6 +489,9 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mPlaybackFlow.recovery().reset();
         mPlaybackFlow.intent().clear();
         mCarryOver = null;
+        mBroken.clear();
+        mAutoSearchExhausted = false;
+        mLineRecovery.reset();
         if (mPlaybackCoordinator != null) mPlaybackFlow.resetFilm();
         mPlayers.reset();
         mPlayers.clear();
@@ -827,6 +831,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             return;
         }
         mUiCallbacks.remove(mR4);
+        if (!mSiteSearch.hasPending()) mAutoSearchExhausted = true;
         clearSourceSwitch();
         stopSearch();
         mBinding.swipeLayout.setEnabled(true);
@@ -1819,7 +1824,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 Flag readyFlag = getFlag();
                 mHealthTracker.onReady(getKey(), readyFlag == null ? null : readyFlag.getFlag(), mPlayers.getUrl());
                 mCarryOver = null;
-                if (!mPlaybackFlow.recovery().isActive()) mBroken.clear();
                 checkRotate();
                 setMetadata();
                 hideProgress();
@@ -1887,10 +1891,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private final class RecoveryPort implements VodRecoveryFlow.Port {
         @Override public boolean mayRecover() { return isCurrentPlayer() && !isRedirect() && (isForeground() || Setting.isBackgroundOn()); }
         @Override public int playerType() { return mPlayers.getPlayer(); }
-        @Override public void recovered() { mBroken.clear(); }
+        @Override public void recovered() {}
         @Override public void started() {
-            if (!isSourceSwitching()) mBroken.clear();
-            mLineRecovery.reset();
             Notify.show(getString(R.string.play_recovery_running));
         }
         @Override public void capturePosition() { capturePlaybackPosition(); }
@@ -1942,6 +1944,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 else if (!mSiteSearch.isActive()) nextSite();
                 return;
             }
+            if (mAutoSearchExhausted && mQuickAdapter.isEmpty() && !mSiteSearch.isActive()) return;
             checkSearch(true);
         }
         @Override public boolean hasRecoveryWork() { return mSiteSearch.isActive() || !mQuickAdapter.isEmpty() || isSourceSwitching(); }
@@ -2010,6 +2013,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public String sourceSwitchKeyword() { return mSourceKeyword; }
         @Override public boolean automatic() { return mSiteSearch.isAutomatic(); }
         @Override public String currentSourceKey() { return getBrokenKey(); }
+        @Override public boolean isBrokenSource(String key) { return key != null && !key.isEmpty() && mBroken.contains(key); }
         @Override public String sourceKey(Vod vod) { return getBrokenKey(vod); }
         @Override public void mergeCandidates(List<Vod> items, String token) {
             mBinding.quick.setVisibility(View.VISIBLE);
@@ -2502,8 +2506,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void takePlaybackControl() {
         mPlaybackFlow.sources().cancelAutoSelection();
-        mBroken.clear();
-        mLineRecovery.reset();
         mPlaybackFlow.recovery().takeControl();
     }
 

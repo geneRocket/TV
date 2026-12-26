@@ -91,8 +91,34 @@ public class VodSourceSearchTest {
         assertSame(locked, port.requested.get(0));
     }
 
+    @Test public void brokenSourcesAreRejectedEvenAfterSearchRestart() {
+        Port port = new Port();
+        port.broken.add("site-a|1");
+        VodSourceSearch search = new VodSourceSearch(port, Runnable::run, ArrayList::new);
+        search.start("film", true);
+        Vod brokenItem = new Vod() {
+            @Override public String getSiteKey() { return "site-a"; }
+            @Override public String getVodId() { return "1"; }
+            @Override public String getVodName() { return "film"; }
+        };
+        Vod freshItem = new Vod() {
+            @Override public String getSiteKey() { return "site-b"; }
+            @Override public String getVodId() { return "2"; }
+            @Override public String getVodName() { return "film"; }
+        };
+        Result result = new Result() {
+            @Override public String getKeyword() { return "film"; }
+            @Override public String getRequestToken() { return ""; }
+        };
+        result.setList(Arrays.asList(brokenItem, freshItem));
+        search.accept(result);
+        assertEquals(1, port.candidates.size());
+        assertSame(freshItem, port.candidates.get(0));
+    }
+
     private static final class Port implements VodSourceSearch.Port {
         final List<Vod> candidates = new ArrayList<>();
+        final java.util.Set<String> broken = new java.util.HashSet<>();
         Vod opened;
         int cancelled;
         int searches;
@@ -107,7 +133,10 @@ public class VodSourceSearchTest {
         @Override public String expectedKeyword() { return "film"; }
         @Override public String sourceSwitchKeyword() { return "film"; }
         @Override public boolean automatic() { return false; }
-        @Override public String sourceKey(Vod vod) { return ""; }
+        @Override public String sourceKey(Vod vod) {
+            return vod == null || vod.getSiteKey().isEmpty() ? "" : vod.getSiteKey() + "|" + vod.getVodId();
+        }
+        @Override public boolean isBrokenSource(String key) { return broken.contains(key); }
         @Override public void mergeCandidates(List<Vod> items, String token) { candidates.addAll(items); }
         @Override public void cancelEmptyFallback() {}
         @Override public void removeCandidate(Vod vod) { candidates.remove(vod); }

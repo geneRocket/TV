@@ -27,6 +27,7 @@ public final class VodSourceSearch implements AutoCloseable {
         boolean automatic();
         String sourceKey(Vod vod);
         default String currentSourceKey() { return ""; }
+        default boolean isBrokenSource(String key) { return false; }
         void mergeCandidates(List<Vod> items, String requestToken);
         void cancelEmptyFallback();
         void removeCandidate(Vod vod);
@@ -74,7 +75,7 @@ public final class VodSourceSearch implements AutoCloseable {
 
     public void accept(Result result) {
         if (closed) return;
-        if (!port.accepts(result) || !TextUtils.equals(result.getKeyword(), port.expectedKeyword())) return;
+        if (!port.accepts(result) || !java.util.Objects.equals(result.getKeyword(), port.expectedKeyword())) return;
         List<Vod> items = result.getList();
         if (items.isEmpty()) return;
         List<Vod> accepted = new ArrayList<>();
@@ -84,7 +85,7 @@ public final class VodSourceSearch implements AutoCloseable {
             if (item == null) continue;
             if (!SearchSorter.isSourceCandidate(item, keyword, port.automatic(), MIN_SCORE)) continue;
             String sourceKey = port.sourceKey(item);
-            if (!TextUtils.isEmpty(sourceKey) && !sourceKey.equals(current) && candidateKeys.add(sourceKey)) accepted.add(item);
+            if (sourceKey != null && !sourceKey.isEmpty() && !sourceKey.equals(current) && !port.isBrokenSource(sourceKey) && candidateKeys.add(sourceKey)) accepted.add(item);
         }
         if (accepted.isEmpty()) return;
         port.mergeCandidates(accepted, result.getRequestToken());

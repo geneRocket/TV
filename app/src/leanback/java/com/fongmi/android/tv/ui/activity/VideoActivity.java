@@ -227,7 +227,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             Flag flag = getFlag();
             mHealthTracker.onReady(getKey(), flag == null ? null : flag.getFlag(), mPlayers.getUrl());
             mCarryOver = null;
-            if (!mPlaybackFlow.recovery().isActive()) mSourceCandidates.clearBroken();
         }
         @Override public void hideProgress() { VideoActivity.this.hideProgress(); }
         @Override public void resetTransientPlayerState() { mPlayers.reset(); }
@@ -319,6 +318,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public String sourceSwitchKeyword() { return getSourceSwitchKeyword(); }
         @Override public boolean automatic() { return mSiteSearch.isAutomatic(); }
         @Override public String currentSourceKey() { return getCurrentBrokenKey(); }
+        @Override public boolean isBrokenSource(String key) { return mSourceCandidates.isBroken(key); }
         @Override public String sourceKey(Vod vod) { return getSourceKey(vod); }
         @Override public void mergeCandidates(List<Vod> items, String token) { mergeQuickItems(items, token); }
         @Override public void cancelEmptyFallback() { mUiCallbacks.remove(mR4); }
@@ -408,10 +408,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private final class RecoveryPort implements VodRecoveryFlow.Port {
         @Override public boolean mayRecover() { return isCurrentPlayer() && !isBackground(); }
         @Override public int playerType() { return mPlayers.getPlayer(); }
-        @Override public void recovered() { mSourceCandidates.clearBroken(); }
+        @Override public void recovered() {}
         @Override public void started() {
-            if (!isSourceSwitching()) mSourceCandidates.clearBroken();
-            mLineRecovery.reset();
             Notify.show(getString(R.string.play_recovery_running));
         }
         @Override public void capturePosition() { capturePlaybackPosition(); }
@@ -458,6 +456,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 else if (!mSiteSearch.isActive()) continueSourceSwitch();
                 return;
             }
+            if (mAutoSearchExhausted && !mSourceCandidates.hasItems() && !mSiteSearch.isActive()) return;
             mPlaybackFlow.sources().recover();
         }
         @Override public boolean hasRecoveryWork() { return mSiteSearch.isActive() || mSourceCandidates.hasItems() || isSourceSwitching(); }
@@ -637,6 +636,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private boolean mDanmuVisible;
     private boolean useParse;
     private final TvVodSourceCandidates mSourceCandidates = new TvVodSourceCandidates();
+    private boolean mAutoSearchExhausted;
     private final Runnable mQuickFlush = this::flushQuickItems;
     private boolean mQuickFlushScheduled;
     private final com.fongmi.android.tv.player.vod.VodHealthTracker mHealthTracker = new com.fongmi.android.tv.player.vod.VodHealthTracker();
@@ -2481,6 +2481,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         if (mPlaybackFlow.recovery().isRecovering()) mPlaybackFlow.recovery().reset();
         if (phase == VodPlaybackPhase.READY || phase == VodPlaybackPhase.PAUSED) return;
         mUiCallbacks.remove(mR4);
+        if (!mSiteSearch.hasPending()) mAutoSearchExhausted = true;
         clearSourceSwitch();
         if (mEpisodeAdapter.size() == 0) mBinding.progressLayout.showEmpty();
         showError(getString(R.string.play_switch_empty));
@@ -2974,8 +2975,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void takePlaybackControl() {
         mPlaybackFlow.sources().cancelAutoSelection();
-        mSourceCandidates.clearBroken();
-        mLineRecovery.reset();
         mPlaybackFlow.recovery().takeControl();
     }
 

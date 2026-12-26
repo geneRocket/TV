@@ -30,7 +30,7 @@ public final class TvVodSourceCandidates {
         boolean changed = false;
         for (Vod item : items) {
             String key = SearchSorter.key(item);
-            if (key.isEmpty() || candidates.containsKey(key)) continue;
+            if (key.isEmpty() || broken.contains(key) || candidates.containsKey(key)) continue;
             candidates.put(key, item);
             changed = true;
         }
@@ -39,6 +39,10 @@ public final class TvVodSourceCandidates {
             for (int i = LIMIT; i < ranked.size(); i++) remove(ranked.get(i));
         }
         return changed;
+    }
+
+    public boolean isBroken(String key) {
+        return !TextUtils.isEmpty(key) && broken.contains(key);
     }
 
     public void markBroken(String key) {
