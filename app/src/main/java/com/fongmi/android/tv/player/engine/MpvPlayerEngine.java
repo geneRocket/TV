@@ -63,7 +63,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     };
 
     private void applyAudio() {
-        if (released) return;
+        if (released || audio == null) return;
         int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         double systemVolume = max == 0 ? 0 : audio.getStreamVolume(AudioManager.STREAM_MUSIC) / (double) max;
         double playerVolume = Setting.getVolumeScale();
@@ -123,7 +123,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             mpv.observeProperty("track-list", MPVLib.MpvFormat.MPV_FORMAT_STRING);
             mpv.observeProperty("chapter-list", MPVLib.MpvFormat.MPV_FORMAT_STRING);
             view.getHolder().addCallback(this);
-            if (view.getHolder().getSurface().isValid()) surfaceCreated(view.getHolder());
+            if (view.getHolder().getSurface() != null && view.getHolder().getSurface().isValid()) surfaceCreated(view.getHolder());
             Setting.addAudioListener(onAudioSettingChanged);
             try {
                 ContextCompat.registerReceiver(appContext, volumeReceiver, new IntentFilter(ACTION_VOLUME_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -175,6 +175,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         if (request == null || released || phase != EnginePhase.PREPARING) return;
         String mediaUrl = request.getUrl();
         if (mediaUrl.startsWith("http://") || mediaUrl.startsWith("https://")) {
+            if (bridge != null) { bridge.stop(); bridge = null; }
             try {
                 bridge = new MpvHttpBridge(mediaUrl, request.getHeaders());
                 mediaUrl = bridge.wrap(mediaUrl);
@@ -288,8 +289,8 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         view.getHolder().removeCallback(this);
         mpv.removeObserver(this);
         if (attached) { mpv.setPropertyString("vo", "null"); mpv.detachSurface(); }
-        mpv.destroy();
         if (bridge != null) { bridge.stop(); bridge = null; }
+        mpv.destroy();
         listener = null;
         phase = EnginePhase.RELEASED;
     }
