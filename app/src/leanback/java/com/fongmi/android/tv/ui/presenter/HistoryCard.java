@@ -1,9 +1,5 @@
 package com.fongmi.android.tv.ui.presenter;
 
-import android.graphics.drawable.ClipDrawable;
-import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.LayerDrawable;
-import android.view.Gravity;
 import android.view.View;
 
 import com.fongmi.android.tv.R;
@@ -15,20 +11,9 @@ import com.fongmi.android.tv.utils.ResUtil;
 /** Shared by the home rail and full history grid. Other poster cards stay unchanged. */
 public final class HistoryCard {
     private final AdapterVodBinding binding;
-    private final LayerDrawable progress;
 
     public HistoryCard(AdapterVodBinding binding) {
         this.binding = binding;
-        ColorDrawable track = new ColorDrawable(0x55FFFFFF);
-        ColorDrawable fill = new ColorDrawable(binding.name.getContext().getColor(R.color.blue_500));
-        progress = new LayerDrawable(new android.graphics.drawable.Drawable[]{
-                track, new ClipDrawable(fill, Gravity.START, ClipDrawable.HORIZONTAL)
-        });
-        int height = Math.max(1, ResUtil.dp2px(3));
-        for (int i = 0; i < progress.getNumberOfLayers(); i++) {
-            progress.setLayerHeight(i, height);
-            progress.setLayerGravity(i, Gravity.TOP | Gravity.FILL_HORIZONTAL);
-        }
     }
 
     public void bind(History item, boolean delete) {
@@ -41,8 +26,8 @@ public final class HistoryCard {
                 ResUtil.getString(R.string.vod_finished)));
         int percent = item.getProgressPercent();
         boolean visible = !delete && percent > 0;
-        progress.setLevel(visible ? percent * 100 : 0);
-        binding.name.setForeground(visible ? progress : null);
+        binding.watchProgress.getBackground().setLevel(visible ? percent * 100 : 0);
+        binding.watchProgress.setVisibility(visible ? View.VISIBLE : View.GONE);
         ImgUtil.loadVod(item.getVodName(), item.getVodPic(), binding.image);
     }
 }

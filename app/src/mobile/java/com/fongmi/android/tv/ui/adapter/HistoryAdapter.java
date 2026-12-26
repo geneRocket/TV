@@ -125,6 +125,10 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.ViewHold
         holder.binding.remark.setVisibility(delete ? View.GONE : View.VISIBLE);
         holder.binding.delete.setVisibility(!delete ? View.GONE : View.VISIBLE);
         holder.binding.remark.setText(item.formatProgressLabel(ResUtil.getString(R.string.vod_last, item.getVodRemarks()), ResUtil.getString(R.string.vod_finished)));
+        int percent = item.getProgressPercent();
+        boolean visible = !delete && percent > 0;
+        holder.binding.watchProgress.getBackground().setLevel(visible ? percent * 100 : 0);
+        holder.binding.watchProgress.setVisibility(visible ? View.VISIBLE : View.GONE);
         ImgUtil.loadVod(item.getVodName(), item.getVodPic(), holder.binding.image);
         setClickListener(holder);
     }
