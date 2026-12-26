@@ -1073,10 +1073,10 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         return true;
     }
 
-    private void switchFlag(Flag item) {
+    private boolean switchFlag(Flag item) {
         String name = isSourceSwitching() ? mPlaybackFlow.sourceSwitch().getEpisode()
                 : mPage.history() == null ? "" : mPage.history().getVodRemarks();
-        switchFlag(item, name);
+        return switchFlag(item, name);
     }
 
     private boolean switchFlag(Flag item, String name) {
@@ -1086,17 +1086,22 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         item = mPage.flag();
         if (item.getEpisodes().isEmpty()) return false;
         Episode episode = mPage.chooseEpisode(item, name, episodePosition);
+        if (episode == null) return false;
         mPlaybackFlow.intent().keepCurrentPositionOnNextPlay();
-        onItemClick(episode);
+        if (!selectAndPlayEpisode(episode)) return false;
         hidePreview();
         return true;
     }
 
     @Override
     public void onItemClick(Episode item) {
-        if (item == null) return;
+        selectAndPlayEpisode(item);
+    }
+
+    private boolean selectAndPlayEpisode(Episode item) {
+        if (item == null) return false;
         int oldPosition = mEpisodeAdapter.getPosition();
-        if (!mPage.selectEpisode(item)) return;
+        if (!mPage.selectEpisode(item)) return false;
         int newPosition = mEpisodeAdapter.getPosition();
         if (oldPosition == newPosition) {
             mEpisodeAdapter.notifyItemChanged(newPosition);
@@ -1106,6 +1111,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
         mBinding.episode.scrollToPosition(mEpisodeAdapter.getPosition());
         onRefresh();
+        return true;
     }
 
     @Override
@@ -1627,8 +1633,13 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
         Flag target = isSourceLoading() ? mPlaybackFlow.sourceSwitch().findTargetFlag(mPage.flags(), flag -> com.fongmi.android.tv.player.SourceHealthRegistry.get().isFlagCircuitOpen(getKey(), flag.getFlag())) : null;
         if (isSourceLoading() && target == null) { resumeSourceSearch(); nextSite(); return; }
+        boolean switching = isSourceSwitching();
         mPlaybackFlow.sourceSwitch().startPlayback();
-        switchFlag(target != null ? target : mPage.history().getFlag());
+        if (!switchFlag(target != null ? target : mPage.history().getFlag())) {
+            if (switching) { resumeSourceSearch(); nextSite(); }
+            else mPlayers.reportError(ErrorEvent.flag());
+            return;
+        }
         if (mPage.history().isRevSort()) reverseEpisode(true);
     }
 

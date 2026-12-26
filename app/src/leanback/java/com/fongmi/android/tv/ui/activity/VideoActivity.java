@@ -250,7 +250,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void capturePosition() { capturePlaybackPosition(); }
         @Override public boolean isSourceSwitching() { return VideoActivity.this.isSourceSwitching(); }
         @Override public void keepCurrentPositionOnNextPlay() { mPlaybackFlow.intent().keepCurrentPositionOnNextPlay(); }
-        @Override public void playFlag(Flag flag, int episode) { VideoActivity.this.playFlag(flag, episode); }
+        @Override public boolean playFlag(Flag flag, int episode) { return VideoActivity.this.playFlag(flag, episode); }
 
         @Override public boolean selectFlag(Flag item, boolean notify) {
             if (mFlagAdapter.size() == 0 || item == null || item.getEpisodes().isEmpty()) return false;
@@ -508,8 +508,13 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
         Flag target = findTargetFlag(mPage.flags());
         if (target == null) { resumeSourceSearch(); continueSourceSwitch(); return; }
+        boolean switching = isSourceSwitching();
         mPlaybackFlow.sourceSwitch().startPlayback();
-        mPlaybackNavigation.switchFlag(target, false);
+        if (!mPlaybackNavigation.switchFlag(target, false)) {
+            if (switching) { resumeSourceSearch(); continueSourceSwitch(); }
+            else mPlayers.reportError(ErrorEvent.flag());
+            return;
+        }
         if (mPage.history() != null && mPage.history().isRevSort()) reverseEpisode(true);
     }
 
@@ -1423,12 +1428,13 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         if (mEpisodePresenter.getNumRows() != rowNum) mEpisodePresenter.setNumRows(rowNum);
     }
 
-    private void playFlag(Flag flag, int episodePosition) {
+    private boolean playFlag(Flag flag, int episodePosition) {
         String name = isSourceSwitching() ? mPlaybackFlow.sourceSwitch().getEpisode() : (mPage.history() == null ? "" : mPage.history().getVodRemarks());
         Episode episode = mPage.chooseEpisode(flag, name, episodePosition);
-        if (episode == null) return;
+        if (episode == null) return false;
         mPlaybackNavigation.switchEpisode(episode);
         hidePreview();
+        return true;
     }
 
     public void setEpisodeActivated(Episode item) {
