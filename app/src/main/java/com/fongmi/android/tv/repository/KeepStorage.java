@@ -2,6 +2,7 @@ package com.fongmi.android.tv.repository;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -178,8 +179,27 @@ public final class KeepStorage {
         Map<Integer,Integer> capturedIds = java.util.Collections.unmodifiableMap(new HashMap<>(ids));
         List<Keep> captured = copy(targets);
         executor.execute(() -> {
-            if (force) deleteAll();
-            startSync(capturedIds, captured);
+            if (force) {
+                Set<String> keys = new HashSet<>();
+                for (Keep item : captured) {
+                    if (item == null || item.getType() != 0) return;
+                    Integer cid = capturedIds.get(item.getCid());
+                    if (cid == null || item.getKey() == null || item.getKey().trim().isEmpty()) return;
+                    String key = PersistedEntryKey.rebase(item.getKey(), cid);
+                    if (!keys.add(key)) return;
+                    item.setKey(key);
+                    item.setCid(cid);
+                }
+                try {
+                    dao.get().replaceVod(captured);
+                } catch (RuntimeException failure) {
+                    com.fongmi.android.tv.utils.ThreadPools.log(failure, "Favorite import rolled back.");
+                    return;
+                }
+                clearCache();
+            } else {
+                startSync(capturedIds, captured);
+            }
             changed.run();
         });
     }

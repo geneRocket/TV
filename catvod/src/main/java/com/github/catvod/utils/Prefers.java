@@ -108,14 +108,23 @@ public class Prefers {
     }
 
     public static void restore(File file) {
+        Map<String, Object> values = readBackup(file);
+        SharedPreferences preferences = getPrefers();
+        Map<String, ?> previous = preferences.getAll();
+        SharedPreferences.Editor editor = preferences.edit();
+        SharedPreferences.Editor rollback = preferences.edit();
+        for (Map.Entry<String, Object> entry : values.entrySet()) {
+            String key = entry.getKey();
+            if (!put(editor, key, entry.getValue())) throw new IllegalArgumentException("Unsupported preference");
+            if (!previous.containsKey(key)) rollback.remove(key);
+            else if (!put(rollback, key, previous.get(key))) throw new IllegalStateException("Cannot preserve preference");
+        }
         try {
-            Map<String, Object> map = readBackup(file);
-            SharedPreferences.Editor editor = getPrefers().edit();
-            boolean changed = false;
-            for (Map.Entry<String, ?> entry : map.entrySet()) changed |= put(editor, entry.getKey(), entry.getValue());
-            if (changed) editor.apply();
-        } catch (Exception e) {
-            e.printStackTrace();
+            // SharedPreferences updates memory even when writing to disk fails.
+            if (!editor.commit()) throw new IllegalStateException("Cannot persist restored preferences");
+        } catch (RuntimeException failure) {
+            if (!rollback.commit()) throw new IllegalStateException("Preference rollback failed", failure);
+            throw failure;
         }
     }
 
@@ -139,7 +148,8 @@ public class Prefers {
 
     private static Object convert(Map.Entry<String, ?> entry) {
         Object value = entry.getValue();
-        if (!(value instanceof LazilyParsedNumber)) return value;
+        if (value instanceof String || value instanceof Boolean) return value;
+        if (!(value instanceof LazilyParsedNumber)) throw new IllegalArgumentException("Unsupported backup value");
         String number = value.toString();
         if (number.contains(".") || number.contains("e") || number.contains("E")) return Float.parseFloat(number);
         try {

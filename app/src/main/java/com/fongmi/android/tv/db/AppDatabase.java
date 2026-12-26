@@ -152,17 +152,19 @@ public abstract class AppDatabase extends RoomDatabase {
                     File stagedPref = new File(staging, NAME + "-pref");
                     if (!Path.tryCopy(db, stagedDb)) throw new IOException("Cannot stage database");
                     if (wal.exists() && !Path.tryCopy(wal, new File(staging, NAME + "-wal"))) throw new IOException("Cannot stage database log");
-                    if (pref.exists() && (!Path.tryCopy(pref, stagedPref) || !Prefers.validateBackup(stagedPref))) throw new IOException("Invalid backup preferences");
+                    boolean hasPreferences = pref.exists();
+                    if (hasPreferences && (!Path.tryCopy(pref, stagedPref) || !Prefers.validateBackup(stagedPref))) throw new IOException("Invalid backup preferences");
                     validateRestore(stagedDb);
                     HistoryRepository.get().withWritesPaused(() -> {
                         synchronized (AppDatabase.class) {
                             reset();
                             try {
-                                DatabaseFileSwap.install(stagedDb, targetDb);
+                                DatabaseFileSwap.install(stagedDb, targetDb, File::renameTo, () -> {
+                                    if (hasPreferences) Prefers.restore(stagedPref);
+                                });
                             } catch (IOException error) {
                                 throw new UncheckedIOException(error);
                             }
-                            if (stagedPref.exists()) Prefers.restore(stagedPref);
                         }
                     });
                     App.post(callback::success);

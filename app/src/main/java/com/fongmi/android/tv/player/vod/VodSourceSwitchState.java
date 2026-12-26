@@ -65,8 +65,9 @@ public final class VodSourceSwitchState {
     private boolean matchesTargetFlag(Flag flag) {
         if (flag == null || !isLoading()) return false;
         // Partial catalogs can have different sizes. Only cross that boundary
-        // when the requested episode is numbered and the new line contains it.
-        if (singleEpisode != isSingleEpisode(flag) && !EpisodeMatcher.hasEpisodeNumber(episode)) return false;
+        // for a specific episode number or air date confirmed by the matcher.
+        if (singleEpisode != isSingleEpisode(flag) && !EpisodeMatcher.hasEpisodeNumber(episode)
+                && !EpisodeMatcher.hasAirDate(episode)) return false;
         return VodSourceMatcher.canResume(flag, episode, singleEpisode);
     }
 

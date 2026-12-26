@@ -97,7 +97,8 @@ final class MpvHttpBridge extends NanoHTTPD {
             if (!isSubtitle && upstream.code() == 200 && range == null && M3u8AdFilter.isLikelyM3u8(type, upstream.request().url().toString())) {
                 com.fongmi.android.tv.utils.M3u8StreamReader.Result readResult = com.fongmi.android.tv.utils.M3u8StreamReader.read(stream);
                 if (readResult.exceeded()) {
-                    stream = readResult.replayStream;
+                    stream = MpvPlaylist.rewriteStream(readResult.replayStream, upstream.request().url().toString(), this::wrap);
+                    length = -1;
                 } else {
                     byte[] bytes = readResult.bytes;
                     String base = upstream.request().url().toString();

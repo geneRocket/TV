@@ -16,6 +16,10 @@ final class DatabaseFileSwap {
     }
 
     static void install(File staged, File target, Mover mover) throws IOException {
+        install(staged, target, mover, () -> {});
+    }
+
+    static void install(File staged, File target, Mover mover, Runnable finish) throws IOException {
         if (!staged.isFile() || staged.getCanonicalFile().equals(target.getCanonicalFile())) {
             throw new IOException("Invalid staged database");
         }
@@ -28,6 +32,7 @@ final class DatabaseFileSwap {
         }
         File previous = new File(target.getParentFile(), "." + target.getName() + "-previous-" + UUID.randomUUID());
         if (!previous.mkdir()) throw new IOException("Cannot preserve current database");
+        boolean installed = false;
         List<File> saved = new ArrayList<>();
         try {
             for (File file : originals) {
@@ -35,8 +40,10 @@ final class DatabaseFileSwap {
                 saved.add(file);
             }
             if (!mover.move(staged, target)) throw new IOException("Database replacement failed");
+            installed = true;
+            finish.run();
         } catch (IOException | RuntimeException failure) {
-            boolean restored = true;
+            boolean restored = !installed || target.delete();
             for (int i = saved.size() - 1; i >= 0; i--) {
                 File file = saved.get(i);
                 try {

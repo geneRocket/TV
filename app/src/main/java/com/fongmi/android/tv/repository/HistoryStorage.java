@@ -102,7 +102,7 @@ public final class HistoryStorage {
         String key = cacheKey(item.getCid(), item.getKey());
         History old = CACHE.get(key);
         if (old != null && old.getCreateTime() > item.getCreateTime()) return copy(old);
-        if (old != null && old.getCreateTime() == item.getCreateTime() && old.getPosition() > 0 && item.getPosition() <= 0) return copy(old);
+        if (old != null && old.getCreateTime() == item.getCreateTime() && old.getPosition() > 0 && item.getPosition() <= 0 && sameEpisode(old, item)) return copy(old);
         CACHE.put(key, copy(item));
         trimCache();
         return item;
@@ -229,6 +229,13 @@ public final class HistoryStorage {
         if (subject.getSpeed() == 1) subject.setSpeed(item.getSpeed());
     }
 
+    private static boolean sameEpisode(History a, History b) {
+        String left = a.getVodRemarks().trim();
+        String right = b.getVodRemarks().trim();
+        if (!left.isEmpty() || !right.isEmpty()) return !left.isEmpty() && left.equals(right);
+        return !a.getEpisodeUrl().isEmpty() && a.getEpisodeUrl().equals(b.getEpisodeUrl());
+    }
+
     private void checkProgress(History subject, History item) {
         if (item == null) return;
         if (item.getCreateTime() < subject.getCreateTime()) return;
@@ -246,8 +253,10 @@ public final class HistoryStorage {
                 if (diff > threshold) continue;
             }
             if (!force && subject.getKey().equals(item.getKey())) continue;
+            boolean same = sameEpisode(subject, item);
+            if (!same && item.getCreateTime() >= subject.getCreateTime() && !subject.getKey().equals(item.getKey())) continue;
             checkParam(subject, item);
-            checkProgress(subject, item);
+            if (same) checkProgress(subject, item);
             deleteSelf(item);
         }
     }
@@ -290,7 +299,7 @@ public final class HistoryStorage {
         if (subject.getPosition() > 0) return;
         History current = CACHE.get(cacheKey(subject.getCid(), subject.getKey()));
         if (current == null) current = dao.get().find(subject.getCid(), subject.getKey());
-        if (current == null || current.getCreateTime() != subject.getCreateTime() || current.getPosition() <= 0) return;
+        if (current == null || !sameEpisode(subject, current) || current.getCreateTime() != subject.getCreateTime() || current.getPosition() <= 0) return;
         subject.setPosition(current.getPosition());
         if (subject.getDuration() <= 0 && current.getDuration() > 0) subject.setDuration(current.getDuration());
     }
@@ -430,9 +439,13 @@ public final class HistoryStorage {
         for (History item : find(subject, scope)) {
             EpisodeMatch match = findEpisode(subject, flags, item.getVodFlag(), item.getVodRemarks());
             if (match == null) continue;
-            if (isBetterMatch(subject, best, match, item)) best = match.history(item);
+            if (isBetterMatch(best, match, item)) best = match.history(item);
         }
-        if (best == null) return;
+        if (best == null || best.history.getCreateTime() < subject.getCreateTime()) return;
+        if (!sameEpisode(subject, best.history)) {
+            subject.setPosition(0);
+            subject.setDuration(0);
+        }
         subject.setVodFlag(best.flag.getFlag());
         subject.setVodRemarks(best.episode.getName());
         subject.setEpisodeUrl(best.episode.getUrl());
@@ -453,11 +466,11 @@ public final class HistoryStorage {
         history.setEpisodeUrl(url);
     }
 
-    private boolean isBetterMatch(History subject, EpisodeMatch best, EpisodeMatch match, History item) {
+    private boolean isBetterMatch(EpisodeMatch best, EpisodeMatch match, History item) {
         if (best == null) return true;
+        if (item.getCreateTime() != best.history.getCreateTime()) return item.getCreateTime() > best.history.getCreateTime();
         if (match.sameFlag != best.sameFlag) return match.sameFlag;
-        if (best.history.getPosition() <= 0 && item.getPosition() > 0) return true;
-        return item.getCreateTime() > best.history.getCreateTime();
+        return isNewerOrBetterSameVersion(item, best.history);
     }
 
     private EpisodeMatch findEpisode(History subject, List<Flag> flags, String targetFlag, String remarks) {
@@ -489,16 +502,15 @@ public final class HistoryStorage {
     public static void startSync(int cid, List<History> targets, SyncAccess access) {
         for (History target : targets) {
             List<History> items = access.find(target, cid);
-            if (items.isEmpty()) {
-                access.update(target, cid, items);
-                continue;
-            }
+            // Compare against the newest local route, independent of database order.
+            boolean newer = true;
             for (History item : items) {
-                if (target.getCreateTime() > item.getCreateTime()) {
-                    access.update(target, cid, items);
+                if (item.getCreateTime() >= target.getCreateTime()) {
+                    newer = false;
                     break;
                 }
             }
+            if (newer) access.update(target, cid, items);
         }
     }
 

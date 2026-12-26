@@ -282,7 +282,10 @@ public class Action implements Process {
     private void syncHistory(Map<String, String> params, boolean force, String peer) {
         Config incoming = Config.objectFrom(params.get("config"));
         Config config = ConfigRepository.get().find(incoming);
-        List<History> targets = HistoryRepository.get().listFromJson(params.get("targets"));
+        String payload = params.get("targets");
+        if (payload == null || !payload.trim().startsWith("[")) return;
+        List<History> targets = HistoryRepository.get().listFromJson(payload);
+        for (History item : targets) if (item == null || TextUtils.isEmpty(item.getKey())) return;
         boolean replace = SyncPulls.get().consume(peer, "history", incoming.getUrl()) || force;
         if (VodConfig.get().getConfig().equals(config)) {
             HistoryRepository.get().sync(config.getId(), targets, replace);
@@ -308,7 +311,9 @@ public class Action implements Process {
     }
 
     private void syncKeep(Map<String, String> params, boolean force, String peer) {
-        List<Keep> targets = KeepRepository.get().listFromJson(params.get("targets"));
+        String payload = params.get("targets");
+        if (payload == null || !payload.trim().startsWith("[")) return;
+        List<Keep> targets = KeepRepository.get().listFromJson(payload);
         List<Config> configs = Config.arrayFrom(params.get("configs"));
         boolean replace = SyncPulls.get().consume(peer, "keep", "") || force;
         if (TextUtils.isEmpty(VodConfig.getUrl()) && configs.size() > 0) {

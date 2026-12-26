@@ -2,6 +2,7 @@ package com.fongmi.android.tv.db.dao;
 
 import androidx.room.Dao;
 import androidx.room.Query;
+import androidx.room.Transaction;
 
 import com.fongmi.android.tv.bean.Keep;
 
@@ -9,6 +10,14 @@ import java.util.List;
 
 @Dao
 public abstract class KeepDao extends BaseDao<Keep> {
+
+    @Transaction
+    public void replaceVod(List<Keep> items) {
+        delete();
+        for (Keep item : items) {
+            if (insert(item) == -1L) throw new IllegalStateException("Favorite import conflict");
+        }
+    }
 
     @Query("SELECT * FROM Keep WHERE type = 0 ORDER BY createTime DESC")
     public abstract List<Keep> getVod();

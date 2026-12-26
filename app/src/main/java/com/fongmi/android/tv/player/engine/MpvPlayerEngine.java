@@ -43,7 +43,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     private Listener listener;
     private volatile EngineRequest request;
     private EnginePhase phase = EnginePhase.IDLE;
-    private boolean released, attached, loaded, playWhenReady, loadedPlayWhenReady;
+    private boolean released, attached, loadSubmitted, loaded, playWhenReady, loadedPlayWhenReady;
     private double lastVolume = -1, lastThreshold = -1;
     private long subtitleDelayMs;
     private volatile List<Track> tracks = Collections.emptyList();
@@ -158,6 +158,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         this.request = request;
         this.listener = listener;
         this.phase = EnginePhase.PREPARING;
+        this.loadSubmitted = false;
         this.loaded = false;
         this.tracks = Collections.emptyList();
         this.chapterListJson = "";
@@ -172,7 +173,9 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     }
 
     private void load() {
-        if (request == null || released || phase != EnginePhase.PREPARING) return;
+        if (request == null || released || loadSubmitted || phase != EnginePhase.PREPARING) return;
+        // A replacement surface can arrive before FILE_LOADED for this same request.
+        loadSubmitted = true;
         String mediaUrl = request.getUrl();
         if (mediaUrl.startsWith("http://") || mediaUrl.startsWith("https://")) {
             if (bridge != null) { bridge.stop(); bridge = null; }
@@ -319,11 +322,12 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
                 && eventId != MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART) return;
         final EngineRequest eventRequest = request;
         main.post(() -> {
-            if (released || request != eventRequest || request == null || phase == EnginePhase.STOPPED || phase == EnginePhase.ERROR) return;
+            if (!accepts(eventRequest)) return;
             if (eventId == MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED) {
                 if (phase != EnginePhase.PREPARING) return;
                 addSubtitles(request);
                 loaded = true;
+                readInitialProperties();
                 if (playWhenReady != loadedPlayWhenReady) mpv.setPropertyBoolean("pause", !playWhenReady);
             } else {
                 if (!loaded) return;
@@ -336,35 +340,63 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     @Override public void eventEndFile(int reason, int error) {
         final EngineRequest eventRequest = request;
         main.post(() -> {
-            if (released || request != eventRequest || request == null || phase == EnginePhase.STOPPED) return;
+            if (!accepts(eventRequest)) return;
             if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_EOF && loaded) endPlayback();
             else if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_ERROR) { phase = EnginePhase.ERROR; emit(new IllegalStateException("mpv playback failed: " + error)); }
         });
     }
+    private boolean accepts(EngineRequest owner) {
+        return !released && owner != null && owner == request && loadSubmitted
+                && phase != EnginePhase.STOPPED && phase != EnginePhase.ENDED && phase != EnginePhase.ERROR;
+    }
+
+    // Observations can arrive before FILE_LOADED. Read current metadata once at
+    // that boundary instead of carrying over queued values from the last file.
+    private void readInitialProperties() {
+        for (String key : new String[]{"duration", "demuxer-cache-time"}) {
+            Double value = mpv.getPropertyDouble(key);
+            if (value != null) properties.setDouble(key, value);
+        }
+        for (String key : new String[]{"width", "height"}) {
+            Long value = mpv.getPropertyLong(key);
+            if (value != null) properties.setLong(key, value);
+        }
+        properties.buffering = Boolean.TRUE.equals(mpv.getPropertyBoolean("paused-for-cache"));
+        refreshTracks();
+        String chapters = mpv.getPropertyString("chapter-list");
+        chapterListJson = chapters == null ? "" : chapters;
+    }
+
+    private void postProperty(Runnable update) {
+        EngineRequest owner = request;
+        if (owner == null) return;
+        main.post(() -> {
+            if (accepts(owner) && loaded) update.run();
+        });
+    }
+
     @Override public void eventProperty(String property) { }
-    @Override public void eventProperty(String property, long value) { properties.setLong(property, value); }
-    @Override public void eventProperty(String property, double value) { properties.setDouble(property, value); }
+    @Override public void eventProperty(String property, long value) {
+        postProperty(() -> properties.setLong(property, value));
+    }
+    @Override public void eventProperty(String property, double value) {
+        postProperty(() -> properties.setDouble(property, value));
+    }
     @Override public void eventProperty(String property, boolean value) {
         if ("eof-reached".equals(property)) {
-            if (!value) return;
-            final EngineRequest eventRequest = request;
-            main.post(() -> {
-                if (!released && request == eventRequest && loaded) endPlayback();
-            });
+            if (value) postProperty(this::endPlayback);
             return;
         }
         if (!"paused-for-cache".equals(property)) return;
-        properties.buffering = value;
-        final EngineRequest eventRequest = request;
-        main.post(() -> {
-            if (released || request != eventRequest || !loaded || phase == EnginePhase.STOPPED || phase == EnginePhase.ENDED || phase == EnginePhase.ERROR) return;
+        postProperty(() -> {
+            properties.buffering = value;
             EnginePhase next = properties.phase(playWhenReady);
             if (next != phase) { phase = next; emit(null); }
         });
     }
     @Override public void eventProperty(String property, String value) {
-        if ("track-list".equals(property)) tracks = MpvTrackList.parse(value);
-        else if ("chapter-list".equals(property)) chapterListJson = value == null ? "" : value;
+        if ("track-list".equals(property)) postProperty(() -> tracks = MpvTrackList.parse(value));
+        else if ("chapter-list".equals(property)) postProperty(() -> chapterListJson = value == null ? "" : value);
     }
 
     private void addSubtitles(EngineRequest request) {
