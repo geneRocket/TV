@@ -28,6 +28,23 @@ public class SourceHealthRegistryTest {
         assertEquals(1200, health.probeClient(second, 1200).callTimeoutMillis());
     }
 
+    @Test
+    public void duplicateLinesAndOverlappingQueuesCannotTripACircuitInOneBatch() {
+        SourceHealthRegistry health = new SourceHealthRegistry();
+        List<Runnable> queue = new java.util.ArrayList<>();
+        // A malformed URI fails locally without contacting a server.
+        String bad = "bad uri";
+        List<String> lines = Arrays.asList(bad, bad, bad, null, "");
+        health.probeAll(lines, null, 500, queue::add);
+        assertEquals(1, queue.size());
+        health.probeAll(lines, null, 500, queue::add);
+        queue.forEach(Runnable::run);
+        assertEquals(1, health.failures(bad));
+        queue.clear();
+        health.probeAll(lines, null, 500, queue::add);
+        assertTrue(queue.isEmpty());
+    }
+
     @Before
     public void setUp() {
         SourceHealthRegistry.get().clear();

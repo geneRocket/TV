@@ -10,6 +10,8 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -42,6 +44,7 @@ public final class SourceHealthRegistry {
     }
 
     private final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();
+    private final Set<String> probing = ConcurrentHashMap.newKeySet();
     private OkHttpClient probeBase;
     private OkHttpClient probeVariant;
 
@@ -321,13 +324,27 @@ public final class SourceHealthRegistry {
 
     public void probeAll(List<String> urls, Map<String, String> headers, long timeoutMs, Executor executor) {
         if (urls == null || urls.size() <= 1 || executor == null) return;
-        long now = System.currentTimeMillis();
+        Map<String, String> snapshot = headers == null ? Collections.emptyMap() : new HashMap<>(headers);
+        Set<String> scheduled = new HashSet<>();
         for (String url : urls) {
-            if (url == null || url.isEmpty()) continue;
-            Entry existing = entries.get(url);
-            if (existing != null && now - existing.probedAt < PROBE_COOLDOWN_MS) continue;
-            executor.execute(() -> probeUrl(url, headers, timeoutMs));
+            if (url == null || url.isEmpty() || !scheduled.add(url) || recentlyProbed(url)) continue;
+            executor.execute(() -> {
+                // Acquire inside the task: a dropped queue entry must never block future probes.
+                if (!probing.add(url)) return;
+                try {
+                    if (!recentlyProbed(url)) probeUrl(url, snapshot, timeoutMs);
+                } finally {
+                    probing.remove(url);
+                }
+            });
         }
+    }
+
+    private boolean recentlyProbed(String url) {
+        Entry existing = entries.get(url);
+        if (existing == null) return false;
+        long age = System.currentTimeMillis() - existing.probedAt;
+        return age >= 0 && age < PROBE_COOLDOWN_MS;
     }
 
     public long probeUrl(String url, Map<String, String> headers, long timeoutMs) {
