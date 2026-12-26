@@ -2046,7 +2046,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             else if (!mSiteSearch.hasPending()) onSourcesExhausted();
             return;
         }
-        Notify.show(getString(R.string.play_switch_site, item.getSiteName()));
         skipCurrentSource();
         mSiteSearch.markSelected();
         if (mCarryOver == null) mCarryOver = SourceSwitchCarryOver.capture(mPage.history(), mPlayers);

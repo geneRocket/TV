@@ -291,7 +291,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void refreshPlayback() { onRefresh(); }
         @Override public void stopSourceSearch() { mPlaybackFlow.sources().finish(); }
         @Override public void openDetail(Vod item, boolean notify) {
-            if (notify) Notify.show(getString(R.string.play_switch_site, item.getSiteName()));
             mDetail.open(item);
         }
 
