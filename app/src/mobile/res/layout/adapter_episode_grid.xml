@@ -8,7 +8,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="6dp"
-    android:background="@drawable/shape_accent"
+    android:background="@drawable/detail_action"
     android:ellipsize="marquee"
     android:focusable="true"
     android:gravity="center"

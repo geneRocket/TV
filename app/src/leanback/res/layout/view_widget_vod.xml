@@ -116,7 +116,7 @@
                 android:gravity="center"
                 android:focusable="true"
                 android:paddingHorizontal="12dp"
-                android:background="@drawable/selector_text"
+                android:background="@drawable/playback_action"
                 android:text="@string/play_retry"
                 android:textColor="@color/text"
                 android:textSize="14sp" />
@@ -130,7 +130,7 @@
                 android:gravity="center"
                 android:focusable="true"
                 android:paddingHorizontal="12dp"
-                android:background="@drawable/selector_text"
+                android:background="@drawable/playback_action"
                 android:text="@string/vod_line"
                 android:textColor="@color/text"
                 android:textSize="14sp"

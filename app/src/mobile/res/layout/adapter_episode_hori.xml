@@ -7,7 +7,7 @@
     android:id="@+id/text"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:background="@drawable/shape_item"
+    android:background="@drawable/detail_action"
     android:ellipsize="marquee"
     android:gravity="center"
     android:singleLine="true"
