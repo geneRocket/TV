@@ -24,7 +24,7 @@
             android:layout_marginBottom="16dp"
             android:text="@string/search_record"
             android:textColor="@color/white"
-            android:textSize="@dimen/tv_title_text_size" />
+            android:textSize="@dimen/tv_setting_text_size" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/recordRecycler"
@@ -64,7 +64,11 @@
             android:layout_alignEnd="@+id/keyboard"
             android:layout_marginBottom="16dp"
             android:layout_toEndOf="@+id/mic"
-            android:background="@null"
+            android:background="@drawable/search_input_background"
+            android:minHeight="@dimen/tv_keyboard_key_size"
+            android:gravity="center_vertical"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:hint="@string/search_keyword"
@@ -76,7 +80,7 @@
             android:nextFocusRight="@id/wordRecycler"
             android:singleLine="true"
             android:textColor="@color/white"
-            android:textColorHint="@color/white"
+            android:textColorHint="@color/media_muted"
             android:textCursorDrawable="@drawable/shape_cursor"
             android:textSize="@dimen/tv_title_text_size" />
 
@@ -108,7 +112,7 @@
             android:layout_marginBottom="16dp"
             android:text="@string/search_hot"
             android:textColor="@color/white"
-            android:textSize="@dimen/tv_title_text_size" />
+            android:textSize="@dimen/tv_setting_text_size" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/wordRecycler"

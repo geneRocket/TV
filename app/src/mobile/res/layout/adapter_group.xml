@@ -3,9 +3,10 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="6dp"
-    android:layout_marginBottom="6dp"
-    android:background="@drawable/shape_group"
+    android:minHeight="48dp"
+    android:layout_marginTop="2dp"
+    android:layout_marginBottom="2dp"
+    android:background="@drawable/shape_channel"
     android:gravity="center"
     android:orientation="horizontal"
     android:paddingStart="12dp"
@@ -20,7 +21,7 @@
         android:duplicateParentState="true"
         android:ellipsize="marquee"
         android:singleLine="true"
-        android:textColor="@color/group"
+        android:textColor="@color/channel"
         android:textSize="14sp"
         tools:text="收藏" />
 

@@ -71,7 +71,7 @@
             android:id="@+id/divide"
             android:layout_width="0.3dp"
             android:layout_height="match_parent"
-            android:background="@color/grey_700"
+            android:background="@color/media_outline"
             android:visibility="gone" />
 
         <com.fongmi.android.tv.ui.custom.CustomLiveListView
@@ -83,4 +83,3 @@
 
     </LinearLayout>
 </FrameLayout>
-

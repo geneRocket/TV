@@ -96,7 +96,7 @@
                         android:ellipsize="middle"
                         android:gravity="end"
                         android:singleLine="true"
-                        android:textColor="@color/white"
+                        android:textColor="@color/media_muted"
                         android:textSize="16sp"
                         tools:text="https://" />
 
@@ -104,20 +104,20 @@
 
                 <ImageView
                     android:id="@+id/vodHome"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:layout_marginEnd="12dp"
                     android:background="@drawable/shape_item"
-                    android:padding="7dp"
+                    android:padding="12dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_setting_home" />
 
                 <ImageView
                     android:id="@+id/vodHistory"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="@drawable/shape_item"
-                    android:padding="7dp"
+                    android:padding="12dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_setting_history" />
 
@@ -156,7 +156,7 @@
                         android:ellipsize="middle"
                         android:gravity="end"
                         android:singleLine="true"
-                        android:textColor="@color/white"
+                        android:textColor="@color/media_muted"
                         android:textSize="16sp"
                         tools:text="https://" />
 
@@ -164,20 +164,20 @@
 
                 <ImageView
                     android:id="@+id/liveHome"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:layout_marginEnd="12dp"
                     android:background="@drawable/shape_item"
-                    android:padding="7dp"
+                    android:padding="12dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_setting_home" />
 
                 <ImageView
                     android:id="@+id/liveHistory"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="@drawable/shape_item"
-                    android:padding="7dp"
+                    android:padding="12dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_setting_history" />
 
@@ -216,7 +216,7 @@
                         android:ellipsize="middle"
                         android:gravity="end"
                         android:singleLine="true"
-                        android:textColor="@color/white"
+                        android:textColor="@color/media_muted"
                         android:textSize="16sp"
                         tools:text="https://" />
 
@@ -224,20 +224,20 @@
 
                 <ImageView
                     android:id="@+id/wallDefault"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:layout_marginEnd="12dp"
                     android:background="@drawable/shape_item"
-                    android:padding="7dp"
+                    android:padding="12dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_setting_home" />
 
                 <ImageView
                     android:id="@+id/wallRefresh"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="@drawable/shape_item"
-                    android:padding="7dp"
+                    android:padding="12dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_setting_refresh" />
 
@@ -304,7 +304,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="16sp"
                     tools:text="Google" />
 
@@ -333,7 +333,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="16sp"
                     tools:text="http" />
 
@@ -362,7 +362,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="16sp"
                     tools:text="1.0 MB" />
 
@@ -391,7 +391,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="16sp"
                     tools:text="20231103" />
 
@@ -440,7 +440,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="16sp"
                     tools:text="1.2.1" />
 
@@ -469,7 +469,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="16sp"
                     tools:text="about" />
 

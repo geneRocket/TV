@@ -48,7 +48,7 @@
                     android:ellipsize="middle"
                     android:gravity="end"
                     android:singleLine="true"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:ignore="NestedWeights"
                     tools:text="https://" />
@@ -119,7 +119,7 @@
                     android:ellipsize="middle"
                     android:gravity="end"
                     android:singleLine="true"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:ignore="NestedWeights"
                     tools:text="https://" />
@@ -191,7 +191,7 @@
                     android:ellipsize="middle"
                     android:gravity="end"
                     android:singleLine="true"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:ignore="NestedWeights"
                     tools:text="https://" />
@@ -328,7 +328,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="http" />
 
@@ -367,7 +367,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="Auto" />
 
@@ -425,7 +425,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="1.0 MB" />
 
@@ -454,7 +454,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="Google" />
 
@@ -492,7 +492,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="1.2.1" />
 
@@ -521,7 +521,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="about" />
 

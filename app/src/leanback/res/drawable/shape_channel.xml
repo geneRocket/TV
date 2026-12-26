@@ -4,9 +4,7 @@
 
     <solid android:color="@color/media_focus" />
 
-    <corners
-        android:bottomRightRadius="40dp"
-        android:topRightRadius="40dp" />
+    <corners android:radius="@dimen/tv_card_radius" />
 
     <stroke android:width="2dp" android:color="@color/media_ring" />
 </shape>

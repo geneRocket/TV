@@ -121,7 +121,7 @@
                         android:layout_marginTop="8dp"
                         android:layout_marginEnd="16dp"
                         android:singleLine="true"
-                        android:textColor="@color/white"
+                        android:textColor="@color/media_muted"
                         android:textSize="14sp"
                         tools:text="站源：泥巴" />
 
@@ -133,7 +133,7 @@
                         android:layout_marginTop="8dp"
                         android:layout_marginEnd="16dp"
                         android:singleLine="true"
-                        android:textColor="@color/white"
+                        android:textColor="@color/media_muted"
                         android:textSize="14sp"
                         tools:text="年份：2022 地區：台灣 類型：科幻" />
 
@@ -145,7 +145,7 @@
                         android:layout_marginTop="8dp"
                         android:layout_marginEnd="16dp"
                         android:singleLine="true"
-                        android:textColor="@color/white"
+                        android:textColor="@color/media_muted"
                         android:textSize="14sp"
                         tools:text="導演：FongMi" />
 
@@ -158,7 +158,7 @@
                         android:layout_marginEnd="16dp"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:textColor="@color/white"
+                        android:textColor="@color/media_muted"
                         android:textSize="14sp"
                         tools:text="演員：FongMi" />
 

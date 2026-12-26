@@ -125,7 +125,7 @@
                 android:layout_marginEnd="12dp"
                 android:ellipsize="end"
                 android:singleLine="true"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="@dimen/tv_body_text_size"
                 tools:text="站源：泥巴" />
 
@@ -136,7 +136,7 @@
                 android:layout_marginEnd="12dp"
                 android:ellipsize="end"
                 android:singleLine="true"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="@dimen/tv_body_text_size"
                 tools:text="年份：2022" />
 
@@ -147,7 +147,7 @@
                 android:layout_marginEnd="12dp"
                 android:ellipsize="end"
                 android:singleLine="true"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="@dimen/tv_body_text_size"
                 tools:text="地區：台灣" />
 
@@ -158,7 +158,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:singleLine="true"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="@dimen/tv_body_text_size"
                 tools:text="類型：科幻" />
 
@@ -173,7 +173,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:nextFocusDown="@id/actor"
-            android:textColor="@color/white"
+            android:textColor="@color/media_muted"
             android:textSize="@dimen/tv_body_text_size"
             tools:text="導演：FongMi" />
 
@@ -187,7 +187,7 @@
             android:ellipsize="end"
             android:maxLines="2"
             android:nextFocusDown="@id/content"
-            android:textColor="@color/white"
+            android:textColor="@color/media_muted"
             android:textSize="@dimen/tv_body_text_size"
             tools:text="演員：张若昀 / 李沁 / 陈道明 / 吴刚 / 郭麒麟 / 田雨 / 辛脂蕾 / 宋轶" />
 

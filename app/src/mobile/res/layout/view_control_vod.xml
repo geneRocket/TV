@@ -4,7 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/black_20">
+    android:background="@drawable/playback_scrim">
 
     <LinearLayout
         android:id="@+id/top"
@@ -28,6 +28,7 @@
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.02"
                 android:singleLine="true"
+                android:ellipsize="end"
                 android:textColor="@color/white"
                 android:textSize="14sp"
                 tools:text="慶餘年第一季：第一集" />

@@ -18,7 +18,7 @@
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="16dp"
+            android:paddingStart="4dp"
             android:paddingTop="8dp"
             android:paddingEnd="4dp"
             android:paddingBottom="0dp"
@@ -26,18 +26,17 @@
 
             <ImageView
                 android:id="@+id/logo"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                style="@style/MediaToolbarAction"
                 android:src="@drawable/ic_logo" />
 
             <LinearLayout
                 android:id="@+id/siteView"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="0dp"
                 android:layout_marginEnd="12dp"
                 android:layout_weight="1"
+                android:minHeight="48dp"
                 android:gravity="center"
                 android:orientation="horizontal"
                 android:visibility="gone">
@@ -49,6 +48,7 @@
                     android:layout_marginEnd="4dp"
                     android:layout_weight="1"
                     android:singleLine="true"
+                    android:ellipsize="end"
                     android:textColor="@color/white"
                     android:textSize="14sp"
                     android:gravity="start"
@@ -62,7 +62,7 @@
                 android:minHeight="48dp"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="0dp"
                 android:layout_marginEnd="12dp"
                 android:layout_weight="1"
                 android:background="@drawable/selector_item_round"
@@ -77,7 +77,8 @@
                     android:layout_marginEnd="4dp"
                     android:layout_weight="1"
                     android:singleLine="true"
-                    android:textColor="@color/white"
+                    android:ellipsize="end"
+                    android:textColor="@color/media_muted"
                     android:textSize="14sp"
                     tools:ignore="NestedWeights"
                     tools:text="狂飆" />
