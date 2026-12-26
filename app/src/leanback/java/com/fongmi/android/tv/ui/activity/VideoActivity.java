@@ -453,6 +453,11 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
         @Override public void recoverSource() {
             resumeSourceSearch();
+            if (isSourceSwitching()) {
+                if (mSourceCandidates.hasItems()) mPlaybackFlow.sources().recover();
+                else if (!mSiteSearch.isActive()) continueSourceSwitch();
+                return;
+            }
             mPlaybackFlow.sources().recover();
         }
         @Override public boolean hasRecoveryWork() { return mSiteSearch.isActive() || mSourceCandidates.hasItems() || isSourceSwitching(); }
@@ -1595,7 +1600,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         setFullscreen(true);
         mFocus2 = null;
         onPlay();
-        focusRetryIfVisible();
     }
 
     private void exitFullscreen() {
@@ -1935,13 +1939,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         setVisibilityIfChanged(mBinding.widget.error, View.VISIBLE);
         setPlainTextIfChanged(mBinding.widget.text, text);
         hideProgress();
-        focusRetryIfVisible();
-    }
-
-    private void focusRetryIfVisible() {
-        if (isFullscreen() && !isBackground() && isVisible(mBinding.widget.error) && isGone(mBinding.control.getRoot())) {
-            mBinding.widget.error.requestFocus();
-        }
     }
 
     private void hideError() {
@@ -2019,7 +2016,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         setVisibilityIfChanged(mBinding.control.getRoot(), View.GONE);
         mUiCallbacks.remove(mR1);
         if (infoChanged || changed) showDisplayInfo();
-        if (changed) focusRetryIfVisible();
     }
 
     private void hideCenter() {
@@ -2723,8 +2719,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             setR1Callback();
             mFocus2 = getCurrentFocus();
         }
-        // Let the focused error actions handle D-pad navigation and confirmation before playback shortcuts.
-        if (mBinding.widget.error.hasFocus() && !KeyUtil.isBackKey(event)) return super.dispatchKeyEvent(event);
         if (isFullscreen() && isGone(mBinding.control.getRoot()) && mKeyDown.hasEvent(event)) {
             return mKeyDown.onKeyDown(event);
         }

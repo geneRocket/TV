@@ -93,7 +93,9 @@ public final class VodSourceSearch implements AutoCloseable {
     }
 
     public void select(Vod item) {
-        if (closed || item == null || TextUtils.equals(port.sourceKey(item), port.currentSourceKey())) return;
+        if (closed || item == null) return;
+        String key = port.sourceKey(item);
+        if (key != null && !key.isEmpty() && key.equals(port.currentSourceKey())) return;
         port.removeCandidate(item);
         port.beginSourceSwitch();
         port.markCurrentSourceBroken();

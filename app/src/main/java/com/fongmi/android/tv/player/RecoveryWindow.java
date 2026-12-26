@@ -2,7 +2,7 @@ package com.fongmi.android.tv.player;
 
 import com.fongmi.android.tv.utils.TaskScheduler;
 
-/** One deadline across retries, parser changes and source searches. Main-thread owned. */
+/** Per-step recovery deadline reset on each advance (no total cap). Main-thread owned. */
 public final class RecoveryWindow {
     public enum Phase { IDLE, RECOVERING, STABILIZING, RECOVERED, CANCELLED }
     public static final long DEFAULT_LIMIT_MS = 45_000;

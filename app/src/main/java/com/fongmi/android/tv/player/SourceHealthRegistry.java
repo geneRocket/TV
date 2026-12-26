@@ -82,6 +82,20 @@ public final class SourceHealthRegistry {
         evictIfNeeded(now);
     }
 
+    private void recordProbeSuccess(String key, long latencyMs) {
+        if (key == null || key.isEmpty()) return;
+        long clamped = Math.max(1L, Math.min(latencyMs, 9_999L));
+        long now = System.currentTimeMillis();
+        entries.compute(key, (k, existing) -> {
+            Entry next = isFresh(existing, now) ? existing : new Entry();
+            if (next.latencyMs < 0) next.latencyMs = clamped;
+            else next.latencyMs = Math.max(1L, Math.min(9_999L, Math.round(next.latencyMs * EMA_OLD_WEIGHT + clamped * EMA_NEW_WEIGHT)));
+            next.probedAt = now;
+            return next;
+        });
+        evictIfNeeded(now);
+    }
+
     public void recordBufferPenalty(String key) {
         if (key == null || key.isEmpty()) return;
         long now = System.currentTimeMillis();
@@ -381,7 +395,7 @@ public final class SourceHealthRegistry {
                     int code = response.code();
                     if (response.isSuccessful() || code == 206) {
                         long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-                        recordSuccess(healthKey, elapsed);
+                        recordProbeSuccess(healthKey, elapsed);
                         return elapsed;
                     }
                     if (code == 405 || code == 416 || code == 501) {

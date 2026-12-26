@@ -819,7 +819,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         if (phase == VodPlaybackPhase.READY || phase == VodPlaybackPhase.PAUSED) {
             clearSourceSwitch();
             stopSearch();
-            Notify.show(R.string.detail_fallback_empty);
             return;
         }
         if (mPlaybackFlow.recovery().isRecovering()) mPlaybackFlow.recovery().reset();
@@ -1903,6 +1902,11 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             mBinding.swipeLayout.setEnabled(true);
         }
         @Override public void cancelled(boolean expired) {
+            mClock.setCallback(null);
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            mPlayers.reset();
+            checkPlayImg(false);
+            clearDanmakuView();
             VideoActivity.this.showError(expired ? getString(R.string.play_recovery_expired) : "");
         }
         @Override public void retry() { retryPlayback(); }
@@ -1933,6 +1937,11 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
         @Override public void recoverSource() {
             resumeSourceSearch();
+            if (isSourceSwitching()) {
+                if (!mQuickAdapter.isEmpty()) checkSearch(true);
+                else if (!mSiteSearch.isActive()) nextSite();
+                return;
+            }
             checkSearch(true);
         }
         @Override public boolean hasRecoveryWork() { return mSiteSearch.isActive() || !mQuickAdapter.isEmpty() || isSourceSwitching(); }

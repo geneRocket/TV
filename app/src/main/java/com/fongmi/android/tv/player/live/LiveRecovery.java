@@ -99,6 +99,7 @@ public final class LiveRecovery {
     public void stable() {
         attempted.clear();
         exhausted.clear();
+        replayPosition = 0;
         if (program != null || current.isEmpty() || latency < 0) return;
         health.recordSuccess(current, latency);
         String host = SourceHealthRegistry.hostKey(current);
