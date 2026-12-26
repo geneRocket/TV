@@ -32,10 +32,8 @@ public final class VodLineDialog {
         }
         SourceHealthRegistry health = SourceHealthRegistry.get();
         List<Flag> choices = new ArrayList<>();
-        boolean single = current.getEpisodes().size() == 1;
         for (Flag flag : health.sortFlags(site, flags)) {
-            if (flag == null || flag.equals(current) || flag.isActivated()) continue;
-            if (VodSourceMatcher.canResume(flag, episode, single)) choices.add(flag);
+            if (VodSourceMatcher.isAlternative(flag, current, episode)) choices.add(flag);
         }
         choices.add(0, current);
         String[] labels = new String[choices.size()];

@@ -53,6 +53,21 @@ public class VodSourceMatcherTest {
         assertTrue(VodSourceMatcher.canResume(flag("2026年12月25日"), "20261225期", true));
     }
 
+    @Test public void errorActionRequiresAnotherLineForThisEpisode() {
+        Flag current = flag("第12集");
+        current.setFlag("main");
+        Flag wrong = flag("第13集");
+        wrong.setFlag("other");
+        Flag match = flag("12");
+        match.setFlag("backup");
+        assertFalse(VodSourceMatcher.hasAlternative(java.util.Arrays.asList(null, current, wrong), current, "第12集"));
+        assertTrue(VodSourceMatcher.hasAlternative(java.util.Arrays.asList(current, wrong, match), current, "第12集"));
+        assertFalse(VodSourceMatcher.isAlternative(match, current, ""));
+        assertFalse(VodSourceMatcher.isAlternative(match, null, "12"));
+        match.setFlag("main");
+        assertFalse(VodSourceMatcher.isAlternative(match, current, "12"));
+    }
+
     private static Flag flag(String... names) {
         Flag flag = new Flag();
         for (String name : names) {

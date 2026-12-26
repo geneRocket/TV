@@ -7,6 +7,17 @@ import com.fongmi.android.tv.utils.EpisodeMatcher;
 public final class VodSourceMatcher {
     private VodSourceMatcher() {}
 
+    public static boolean isAlternative(Flag candidate, Flag current, String episode) {
+        return current != null && candidate != null && !candidate.equals(current) && !candidate.isActivated()
+                && episode != null && !episode.isEmpty()
+                && canResume(candidate, episode, current.getEpisodes().size() == 1);
+    }
+
+    public static boolean hasAlternative(Iterable<Flag> flags, Flag current, String episode) {
+        for (Flag candidate : flags) if (isAlternative(candidate, current, episode)) return true;
+        return false;
+    }
+
     public static boolean canResume(Flag candidate, String episode, boolean singleEpisode) {
         if (candidate == null || candidate.getEpisodes().isEmpty()) return false;
         if (episode == null || episode.isEmpty()) return true;

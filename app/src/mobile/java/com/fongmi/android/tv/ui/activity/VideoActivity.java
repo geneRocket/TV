@@ -101,6 +101,7 @@ import com.fongmi.android.tv.player.vod.DefaultPlaybackItemFactory;
 import com.fongmi.android.tv.player.vod.SourceSwitchCarryOver;
 import com.fongmi.android.tv.player.vod.VodEpisodeCatalog;
 import com.fongmi.android.tv.player.vod.VodLineRecovery;
+import com.fongmi.android.tv.player.vod.VodSourceMatcher;
 import com.fongmi.android.tv.player.vod.VodPlaybackCoordinator;
 import com.fongmi.android.tv.player.vod.VodPlaybackPhase;
 import com.fongmi.android.tv.player.vod.VodPlaybackState;
@@ -547,6 +548,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     @Override
     @SuppressLint("ClickableViewAccessibility")
     protected void initEvent() {
+        mBinding.widget.retryLine.setOnClickListener(view -> showLines());
+        mBinding.widget.retryPlayback.setOnClickListener(view -> mBinding.widget.error.performClick());
         mBinding.widget.error.setOnClickListener(view -> { takePlaybackControl(); retryPlayback(); });
         mBinding.name.setOnClickListener(view -> onName());
         mBinding.more.setOnClickListener(view -> onMore());
@@ -1505,6 +1508,9 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void showError(String text) {
         clearPlaybackTimeout();
+        boolean canSwitch = mPage.flags().size() > 1
+                && VodSourceMatcher.hasAlternative(mPage.flags(), getFlag(), getCurrentSwitchEpisode());
+        mBinding.widget.retryLine.setVisibility(canSwitch ? View.VISIBLE : View.GONE);
         mBinding.widget.error.setVisibility(View.VISIBLE);
         mBinding.widget.text.setText(text);
         hideProgress();
