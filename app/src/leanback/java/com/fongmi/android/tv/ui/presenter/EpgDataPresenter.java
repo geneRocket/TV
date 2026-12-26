@@ -6,8 +6,10 @@ import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.leanback.widget.Presenter;
 
+import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.bean.EpgData;
 import com.fongmi.android.tv.databinding.AdapterEpgDataBinding;
+import com.fongmi.android.tv.utils.Notify;
 
 public class EpgDataPresenter extends Presenter {
 
@@ -38,7 +40,9 @@ public class EpgDataPresenter extends Presenter {
         holder.binding.getRoot().setSelected(item.isSelected());
         holder.binding.getRoot().setLeftListener(mListener::showUI);
         setOnClickListener(holder, view -> {
-            if (!item.isFuture()) mListener.onItemClick(item);
+            long minutes = item.minutesUntilStart(System.currentTimeMillis());
+            if (minutes > 0) Notify.show(view.getContext().getString(R.string.live_starts_in, minutes, item.getTitle()));
+            else mListener.onItemClick(item);
         });
     }
 

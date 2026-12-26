@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="1.5dp"
-    android:background="@drawable/selector_epg"
+    android:background="@drawable/selector_channel"
     android:focusable="true"
     android:focusableInTouchMode="true"
     android:orientation="vertical"
@@ -20,8 +20,9 @@
         android:duplicateParentState="true"
         android:ellipsize="marquee"
         android:singleLine="true"
-        android:textColor="@color/epg"
+        android:textColor="@color/channel"
         android:textSize="16sp"
+        android:textStyle="bold"
         tools:text="七龍珠" />
 
     <TextView
@@ -31,7 +32,7 @@
         android:duplicateParentState="true"
         android:ellipsize="marquee"
         android:singleLine="true"
-        android:textColor="@color/epg"
+        android:textColor="@color/channel"
         android:textSize="@dimen/tv_button_text_size"
         tools:text="18:00 ~ 19:00" />
 

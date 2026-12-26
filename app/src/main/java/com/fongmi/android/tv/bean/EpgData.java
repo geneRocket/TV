@@ -84,6 +84,11 @@ public class EpgData {
         return getStartTime() <= System.currentTimeMillis() && System.currentTimeMillis() <= getEndTime();
     }
 
+    public long minutesUntilStart(long now) {
+        if (getStartTime() <= now) return 0;
+        return 1 + (getStartTime() - now - 1) / 60_000L;
+    }
+
     public boolean isFuture() {
         return getStartTime() > System.currentTimeMillis();
     }

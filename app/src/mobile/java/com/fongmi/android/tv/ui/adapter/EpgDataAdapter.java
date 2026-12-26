@@ -6,8 +6,10 @@ import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.bean.EpgData;
 import com.fongmi.android.tv.databinding.AdapterEpgDataBinding;
+import com.fongmi.android.tv.utils.Notify;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -65,7 +67,9 @@ public class EpgDataAdapter extends RecyclerView.Adapter<EpgDataAdapter.ViewHold
         holder.binding.title.setText(item.getTitle());
         holder.binding.getRoot().setSelected(item.isSelected());
         holder.binding.getRoot().setOnClickListener(view -> {
-            if (!item.isFuture()) mListener.onItemClick(item);
+            long minutes = item.minutesUntilStart(System.currentTimeMillis());
+            if (minutes > 0) Notify.show(view.getContext().getString(R.string.live_starts_in, minutes, item.getTitle()));
+            else mListener.onItemClick(item);
         });
     }
 
