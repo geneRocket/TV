@@ -100,7 +100,7 @@ import com.fongmi.android.tv.player.vod.StartPolicy;
 import com.fongmi.android.tv.player.vod.DefaultPlaybackItemFactory;
 import com.fongmi.android.tv.player.vod.SourceSwitchCarryOver;
 import com.fongmi.android.tv.player.vod.VodEpisodeCatalog;
-import com.fongmi.android.tv.player.vod.VodSourceMatcher;
+import com.fongmi.android.tv.player.vod.VodLineRecovery;
 import com.fongmi.android.tv.player.vod.VodPlaybackCoordinator;
 import com.fongmi.android.tv.player.vod.VodPlaybackPhase;
 import com.fongmi.android.tv.player.vod.VodPlaybackState;
@@ -190,6 +190,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private List<Dialog> mDialogs;
     private List<Danmaku> mDanmakus;
     private Set<String> mBroken;
+    private final VodLineRecovery mLineRecovery = new VodLineRecovery();
     private final VodLineDialog mLineDialog = new VodLineDialog();
     private final SeekTimeDialog mSeekTimeDialog = new SeekTimeDialog();
     private PlaybackController mPlayers;
@@ -835,6 +836,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void setDetail(Vod item) {
+        mLineRecovery.reset();
         mPage.detail(item, getKey());
         mBinding.progressLayout.showContent();
         if (isFromDownload()) item.setVodName("");
@@ -1805,6 +1807,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 clearPlaybackTimeout();
                 stopSearch();
                 Flag readyFlag = getFlag();
+                mLineRecovery.reset();
                 mHealthTracker.onReady(getKey(), readyFlag == null ? null : readyFlag.getFlag(), mPlayers.getUrl());
                 mBroken.clear();
                 checkRotate();
@@ -1904,7 +1907,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
         @Override public boolean selectNextFlag() {
             if (mFlagAdapter.isEmpty()) return false;
-            return nextFlag(isGone(mBinding.flag) ? -1 : mFlagAdapter.getPosition());
+            return nextFlag();
         }
         @Override public void recoverSource() { checkSearch(true); }
         @Override public boolean hasRecoveryWork() { return mSiteSearch.isActive() || !mQuickAdapter.isEmpty() || isSourceSwitching(); }
@@ -2025,24 +2028,15 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         onItemClick(parse);
     }
 
-    private boolean nextFlag(int position) {
-        boolean singleEpisode = getFlag() != null && getFlag().getEpisodes().size() == 1;
+    private boolean nextFlag() {
         String episode = isSourceSwitching() ? mPlaybackFlow.sourceSwitch().getEpisode() : getCurrentSwitchEpisode();
         com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
-        String siteKey = getKey();
-        Flag fallback = null;
-        for (int next = position + 1; next < mFlagAdapter.getItemCount(); next++) {
-            Flag flag = mFlagAdapter.get(next);
-            if (flag == null || flag.isActivated() || !VodSourceMatcher.canResume(flag, episode, singleEpisode)) continue;
-            if (!health.isFlagCircuitOpen(siteKey, flag.getFlag())) {
-                if (!switchFlag(flag, episode)) continue;
-                Notify.show(getString(R.string.play_switch_flag, flag.getFlag()));
-                return true;
-            }
-            if (fallback == null) fallback = flag;
-        }
-        if (fallback != null && switchFlag(fallback, episode)) {
-            Notify.show(getString(R.string.play_switch_flag, fallback.getFlag()));
+        String site = getKey();
+        Flag candidate;
+        while ((candidate = mLineRecovery.next(mPage.flags(), getFlag(), episode,
+                line -> health.isFlagCircuitOpen(site, line.getFlag()))) != null) {
+            if (!switchFlag(candidate, episode)) continue;
+            Notify.show(getString(R.string.play_switch_flag, candidate.getFlag()));
             return true;
         }
         return false;
@@ -2466,6 +2460,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void takePlaybackControl() {
+        mLineRecovery.reset();
         mPlaybackFlow.recovery().takeControl();
     }
 

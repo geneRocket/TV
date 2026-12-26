@@ -90,7 +90,7 @@ import com.fongmi.android.tv.player.vod.StartPolicy;
 import com.fongmi.android.tv.player.vod.DefaultPlaybackItemFactory;
 import com.fongmi.android.tv.player.vod.SourceSwitchCarryOver;
 import com.fongmi.android.tv.player.vod.VodEpisodeCatalog;
-import com.fongmi.android.tv.player.vod.VodSourceMatcher;
+import com.fongmi.android.tv.player.vod.VodLineRecovery;
 import com.fongmi.android.tv.player.vod.VodPlaybackCoordinator;
 import com.fongmi.android.tv.player.vod.VodPlaybackPhase;
 import com.fongmi.android.tv.player.vod.VodPlaybackState;
@@ -226,6 +226,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void updateMetadata() { setMetadata(); }
         @Override public void clearBrokenSources() {
             Flag flag = getFlag();
+            mLineRecovery.reset();
             mHealthTracker.onReady(getKey(), flag == null ? null : flag.getFlag(), mPlayers.getUrl());
             mSourceCandidates.clearBroken();
         }
@@ -296,19 +297,10 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
 
         @Override public Flag nextPlayableFlag() {
-            Flag current = getCurrentSwitchFlag();
-            boolean singleEpisode = current != null && current.getEpisodes().size() == 1;
-            String episode = getCurrentSwitchEpisode();
             com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
-            String siteKey = getKey();
-            Flag fallback = null;
-            for (int i = getFlagPosition() + 1; i < mFlagAdapter.size(); i++) {
-                Flag item = (Flag) mFlagAdapter.get(i);
-                if (!VodSourceMatcher.canResume(item, episode, singleEpisode)) continue;
-                if (!health.isFlagCircuitOpen(siteKey, item.getFlag())) return item;
-                if (fallback == null) fallback = item;
-            }
-            return fallback;
+            String site = getKey();
+            return mLineRecovery.next(mPage.flags(), getCurrentSwitchFlag(), getCurrentSwitchEpisode(),
+                    line -> health.isFlagCircuitOpen(site, line.getFlag()));
         }
 
         @Override public Vod nextPlayableSite() {
@@ -509,6 +501,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void renderDetail(Vod item) {
+        mLineRecovery.reset();
         mPage.detail(item, getKey());
         String token = mDetail.token();
         mBinding.progressLayout.showContent();
@@ -559,6 +552,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private SiteSearchSession mSiteSearch;
     private SiteViewModel mViewModel;
     private List<Danmaku> mDanmakus;
+    private final VodLineRecovery mLineRecovery = new VodLineRecovery();
     private final VodLineDialog mLineDialog = new VodLineDialog();
     private final SeekTimeDialog mSeekTimeDialog = new SeekTimeDialog();
     private PlaybackController mPlayers;
@@ -2958,6 +2952,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void takePlaybackControl() {
+        mLineRecovery.reset();
         mPlaybackFlow.recovery().takeControl();
     }
 
