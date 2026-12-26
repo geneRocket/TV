@@ -77,7 +77,7 @@
         android:orientation="vertical"
         android:background="@drawable/poster_caption"
         android:paddingHorizontal="10dp"
-        android:paddingTop="16dp"
+        android:paddingTop="12dp"
         android:paddingBottom="8dp">
 
         <TextView
@@ -87,6 +87,10 @@
             android:ellipsize="marquee"
             android:singleLine="true"
             android:fontFamily="sans-serif-medium"
+            android:shadowColor="@color/black_70"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="3"
             android:textColor="@color/white"
             android:textSize="@dimen/tv_body_text_size"
             tools:text="山海之间" />
@@ -98,7 +102,11 @@
             android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:singleLine="true"
-            android:textColor="@color/media_muted"
+            android:shadowColor="@color/black_70"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="3"
+            android:textColor="@color/white_90"
             android:textSize="14sp"
             tools:text="第 6 集 · 42%" />
 
