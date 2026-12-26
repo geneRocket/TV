@@ -327,17 +327,21 @@ public final class SourceHealthRegistry {
         Map<String, String> snapshot = headers == null ? Collections.emptyMap() : new HashMap<>(headers);
         Set<String> scheduled = new HashSet<>();
         for (String url : urls) {
-            if (url == null || url.isEmpty() || !scheduled.add(url) || recentlyProbed(url)) continue;
-            executor.execute(() -> {
-                // Acquire inside the task: a dropped queue entry must never block future probes.
-                if (!probing.add(url)) return;
-                try {
-                    if (!recentlyProbed(url)) probeUrl(url, snapshot, timeoutMs);
-                } finally {
-                    probing.remove(url);
-                }
-            });
+            if (scheduled.add(url)) probeLine(url, url, snapshot, timeoutMs, executor);
         }
+    }
+
+    public void probeLine(String key, String url, Map<String, String> headers, long timeoutMs, Executor executor) {
+        if (executor == null || key == null || key.isEmpty() || url == null || url.isEmpty() || recentlyProbed(key)) return;
+        executor.execute(() -> {
+            // Acquire inside the task so a discarded probe cannot block later batches.
+            if (!probing.add(key)) return;
+            try {
+                if (!recentlyProbed(key)) probeUrl(key, url, headers, timeoutMs);
+            } finally {
+                probing.remove(key);
+            }
+        });
     }
 
     private boolean recentlyProbed(String url) {
@@ -348,6 +352,10 @@ public final class SourceHealthRegistry {
     }
 
     public long probeUrl(String url, Map<String, String> headers, long timeoutMs) {
+        return probeUrl(url, url, headers, timeoutMs);
+    }
+
+    private long probeUrl(String healthKey, String url, Map<String, String> headers, long timeoutMs) {
         if (url == null || url.isEmpty()) return -1L;
         long start = System.nanoTime();
         OkHttpClient base = null;
@@ -373,14 +381,14 @@ public final class SourceHealthRegistry {
                     int code = response.code();
                     if (response.isSuccessful() || code == 206) {
                         long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-                        recordSuccess(url, elapsed);
+                        recordSuccess(healthKey, elapsed);
                         return elapsed;
                     }
                     if (code == 405 || code == 416 || code == 501) {
                         return -1L;
                     }
                 }
-                recordFailure(url);
+                recordFailure(healthKey);
                 return -1L;
             }
             URI uri = URI.create(url);
@@ -389,12 +397,12 @@ public final class SourceHealthRegistry {
                 try (Socket socket = new Socket()) {
                     socket.connect(new InetSocketAddress(uri.getHost(), port), (int) timeoutMs);
                     long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-                    recordSuccess(url, elapsed);
+                    recordSuccess(healthKey, elapsed);
                     return elapsed;
                 }
             }
         } catch (Exception ignored) {
-            if (base == null || base == OkHttp.client()) recordFailure(url);
+            if (base == null || base == OkHttp.client()) recordFailure(healthKey);
         }
         return -1L;
     }

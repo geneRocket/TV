@@ -43,6 +43,7 @@ import com.fongmi.android.tv.utils.MainThreadExecutor;
 import com.fongmi.android.tv.utils.CallbackScope;
 import com.fongmi.android.tv.utils.AppTaskScheduler;
 import com.fongmi.android.tv.player.session.PlaybackState;
+import com.fongmi.android.tv.player.engine.EngineSnapshot;
 import com.fongmi.android.tv.ui.base.BaseActivity;
 import com.fongmi.android.tv.ui.custom.CustomKeyDownCast;
 import com.fongmi.android.tv.ui.dialog.PlayerDialog;
@@ -246,9 +247,10 @@ public class CastActivity extends BaseActivity implements com.fongmi.android.tv.
     }
 
     private void applyDecode(boolean save) {
+        EngineSnapshot checkpoint = mPlayers.snapshot();
         mPlayers.toggleDecode(save);
         mPlayers.init(getExo(), getIjk());
-        mPlayers.setMediaSource();
+        resumeCast(checkpoint);
         setDecodeView();
     }
 
@@ -403,7 +405,12 @@ public class CastActivity extends BaseActivity implements com.fongmi.android.tv.
             @Override public boolean hasPlayableItem() { return mAction != null; }
             @Override public void retry() { onReset(); }
             @Override public void reloadExo(ErrorEvent error) { onExoCheck(error); }
-            @Override public void switchPlayer() { mPlayers.nextPlayer(); setPlayerView(); onReset(); }
+            @Override public void switchPlayer() {
+                EngineSnapshot checkpoint = mPlayers.snapshot();
+                mPlayers.nextPlayer();
+                resumeCast(checkpoint);
+                setPlayerView();
+            }
             @Override public void advance(ErrorEvent error) { onError(error); }
             @Override public void error(ErrorEvent error) { onError(error); }
             @Override public void ended() { }
@@ -626,9 +633,21 @@ public class CastActivity extends BaseActivity implements com.fongmi.android.tv.
     }
 
     private void selectPlaybackPlayer(int item) {
+        EngineSnapshot checkpoint = mPlayers.snapshot();
         mPlayers.setPlayer(item);
+        resumeCast(checkpoint);
         setPlayerView();
-        onReset();
+    }
+
+    private void resumeCast(EngineSnapshot checkpoint) {
+        if (mPlayers.isEmpty()) {
+            onReset();
+            return;
+        }
+        showProgress();
+        hideCenter();
+        mPlayers.restoreCheckpoint(checkpoint);
+        mBinding.control.speed.setText(mPlayers.getSpeedText());
     }
 
     @Override

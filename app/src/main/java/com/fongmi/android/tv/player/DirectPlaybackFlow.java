@@ -9,6 +9,7 @@ import com.fongmi.android.tv.player.engine.EngineSnapshot;
 import com.fongmi.android.tv.player.engine.EnginePhase;
 
 import com.fongmi.android.tv.utils.SerialExecutor;
+import com.fongmi.android.tv.utils.TaskScheduler;
 import com.fongmi.android.tv.utils.ThreadPools;
 import java.util.concurrent.Executor;
 
@@ -35,6 +36,7 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
         void advance(ErrorEvent error);
         void error(ErrorEvent error);
         void ended();
+        default void stablePlayback() {}
         default void userPlayback(boolean playing) {}
     }
 
@@ -47,12 +49,19 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
     private volatile boolean wantsPlayback = true;
     private volatile boolean allowed = true;
     private boolean recovering;
+    private final TaskScheduler stabilityScheduler;
+    private Runnable stable;
     private volatile long generation;
     private long endedSession = -1;
     private volatile PlaybackState state = PlaybackState.IDLE;
     private EngineSnapshot checkpoint = EngineSnapshot.EMPTY;
 
     public DirectPlaybackFlow(Engine engine, Port port, Executor delivery) {
+        this(engine, port, delivery, null);
+    }
+
+    public DirectPlaybackFlow(Engine engine, Port port, Executor delivery, TaskScheduler stabilityScheduler) {
+        this.stabilityScheduler = stabilityScheduler;
         this.engine = engine;
         this.port = port;
         this.delivery = new SerialExecutor(delivery, error -> ThreadPools.log(error, "Direct playback input failed."));
@@ -62,9 +71,9 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
                 if (expected != generation) return;
                 state = value;
                 if (value.getPhase() == PlaybackPhase.READY) {
-                    recovery.reset();
+                    awaitStablePlayback();
                     endedSession = -1;
-                }
+                } else cancelStability();
                 port.render(value);
                 if (value.getPhase() == PlaybackPhase.ENDED && value.getSessionId() != endedSession) {
                     enqueue(() -> {
@@ -78,6 +87,30 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
         });
     }
 
+    private void awaitStablePlayback() {
+        if (stabilityScheduler == null) {
+            recovery.reset();
+            return;
+        }
+        if (stable != null) return;
+        stable = new Runnable() {
+            @Override public void run() {
+                if (stable != this) return;
+                stable = null;
+                if (closed || !engine.isCurrent() || state.getPhase() != PlaybackPhase.READY) return;
+                recovery.reset();
+                port.stablePlayback();
+            }
+        };
+        stabilityScheduler.post(stable, 5_000);
+    }
+
+    private void cancelStability() {
+        if (stable != null) stabilityScheduler.remove(stable);
+        stable = null;
+    }
+
+    public boolean isRecovering() { return recovering; }
     public PlaybackState state() { return state; }
     public boolean isClosed() { return closed; }
     public long generation() { return generation; }
@@ -87,6 +120,7 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
 
     /** A user-selected channel/program/cast URI is a new source; retries keep the current budget. */
     public void beginSource() {
+        cancelStability();
         generation++;
         if (!recovering) recovery.reset();
         endedSession = -1;
@@ -104,6 +138,7 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
         // Ownership has already moved. Do not use the current-owner input queue.
         if (closed) return;
         allowed = false;
+        cancelStability();
         generation++;
         delivery.clear();
         recovery.reset();
@@ -158,6 +193,7 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
         long expected = generation;
         enqueue(() -> {
             if (expected != generation || error == null) return;
+            cancelStability();
             recovering = true;
             try {
                 switch (recovery.next(error, engine.getPlayer() == PlayerType.EXO, engine.getPlayer(), port.hasPlayableItem(), true)) {
@@ -181,6 +217,7 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
 
     @Override public void close() {
         closed = true;
+        cancelStability();
         generation++;
         subscription.cancel();
         delivery.close();

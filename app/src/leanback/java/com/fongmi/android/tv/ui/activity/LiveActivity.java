@@ -47,6 +47,7 @@ import com.fongmi.android.tv.model.LiveViewModel;
 import com.fongmi.android.tv.ui.dialog.LiveHistoryDialog;
 import com.fongmi.android.tv.player.live.LiveChannelNavigator;
 import com.fongmi.android.tv.player.live.LiveDataConnection;
+import com.fongmi.android.tv.player.live.LiveRecovery;
 import com.fongmi.android.tv.ui.custom.LiveListLayout;
 import com.fongmi.android.tv.ui.custom.LiveListSelection;
 import com.fongmi.android.tv.player.IjkUtil;
@@ -107,7 +108,6 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     private CustomKeyDownLive mKeyDown;
     private LiveViewModel mViewModel;
     private boolean mHistoricalReplay;
-    private long mLiveStartMs;
     private LiveDataConnection mLiveData;
     private LiveChannelNavigator mNavigation;
     private LiveListLayout mListLayout;
@@ -117,9 +117,8 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     private List<Group> mHides;
     private PlaybackController mPlayers;
     private Channel mChannel;
-    private final java.util.Set<Channel> mFailedChannels = new java.util.HashSet<>();
+    private final LiveRecovery mLiveRecovery = new LiveRecovery();
     private final ProbeScheduler.Group mProbes = ThreadPools.probes().newGroup();
-    private boolean mKeepSelectedLine;
     private View mOldView;
     private Group mGroup;
     private Runnable mR0;
@@ -221,7 +220,11 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
         mBinding.control.loudness.setOnClickListener(view -> LoudnessDialog.create(this).show());
         mBinding.control.player.setOnLongClickListener(view -> onChoose());
         mBinding.control.speed.setOnLongClickListener(view -> onSpeedLong());
-        mBinding.widget.error.setOnClickListener(view -> fetch());
+        mBinding.widget.error.setOnClickListener(view -> {
+            mPlaybackFlow.beginSource();
+            if (mLiveRecovery.program() == null) mLiveRecovery.reset(false);
+            fetch();
+        });
         mBinding.video.setOnTouchListener((view, event) -> mKeyDown.onTouchEvent(event));
         mBinding.group.addOnChildViewHolderSelectedListener(new OnChildViewHolderSelectedListener() {
             @Override
@@ -314,7 +317,13 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
         mViewModel = new ViewModelProvider(this).get(LiveViewModel.class);
         mLiveData = new LiveDataConnection(this, LiveDataConnection.source(mViewModel), false, new LiveDataConnection.Port() {
             @Override public Channel channel() { return mChannel; }
-            @Override public void play(Channel channel) { mPlayers.start(channel, getTimeout()); }
+            @Override public void play(Channel channel) {
+                if (channel.isReplay() != (mLiveRecovery.program() != null)) return;
+                if (channel.isReplay() && mLiveRecovery.replayPosition() > 0) {
+                    mPlayers.setPosition(mLiveRecovery.replayPosition());
+                }
+                mPlayers.start(channel, getTimeout());
+            }
             @Override public void renderEpg() { setEpg(); }
             @Override public void renderLive(Live live) {
                 hideProgress();
@@ -437,7 +446,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     }
 
     private void onLine() {
-        nextLine(false, true);
+        nextLine(false);
     }
 
     private void onScale() {
@@ -503,8 +512,10 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     }
 
     private void applyDecode(boolean save) {
+        long position = mLiveRecovery.program() == null ? 0 : mPlayers.getPosition();
         mPlayers.toggleDecode(save);
         mPlayers.init(getExo(), getIjk());
+        if (position > 0) mPlayers.setPosition(position);
         mPlayers.setMediaSource();
         setDecodeView();
     }
@@ -728,6 +739,9 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     private void replayProgram(EpgData item, boolean historical) {
         mLiveData.replay(item, () -> {
             mPlaybackFlow.beginSource();
+            mLiveRecovery.replay(item);
+            mProbes.clear();
+            mUiCallbacks.remove(mR0);
             Notify.show(getString(R.string.play_ready, item.getTitle()));
             mHistoricalReplay = historical;
             if (!historical) setActivated(item);
@@ -756,6 +770,8 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     }
 
     private void setChannel(Channel item) {
+        if (!mLiveRecovery.beginChannel(item, mPlaybackFlow.isRecovering())) return;
+        mUiCallbacks.remove(mR0);
         mPlaybackFlow.beginSource();
         mPlayers.setPlayer(Setting.getLivePlayer());
         setArtwork(item.getLogo());
@@ -799,19 +815,18 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
 
 
     private void fetch() {
-        java.util.concurrent.Executor probes = mProbes.replace();
         if (mChannel == null) return;
-        mHistoricalReplay = false;
-        mLiveStartMs = 0L;
-        boolean keepLine = mKeepSelectedLine;
-        mKeepSelectedLine = false;
-        if (mChannel.getUrls().size() > 1) {
-            if (!keepLine && mFailedChannels.isEmpty()) {
-                int best = com.fongmi.android.tv.player.SourceHealthRegistry.get().bestIndex(mChannel.getUrls(), mChannel.getLine());
-                if (best != mChannel.getLine()) mChannel.setLine(best);
-            }
-            com.fongmi.android.tv.player.SourceHealthRegistry.get().probeAll(mChannel.getUrls(), mChannel.getHeaders(), 3000, probes);
+        EpgData program = mLiveRecovery.program();
+        if (program != null) {
+            mLiveData.replay(program, () -> {
+                mPlayers.clear();
+                mPlayers.stop();
+                showProgress();
+            });
+            return;
         }
+        mHistoricalReplay = false;
+        mLiveRecovery.load(mChannel, mProbes.replace());
         LiveConfig.get().setKeep(mChannel);
         mLiveData.loadChannel();
         mPlayers.clear();
@@ -825,6 +840,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
         mListSelection.reset();
         mGroupAdapter.clear();
         mHides.clear();
+        mLiveRecovery.reset(false);
         mChannel = null;
         mGroup = null;
         mArtwork.reset();
@@ -914,7 +930,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
         if (!isCurrentPlayer()) return;
         switch (state.getPhase()) {
             case PREPARING:
-                mLiveStartMs = System.currentTimeMillis();
+                mLiveRecovery.preparing();
                 setTrackVisible(false);
                 mClock.setCallback(this);
                 break;
@@ -928,20 +944,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
                 hideProgress();
                 break;
             case READY:
-                mFailedChannels.clear();
-                if (mChannel != null) {
-                    com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
-                    String url = mChannel.getCurrent();
-                    if (mLiveStartMs > 0) {
-                        long elapsed = System.currentTimeMillis() - mLiveStartMs;
-                        health.recordSuccess(url, elapsed);
-                        String host = com.fongmi.android.tv.player.SourceHealthRegistry.hostKey(url);
-                        if (!host.isEmpty()) health.recordSuccess(host, elapsed);
-                        mLiveStartMs = 0L;
-                    } else {
-                        health.clearFailures(url);
-                    }
-                }
+                mLiveRecovery.ready();
                 setMetadata();
                 hideProgress();
                 mPlayers.reset();
@@ -980,13 +983,17 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
             @Override public void selectPlayer(int player) { selectPlaybackPlayer(player); }
             @Override public void decode(boolean persist) { applyDecode(persist); }
             @Override public boolean hasPlayableItem() { return mChannel != null; }
+            @Override public void stablePlayback() { mLiveRecovery.stable(); }
             @Override public void retry() { fetch(); }
-            @Override public void reloadExo(ErrorEvent error) { mPlayers.recoverExo(error); }
+            @Override public void reloadExo(ErrorEvent error) {
+                if (mLiveRecovery.replayPosition() > 0) mPlayers.setPosition(mLiveRecovery.replayPosition());
+                mPlayers.recoverExo(error);
+            }
             @Override public void switchPlayer() { nextPlayer(); }
             @Override public void advance(ErrorEvent error) { onError(error); }
             @Override public void error(ErrorEvent error) { onErrorPlayer(error); }
             @Override public void ended() { if (mChannel != null) nextEpg(); }
-        }, MainThreadExecutor.get());
+        }, MainThreadExecutor.get(), AppTaskScheduler.get());
         mPlaybackLifecycle = new DirectPlaybackLifecycle(mPlaybackFlow, new DirectPlaybackLifecycle.Port() {
             @Override public void acquireOwnership() { mPlayers.activateAsCurrentPlayer(); }
             @Override public boolean needsEngine() { return mPlayers.isRelease(); }
@@ -1004,6 +1011,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     }
 
     private void onPlaybackError(ErrorEvent event) {
+        if (mLiveRecovery.program() != null) mLiveRecovery.rememberPosition(mPlayers.getPosition());
         mPlaybackFlow.onError(event);
     }
 
@@ -1024,27 +1032,14 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     }
 
     private void onError(ErrorEvent event) {
-        mLiveStartMs = 0L;
-        if (mChannel != null) {
-            com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
-            String url = mChannel.getCurrent();
-            health.recordFailure(url);
-            String host = com.fongmi.android.tv.player.SourceHealthRegistry.hostKey(url);
-            if (!host.isEmpty()) health.recordFailure(host);
-        }
+        mLiveRecovery.failed();
         onErrorPlayer(event);
-        startFlow();
-    }
-
-    private void startFlow() {
-        if (!Setting.isChange() || mChannel == null) return;
-        if (!mChannel.isLast()) {
-            nextLine(true, false);
-        } else if (mFailedChannels.add(mChannel)) {
-            mChannel.setLine(0);
+        if (!Setting.isChange() || mChannel == null || mLiveRecovery.program() != null) return;
+        if (mLiveRecovery.advance(mChannel)) {
+            showInfo();
+            fetch();
+        } else if (mLiveRecovery.exhaust(mChannel)) {
             nextChannel();
-        } else {
-            mFailedChannels.clear();
         }
     }
 
@@ -1064,16 +1059,16 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
         if (mChannel == null || mChannel.isOnly()) return;
         mPlaybackFlow.beginSource();
         mChannel.prevLine();
-        mKeepSelectedLine = true;
+        mLiveRecovery.reset(false);
         showInfo();
         fetch();
     }
 
-    private void nextLine(boolean show, boolean userSelected) {
+    private void nextLine(boolean show) {
         if (mChannel == null || mChannel.isOnly()) return;
-        if (userSelected) mPlaybackFlow.beginSource();
+        mPlaybackFlow.beginSource();
         mChannel.nextLine();
-        mKeepSelectedLine = true;
+        mLiveRecovery.reset(false);
         if (show) showInfo();
         else setInfo();
         fetch();
@@ -1167,7 +1162,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
 
     @Override
     public void onKeyRight(int time) {
-        if (!mPlayers.isVod()) nextLine(true, true);
+        if (!mPlayers.isVod()) nextLine(true);
         else postSeekTo(time);
     }
 
@@ -1201,6 +1196,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     }
 
     private void selectPlaybackPlayer(int item) {
+        if (mLiveRecovery.program() != null) mLiveRecovery.rememberPosition(mPlayers.getPosition());
         mPlayers.setPlayer(item);
         Setting.putLivePlayer(mPlayers.getPlayer());
         setPlayerView();

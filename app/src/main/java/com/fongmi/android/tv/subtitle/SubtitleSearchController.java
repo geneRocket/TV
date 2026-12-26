@@ -207,7 +207,8 @@ public final class SubtitleSearchController implements AutoCloseable {
         operation.finished = true;
         retryAction = null;
         acceptedItems = new ArrayList<>(page.items);
-        if (number == 1) total = page.total;
+        // A sliding pager may reveal a larger last page with each response.
+        total = page.hasNext && page.total <= number ? -1 : page.total;
         exhausted = !page.hasNext;
         state = makeState(title, number, screen, SubtitleSearchState.Phase.READY, SubtitleRanking.order(acceptedItems, aliases, preference), page.hasNext, page.unavailable);
         results.accept(state);

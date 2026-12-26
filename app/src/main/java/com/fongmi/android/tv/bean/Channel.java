@@ -320,8 +320,7 @@ public class Channel {
     }
 
     public String getCurrent() {
-        if (getUrls().isEmpty()) return "";
-        return getPlayUrl(getUrls().get(getLine()));
+        return getLineUrl(getLine());
     }
 
     public boolean isOnly() {
@@ -339,9 +338,9 @@ public class Channel {
     }
 
     public String getLineText() {
-        if (getUrls().size() <= 1) return "";
+        if (getUrls().size() <= 1 || getLine() < 0 || getLine() >= getUrls().size()) return "";
         String current = getUrls().get(getLine());
-        String line = getLineName(current);
+        String line = current == null ? "" : getLineName(current);
         if (!line.isEmpty()) return line;
         return ResUtil.getString(R.string.live_line, getLine() + 1);
     }
@@ -370,21 +369,34 @@ public class Channel {
     public void setLine(String line) {
         for (int i = 0; i < getUrls().size(); i++) {
             String url = getUrls().get(i);
-            if (url.equals(line) || getPlayUrl(url).equals(line)) {
+            if (url != null && (url.equals(line) || getPlayUrl(url).equals(line))) {
                 setLine(i);
                 break;
             }
         }
     }
 
+    public String getLineUrl(int index) {
+        if (index < 0 || index >= getUrls().size()) return "";
+        String url = getUrls().get(index);
+        return url == null ? "" : getPlayUrl(url);
+    }
+
     private String getPlayUrl(String url) {
         int index = getLineIndex(url);
-        return index == -1 ? url : url.substring(0, index);
+        if (index >= 0) return url.substring(0, index);
+        // Some playlists put the line label before the inline request headers.
+        String address = UrlUtil.stripTag(url);
+        index = getLineIndex(address);
+        return index < 0 ? url : address.substring(0, index) + url.substring(address.length());
     }
 
     private String getLineName(String url) {
         int index = getLineIndex(url);
-        return index == -1 ? "" : url.substring(index + 1);
+        if (index >= 0) return url.substring(index + 1);
+        String address = UrlUtil.stripTag(url);
+        index = getLineIndex(address);
+        return index < 0 ? "" : address.substring(index + 1);
     }
 
     private int getLineIndex(String url) {
@@ -396,11 +408,15 @@ public class Channel {
     }
 
     public Map<String, String> getHeaders() {
+        return headersFor(getUrl().isEmpty() ? getCurrent() : getUrl());
+    }
+
+    public Map<String, String> headersFor(String lineUrl) {
         Map<String, String> headers = fixHeaders(new HashMap<>(getHeader()));
         if (!getUa().isEmpty()) headers.put(HttpHeaders.USER_AGENT, getUa());
         if (!getOrigin().isEmpty()) headers.put(HttpHeaders.ORIGIN, getOrigin());
         if (!getReferer().isEmpty()) headers.put(HttpHeaders.REFERER, getReferer());
-        headers.putAll(UrlUtil.getTagHeaders(getUrl().isEmpty() ? getCurrent() : getUrl()));
+        headers.putAll(UrlUtil.getTagHeaders(lineUrl));
         return headers;
     }
 
