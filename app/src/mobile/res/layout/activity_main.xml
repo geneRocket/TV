@@ -14,13 +14,15 @@
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/navigation"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
+        android:layout_height="wrap_content"
+        android:minHeight="64dp"
         android:layout_alignParentBottom="true"
-        android:background="@color/transparent"
+        android:background="@color/media_panel"
         app:elevation="0dp"
         app:itemActiveIndicatorStyle="@style/Indicator"
         app:itemIconTint="@color/nav"
-        app:labelVisibilityMode="unlabeled"
+        app:itemTextColor="@color/nav"
+        app:labelVisibilityMode="labeled"
         app:menu="@menu/menu_nav" />
 
 </RelativeLayout>
