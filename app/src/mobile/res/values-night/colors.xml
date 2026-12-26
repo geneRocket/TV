@@ -1,8 +1,9 @@
 <resources>
 
-    <color name="primary">@color/light_blue_500</color>
-    <color name="primaryDark">@color/light_blue_700</color>
-    <color name="accent">@color/light_blue_500</color>
-    <color name="indicator">@color/black_50</color>
+    <color name="primary">@color/white</color>
+    <color name="primaryDark">@color/media_accent_dark</color>
+    <color name="accent">@color/white</color>
+    <color name="indicator">@color/media_selected</color>
 
+    <color name="media_on_primary">@color/black</color>
 </resources>

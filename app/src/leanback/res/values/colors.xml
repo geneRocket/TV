@@ -2,6 +2,6 @@
 
     <color name="primary">@color/black</color>
     <color name="primaryDark">@color/black</color>
-    <color name="accent">@color/media_focus</color>
+    <color name="accent">@color/white</color>
 
 </resources>

@@ -5,4 +5,5 @@
     <color name="accent">@color/media_focus</color>
     <color name="indicator">@color/media_selected</color>
 
+    <color name="media_on_primary">@color/white</color>
 </resources>

@@ -4,7 +4,7 @@
     android:insetRight="8dp">
     <shape>
         <solid android:color="@color/media_wash" />
-        <stroke android:width="2dp" android:color="#378F83" />
+        <stroke android:width="2dp" android:color="?android:attr/textColorPrimary" />
         <corners android:radius="10dp" />
     </shape>
 </inset>
