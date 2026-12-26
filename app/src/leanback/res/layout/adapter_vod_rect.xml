@@ -17,40 +17,42 @@
         app:shapeAppearanceOverlay="@style/Vod.Grid"
         tools:src="@drawable/ic_img_loading" />
 
-    <TextView
-        android:id="@+id/year"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
-        android:layout_marginTop="6dp"
-        android:background="@drawable/shape_vod_year"
-        android:ellipsize="end"
-        android:paddingHorizontal="6dp"
-        android:paddingVertical="3dp"
-        android:singleLine="true"
-        android:textColor="@color/white"
-        android:textSize="14sp"
-        android:visibility="gone"
-        tools:text="2022"
-        tools:visibility="visible" />
-
-    <FrameLayout
+    <RelativeLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_toEndOf="@id/year"
-        android:layout_alignWithParentIfMissing="true"
-        android:layout_marginHorizontal="6dp"
-        android:layout_marginTop="6dp">
+        android:layout_alignParentTop="true"
+        android:background="@drawable/poster_top_caption">
+
+        <TextView
+            android:id="@+id/year"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentStart="true"
+            android:ellipsize="end"
+            android:paddingStart="10dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="12dp"
+            android:singleLine="true"
+            android:textColor="@color/white"
+            android:textSize="14sp"
+            android:visibility="gone"
+            tools:text="2022"
+            tools:visibility="visible" />
 
         <TextView
             android:id="@+id/site"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="end"
-            android:background="@drawable/shape_vod_remark"
+            android:layout_alignParentEnd="true"
+            android:layout_toEndOf="@id/year"
+            android:layout_alignWithParentIfMissing="true"
             android:ellipsize="end"
-            android:paddingHorizontal="6dp"
-            android:paddingVertical="3dp"
+            android:gravity="end"
+            android:paddingStart="6dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="12dp"
             android:singleLine="true"
             android:textColor="@color/media_muted"
             android:textSize="14sp"
@@ -58,7 +60,7 @@
             tools:text="泥巴"
             tools:visibility="visible" />
 
-    </FrameLayout>
+    </RelativeLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
