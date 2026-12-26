@@ -83,7 +83,6 @@ import com.fongmi.android.tv.model.SiteViewModel;
 import com.fongmi.android.tv.model.SiteSearchSession;
 import com.fongmi.android.tv.player.IjkUtil;
 import com.fongmi.android.tv.ui.dialog.PlayerDialog;
-import com.fongmi.android.tv.ui.dialog.SeekTimeDialog;
 import com.fongmi.android.tv.ui.dialog.VodLineDialog;
 import com.fongmi.android.tv.utils.Downloader;
 import com.fongmi.android.tv.player.exo.ExoUtil;
@@ -193,7 +192,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private Set<String> mBroken;
     private final VodLineRecovery mLineRecovery = new VodLineRecovery();
     private final VodLineDialog mLineDialog = new VodLineDialog();
-    private final SeekTimeDialog mSeekTimeDialog = new SeekTimeDialog();
     private PlaybackController mPlayers;
     private VodPlaybackResolver mVodResolver;
     private VodPlaybackCoordinator mPlaybackCoordinator;
@@ -578,12 +576,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mBinding.control.action.actionLayout.setOnNavigate(this::setR1Callback);
         mBinding.control.action.video.setOnClickListener(this::onTrack);
         mBinding.control.action.vodLine.setOnClickListener(view -> showLines());
-        mBinding.control.action.seekTime.setOnClickListener(view -> mSeekTimeDialog.show(this, mPlayers, target -> {
-            mSeekGesture.reset();
-            mHealthTracker.onSeek();
-            mPlaybackFlow.dispatch(PlaybackInput.seek(target));
-            updateRecommendationReadiness();
-        }));
         mBinding.control.action.loop.setOnClickListener(view -> onLoop());
         mBinding.control.action.scale.setOnClickListener(view -> onScale());
         mBinding.control.action.speed.setOnClickListener(view -> onSpeed());
@@ -2488,7 +2480,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     @Override
     protected void onDestroy() {
         mLineDialog.dismiss();
-        mSeekTimeDialog.dismiss();
         mUiCallbacks.close();
         mArtwork.close();
         mPlaybackFlow.recovery().close();

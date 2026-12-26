@@ -402,9 +402,6 @@
     <string name="desc_sync_mode">Sync mode</string>
     <string name="backup_empty">No backup files found</string>
     <string name="library_search_hint">Title or source</string>
-    <string name="seek_time">Jump to time</string>
-    <string name="seek_invalid">Invalid time</string>
-    <string name="seek_unavailable">Playback changed or duration unavailable</string>
     <string name="vod_line">Switch line</string>
     <string name="vod_line_only">No other match for this episode</string>
     <string name="vod_line_cooldown">Cooling down · %1$d min</string>

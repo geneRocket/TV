@@ -251,18 +251,6 @@
                     android:textSize="14sp" />
 
                 <TextView
-                    android:id="@+id/seekTime"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="8dp"
-                    android:minHeight="48dp"
-                    android:gravity="center"
-                    android:background="@drawable/detail_action"
-                    android:text="@string/seek_time"
-                    android:textColor="@color/control"
-                    android:textSize="14sp" />
-
-                <TextView
                     android:id="@+id/vodLine"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"

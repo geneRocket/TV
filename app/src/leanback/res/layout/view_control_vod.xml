@@ -107,19 +107,6 @@
                     android:textSize="@dimen/tv_button_text_size" />
 
                 <TextView
-                    android:id="@+id/seekTime"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="12dp"
-                    android:background="@drawable/playback_action"
-                    android:focusable="true"
-                    android:focusableInTouchMode="true"
-                    android:nextFocusDown="@id/timeBar"
-                    android:text="@string/seek_time"
-                    android:textColor="@color/white"
-                    android:textSize="@dimen/tv_button_text_size" />
-
-                <TextView
                     android:id="@+id/openMedia"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"

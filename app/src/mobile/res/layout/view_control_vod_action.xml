@@ -33,12 +33,6 @@
                 android:textColor="@color/text" />
 
             <TextView
-                android:id="@+id/seekTime"
-                style="@style/Control.Action.Vod"
-                android:text="@string/seek_time"
-                android:textColor="@color/text" />
-
-            <TextView
                 android:id="@+id/openMedia"
                 style="@style/Control.Action.Vod"
                 android:text="@string/actions_media" />
