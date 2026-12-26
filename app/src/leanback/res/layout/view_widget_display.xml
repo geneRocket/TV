@@ -21,7 +21,7 @@
             android:id="@+id/title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
+            android:ellipsize="middle"
             android:letterSpacing="0.02"
             android:shadowColor="@color/grey_900"
             android:shadowDx="2"
@@ -59,6 +59,7 @@
         android:shadowDx="2"
         android:shadowDy="2"
         android:shadowRadius="1"
+        android:fontFeatureSettings="tnum"
         android:textColor="@color/white"
         android:textSize="20sp"
         tools:text="10:20:00" />
@@ -79,6 +80,7 @@
         android:shadowDy="2"
         android:shadowRadius="1"
         android:singleLine="true"
+        android:fontFeatureSettings="tnum"
         android:textColor="@color/white"
         android:textSize="16sp"
         tools:text="00:00-10:20" />
