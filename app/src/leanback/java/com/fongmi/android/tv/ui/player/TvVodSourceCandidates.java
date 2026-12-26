@@ -13,7 +13,7 @@ import java.util.Set;
 public final class TvVodSourceCandidates {
 
     private static final int LIMIT = 50;
-    private static final int AUTO_FLUSH_THRESHOLD = 10;
+    private static final int AUTO_FLUSH_THRESHOLD = 3;
 
     private final Map<String, Vod> candidates = new LinkedHashMap<>();
     private final Set<String> broken = new HashSet<>();

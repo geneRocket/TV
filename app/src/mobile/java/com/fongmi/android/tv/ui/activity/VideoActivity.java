@@ -2008,7 +2008,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public boolean hasPending() { return mSiteSearch.hasPending(); }
         @Override public boolean shouldSelectFirst() { return mSiteSearch.shouldSelectFirst(); }
         @Override public boolean switching() { return mPlaybackFlow.sourceSwitch().isActive(); }
-        @Override public boolean earlyThresholdReached() { return mQuickAdapter.getItemCount() >= 10; }
+        @Override public boolean earlyThresholdReached() { return mQuickAdapter.getItemCount() >= 3; }
         @Override public void flushCandidates() { }
         @Override public void clearSourceSwitch() { VideoActivity.this.clearSourceSwitch(); }
         @Override public void empty(boolean automatic) { if (automatic) onSourcesExhausted(); }
