@@ -92,7 +92,7 @@
             android:shadowDx="0"
             android:shadowDy="1"
             android:shadowRadius="3"
-            android:textColor="@color/white_90"
+            android:textColor="@color/white"
             android:textSize="12sp"
             tools:text="第 6 集 · 42%" />
 

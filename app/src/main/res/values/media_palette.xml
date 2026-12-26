@@ -6,7 +6,7 @@
     <color name="media_selected">@color/black_30</color>
     <color name="media_focus">@color/black_40</color>
     <color name="media_ring">@color/white</color>
-    <color name="media_muted">@color/white_80</color>
+    <color name="media_muted">#E0E0E0</color>
     <color name="media_badge">@color/black_80</color>
     <color name="media_caption">@color/black_80</color>
     <color name="media_wash">@color/white_15</color>
@@ -15,6 +15,6 @@
     <color name="media_quiet">@color/black_15</color>
     <color name="media_row">@color/black_20</color>
     <color name="media_tab">@color/black_20</color>
-    <color name="media_paper">@color/white_90</color>
-    <color name="media_metadata">@color/white_90</color>
+    <color name="media_paper">#F5F5F5</color>
+    <color name="media_metadata">#F0F0F0</color>
 </resources>
