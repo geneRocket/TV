@@ -103,9 +103,11 @@ public class ParseJob implements ParseCallback {
             cancelActiveCalls();
             onParseError();
         };
+        long timeoutMs = parse != null && (parse.getType() == 0 || parse.getType() == 4)
+                ? Constant.TIMEOUT_PARSE_WEB : Constant.TIMEOUT_PARSE_DEF;
         try {
             task = executor.submit(getTask(result));
-            App.post(timeout, Constant.TIMEOUT_PARSE_DEF);
+            App.post(timeout, timeoutMs);
         } catch (Throwable e) {
             onParseError();
         }

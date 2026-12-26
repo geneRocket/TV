@@ -37,6 +37,7 @@ public class VodSourceSearchTest {
         VodSourceSearch search = new VodSourceSearch(port);
         search.select(selected);
         assertSame(selected, port.opened);
+        assertEquals(0, port.markedBroken);
         search.finish();
         assertEquals(1, port.candidates.size());
         search.recover();
@@ -125,6 +126,7 @@ public class VodSourceSearchTest {
         List<Site> requested;
         int cleared;
         int exhausted;
+        int markedBroken;
         boolean loading;
         boolean switching;
         Runnable completion;
@@ -141,7 +143,7 @@ public class VodSourceSearchTest {
         @Override public void cancelEmptyFallback() {}
         @Override public void removeCandidate(Vod vod) { candidates.remove(vod); }
         @Override public void beginSourceSwitch() {}
-        @Override public void markCurrentSourceBroken() {}
+        @Override public void markCurrentSourceBroken() { markedBroken++; }
         @Override public void setManual() {}
         @Override public void startSourceLoading() {}
         @Override public void openDetail(Vod vod) { opened = vod; }

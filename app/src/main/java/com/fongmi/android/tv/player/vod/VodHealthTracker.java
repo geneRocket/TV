@@ -91,8 +91,20 @@ public final class VodHealthTracker {
     }
 
     public void onFailure(String siteKey, String flagName, String url, List<Flag> allFlags) {
-        if (flagName != null && !flagName.isEmpty()) {
-            health.recordFlagFailure(siteKey, flagName, url);
+        onFailure(null, siteKey, flagName, url, allFlags);
+    }
+
+    public void onFailure(com.fongmi.android.tv.event.ErrorEvent event, String siteKey, String flagName, String url, List<Flag> allFlags) {
+        if (event != null && (event.getType() == com.fongmi.android.tv.event.ErrorEvent.Type.PARSE
+                || event.getType() == com.fongmi.android.tv.event.ErrorEvent.Type.FLAG)) {
+            reset();
+            return;
+        }
+        boolean hasUrl = url != null && !url.trim().isEmpty();
+        boolean badHttp = event != null && event.getCode() == androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS;
+        if (flagName != null && !flagName.isEmpty() && (hasUrl || event == null)) {
+            // A 404/403 on one episode does not mean the shared CDN host is down.
+            health.recordFlagFailure(siteKey, flagName, badHttp ? null : url);
         }
         if (flagName == null || flagName.isEmpty() || !health.hasHealthyFlag(siteKey, allFlags)) {
             health.recordFailure(siteKey);

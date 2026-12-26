@@ -39,21 +39,23 @@ public final class PlaybackRecovery {
     public Action next(ErrorEvent error, boolean exo, int player, boolean hasPlayableItem, boolean allowPlayerSwitch) {
         attemptedPlayers.add(player);
         if (++retryAttempts <= Math.max(error.getRetry(), 0)) {
-            if (error.isDecode() && exo && !decodeToggled) {
+            if (error.isDecode() && !decodeToggled) {
                 decodeToggled = true;
                 return Action.TOGGLE_DECODE;
             }
-            if (error.isExo() && exo) return Action.RELOAD_EXO;
-            return Action.RETRY;
+            if (!(error.isDecode() && decodeToggled)) {
+                if (error.isExo() && exo) return Action.RELOAD_EXO;
+                return Action.RETRY;
+            }
         }
+        int nextPlayer = PlayerType.next(player);
         if (hasPlayableItem
                 && allowPlayerSwitch
                 && error.isUrl()
                 && error.getRetry() > 0
                 && !isNonSwitchableSourceError(error)
                 && playerSwitches < MAX_PLAYER_SWITCHES
-                && player != PlayerType.SYSTEM
-                && !attemptedPlayers.contains(PlayerType.next(player))) {
+                && !attemptedPlayers.contains(nextPlayer)) {
             playerSwitches++;
             retryAttempts = 0;
             decodeToggled = false;

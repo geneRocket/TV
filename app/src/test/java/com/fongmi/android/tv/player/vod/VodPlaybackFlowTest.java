@@ -25,6 +25,37 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 public class VodPlaybackFlowTest {
+    @Test public void backDuringSourceSwitchOnReadyStreamDoesNotStopPlayback() {
+        Fixture f = new Fixture();
+        java.util.List<String> calls = new ArrayList<>();
+        VodRecoveryFlow.Port recoveryPort = (VodRecoveryFlow.Port) Proxy.newProxyInstance(getClass().getClassLoader(), new Class[]{VodRecoveryFlow.Port.class}, (proxy, method, args) -> {
+            calls.add(method.getName());
+            if (method.getName().equals("playerType")) return 2;
+            if (method.getName().equals("mayRecover")) return true;
+            if (method.getReturnType() == boolean.class) return false;
+            return null;
+        });
+        f.flow.installRecovery(recoveryPort, new com.fongmi.android.tv.utils.TaskScheduler() {
+            @Override public void post(Runnable task, long delay) {}
+            @Override public void remove(Runnable task) {}
+        });
+        f.start();
+        f.flow.sourceSwitch().search("EP1", null);
+        assertTrue(f.flow.cancelPendingSwitch());
+        assertEquals(VodPlaybackPhase.READY, f.coordinator.state().getPhase());
+        assertTrue(calls.contains("cancelSourceWork"));
+        assertFalse(calls.contains("cancelled"));
+    }
+
+    @Test public void coordinatorTimeoutAndParseFailureMapToTypedErrors() {
+        assertEquals(com.fongmi.android.tv.event.ErrorEvent.Type.TIMEOUT,
+                VodPlaybackFlow.toErrorEvent(new java.util.concurrent.TimeoutException("Playback timed out")).getType());
+        assertEquals(com.fongmi.android.tv.event.ErrorEvent.Type.PARSE,
+                VodPlaybackFlow.toErrorEvent(new com.fongmi.android.tv.player.resolver.VodPlaybackResolver.ParseFailureException("playback parse failed")).getType());
+        assertEquals(com.fongmi.android.tv.event.ErrorEvent.Type.EXTRACT,
+                VodPlaybackFlow.toErrorEvent(new IllegalStateException("spider boom")).getType());
+    }
+
     @Test public void revokedPagesCannotRestartPlaybackThroughNonTransportEntryPoints() {
         Fixture f = new Fixture(); f.start();
         long request = f.coordinator.generation();

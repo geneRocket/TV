@@ -32,12 +32,16 @@ public final class VodRecoveryFlow implements AutoCloseable {
         void continueSourceSwitch();
     }
 
+    private static final long STABLE_RESET_MS = 30_000L;
+
     private final VodPlaybackCoordinator coordinator;
     private final Port port;
+    private final java.util.function.LongSupplier clock;
     private final RecoveryWindow window = new RecoveryWindow();
     private final PlaybackRecovery policy = new PlaybackRecovery();
     private boolean closed;
     private boolean parallelParseAttempted;
+    private long readyAtMs = -1L;
 
     /** Super parse already dispatches the web and JSON parsers for this line. */
     public int nextParseIndex(int current, int count, java.util.function.IntUnaryOperator typeAt) {
@@ -51,8 +55,14 @@ public final class VodRecoveryFlow implements AutoCloseable {
     }
 
     public VodRecoveryFlow(VodPlaybackCoordinator coordinator, Port port, TaskScheduler scheduler) {
+        this(coordinator, port, scheduler, () -> java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
+    }
+
+    VodRecoveryFlow(VodPlaybackCoordinator coordinator, Port port, TaskScheduler scheduler,
+                    java.util.function.LongSupplier clock) {
         this.coordinator = coordinator;
         this.port = port;
+        this.clock = clock == null ? () -> java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) : clock;
     }
 
     public boolean isRecovering() { return !closed && window.isRecovering(); }
@@ -61,13 +71,27 @@ public final class VodRecoveryFlow implements AutoCloseable {
 
     public void onPhase(VodPlaybackPhase phase) {
         if (closed) return;
-        if (phase == VodPlaybackPhase.READY) window.ready();
+        if (phase == VodPlaybackPhase.READY) {
+            window.ready();
+            if (readyAtMs < 0) readyAtMs = clock.getAsLong();
+        } else if (phase == VodPlaybackPhase.ERROR
+                || phase == VodPlaybackPhase.STOPPED
+                || phase == VodPlaybackPhase.RESOLVING
+                || phase == VodPlaybackPhase.IDLE
+                || phase == VodPlaybackPhase.RELEASED) {
+            readyAtMs = -1L;
+        }
     }
 
     public void recover(ErrorEvent error) {
         if (closed || error == null || !port.mayRecover()) return;
         boolean active = window.isActive();
         if (!window.begin()) return;
+        if (readyAtMs >= 0 && clock.getAsLong() - readyAtMs >= STABLE_RESET_MS) {
+            policy.reset();
+            parallelParseAttempted = false;
+        }
+        readyAtMs = -1L;
         if (!active) port.started();
         switch (policy.next(error, port.playerType() == PlayerType.EXO, port.playerType(), true, true)) {
             case RETRY: port.retry(); break;
@@ -104,6 +128,12 @@ public final class VodRecoveryFlow implements AutoCloseable {
         return false;
     }
 
+    /** Stops pending source discovery/switching without interrupting an active playback session. */
+    public void cancelSourceSwitch() {
+        if (closed) return;
+        port.cancelSourceWork();
+    }
+
     public void takeControl() {
         if (closed) return;
         if (window.isRecovering()) {
@@ -118,11 +148,15 @@ public final class VodRecoveryFlow implements AutoCloseable {
         if (closed) return;
         window.reset();
         policy.reset();
+        parallelParseAttempted = false;
+        readyAtMs = -1L;
     }
 
     public void cancel() {
         if (closed) return;
         window.cancel();
+        readyAtMs = -1L;
+        parallelParseAttempted = false;
         port.cancelSourceWork();
         coordinator.stop();
         port.cancelled();
@@ -131,6 +165,8 @@ public final class VodRecoveryFlow implements AutoCloseable {
     @Override public void close() {
         if (closed) return;
         closed = true;
+        readyAtMs = -1L;
+        parallelParseAttempted = false;
         window.cancel();
     }
 }

@@ -73,7 +73,8 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
                 finish(task);
                 return;
             }
-            callback.onParsing();
+            boolean needsParse = result.getParse(1) == 1 || result.getJx() == 1;
+            if (needsParse) callback.onParsing();
             sourceResolver.resolve(result, useParse.test(result), false, new PlaybackSourceResolver.Callback() {
                 @Override public void onResolved(ResolvedMedia media) {
                     if (closed || task.cancelled) {
@@ -95,7 +96,7 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
 
                 @Override public void onFailure() {
                     finish(task);
-                    fail(task, callback, new IllegalStateException("playback parse failed"));
+                    fail(task, callback, new ParseFailureException("playback parse failed"));
                 }
             });
         } catch (Throwable error) {
@@ -188,5 +189,10 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         }
         @Override public long getRequestId() { return requestId; }
         @Override public void cancel() { VodPlaybackResolver.this.cancel(this); }
+    }
+
+    /** Signals that second-stage URL parsing failed (as opposed to spider/network errors). */
+    public static final class ParseFailureException extends IllegalStateException {
+        public ParseFailureException(String message) { super(message); }
     }
 }

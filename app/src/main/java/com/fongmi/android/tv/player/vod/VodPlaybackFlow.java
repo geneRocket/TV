@@ -79,7 +79,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
                 }
                 if (value.getPhase() == VodPlaybackPhase.ERROR && generation == coordinator.generation()
                         && !port.errorAlreadyReported(value.getError())) {
-                    onError(value.getError() == null ? ErrorEvent.timeout() : ErrorEvent.extract(value.getError().getMessage()));
+                    onError(toErrorEvent(value.getError()));
                 }
                 if (value.getPhase() == VodPlaybackPhase.ENDED && generation != endedGeneration) {
                     endedGeneration = generation;
@@ -212,11 +212,27 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
     /** Back stops discovery without interrupting a still-playing source. */
     public boolean cancelPendingSwitch() {
         if (closed) return false;
-        if (recovery != null && (recovery.isRecovering() || sourceSwitch.isActive())) {
+        if (recovery != null && recovery.isRecovering()) {
             recovery.cancel();
             return true;
         }
+        if (sourceSwitch.isActive()) {
+            VodPlaybackPhase phase = coordinator.state().getPhase();
+            boolean stillPlaying = phase == VodPlaybackPhase.READY || phase == VodPlaybackPhase.PAUSED
+                    || phase == VodPlaybackPhase.PREPARING || phase == VodPlaybackPhase.BUFFERING;
+            if (recovery != null && !stillPlaying) recovery.cancel();
+            else if (recovery != null) recovery.cancelSourceSwitch();
+            else sourceSwitch.clear();
+            if (sources != null) sources.finish();
+            return true;
+        }
         return sources != null && sources.cancelAutoSelection();
+    }
+
+    static ErrorEvent toErrorEvent(Throwable error) {
+        if (error == null || error instanceof java.util.concurrent.TimeoutException) return ErrorEvent.timeout();
+        if (error instanceof com.fongmi.android.tv.player.resolver.VodPlaybackResolver.ParseFailureException) return ErrorEvent.parse();
+        return ErrorEvent.extract(error.getMessage());
     }
 
     public VodSourceSwitchState sourceSwitch() { return sourceSwitch; }

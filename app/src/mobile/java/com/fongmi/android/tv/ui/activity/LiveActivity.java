@@ -1000,14 +1000,31 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
 
     private void onError(ErrorEvent event) {
         mLiveRecovery.failed();
-        onErrorPlayer(event);
-        if (!Setting.isChange() || mChannel == null || mLiveRecovery.program() != null) return;
-        if (mLiveRecovery.advance(mChannel)) {
-            showInfo();
-            fetch();
-        } else if (isGone(mBinding.recycler) && mLiveRecovery.exhaust(mChannel)) {
-            nextChannel();
+        if (Setting.isChange() && mChannel != null && mLiveRecovery.program() == null) {
+            if (mLiveRecovery.advance(mChannel)) {
+                mPlayers.reset();
+                mPlayers.stop();
+                showInfo();
+                fetch();
+                return;
+            } else if (isGone(mBinding.recycler) && mLiveRecovery.exhaust(mChannel)) {
+                mPlayers.reset();
+                mPlayers.stop();
+                if (nextRecoverableChannel()) return;
+            }
         }
+        onErrorPlayer(event);
+    }
+
+    private boolean nextRecoverableChannel() {
+        Group current = mGroup;
+        int limit = current == null ? 0 : current.getChannel().size();
+        Channel previous = mChannel;
+        for (int i = 0; i < Math.max(1, limit); i++) {
+            nextChannel();
+            if (mChannel != previous) return true;
+        }
+        return false;
     }
 
     private void prevChannel() { mNavigation.channel(false, Setting.isAcross()); }

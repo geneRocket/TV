@@ -62,4 +62,33 @@ public class PlaybackRecoveryTest {
             assertEquals(PlaybackRecovery.Action.ADVANCE, recovery.next(error, true, PlayerType.EXO, true, true));
         }
     }
+
+    @Test public void systemPlayerFallsBackToExoThenIjk() {
+        PlaybackRecovery recovery = new PlaybackRecovery();
+        ErrorEvent error = ErrorEvent.url(1);
+        assertEquals(PlaybackRecovery.Action.RETRY, recovery.next(error, false, PlayerType.SYSTEM, true, true));
+        assertEquals(PlaybackRecovery.Action.SWITCH_PLAYER, recovery.next(error, false, PlayerType.SYSTEM, true, true));
+        assertEquals(PlayerType.EXO, PlayerType.next(PlayerType.SYSTEM));
+        assertEquals(PlayerType.IJK, PlayerType.next(PlayerType.EXO));
+        assertEquals(PlayerType.MPV, PlayerType.next(PlayerType.IJK));
+        assertEquals(PlayerType.EXO, PlayerType.next(PlayerType.MPV));
+    }
+
+    @Test public void exoDecodeErrorSkipsRedundantReloadAfterToggle() {
+        PlaybackRecovery recovery = new PlaybackRecovery();
+        ErrorEvent error = new ErrorEvent(ErrorEvent.Type.URL, 2, 4001);
+        assertEquals(PlaybackRecovery.Action.TOGGLE_DECODE, recovery.next(error, true, PlayerType.EXO, true, true));
+        assertEquals(PlaybackRecovery.Action.SWITCH_PLAYER, recovery.next(error, true, PlayerType.EXO, true, true));
+    }
+
+    @Test public void ijkErrorsPreserveDecodeTimeoutAndIoSemantics() {
+        assertEquals(androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                PlaybackController.mapIjkErrorCode(1, tv.danmaku.ijk.media.player.IMediaPlayer.MEDIA_ERROR_UNSUPPORTED));
+        assertEquals(androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                PlaybackController.mapIjkErrorCode(1, tv.danmaku.ijk.media.player.IMediaPlayer.MEDIA_ERROR_TIMED_OUT));
+        assertEquals(androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                PlaybackController.mapIjkErrorCode(1, tv.danmaku.ijk.media.player.IMediaPlayer.MEDIA_ERROR_MALFORMED));
+        assertEquals(androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                PlaybackController.mapIjkErrorCode(1, tv.danmaku.ijk.media.player.IMediaPlayer.MEDIA_ERROR_IO));
+    }
 }

@@ -125,4 +125,46 @@ public class VodHealthTrackerTest {
             else assertFalse(charged);
         }
     }
+
+    @Test
+    public void parseAndFlagErrorsDoNotPenalizeLineHostOrSite() {
+        SourceHealthRegistry registry = new SourceHealthRegistry();
+        VodHealthTracker tracker = new VodHealthTracker(registry);
+        String url = "https://shared-cdn.example/video.m3u8";
+        tracker.onReady("site", "line", url, 100L);
+        for (int i = 0; i < 3; i++) {
+            tracker.onFailure(com.fongmi.android.tv.event.ErrorEvent.parse(), "site", "line", url, Collections.emptyList());
+            tracker.onFailure(com.fongmi.android.tv.event.ErrorEvent.flag(), "site", "line", url, Collections.emptyList());
+        }
+        assertEquals(0, registry.failures("site"));
+        assertFalse(registry.isFlagCircuitOpen("site", "line"));
+        assertFalse(registry.isCircuitOpen(SourceHealthRegistry.hostKey(url)));
+    }
+
+    @Test
+    public void badHttpStatusPenalizesLineWithoutOpeningSharedHostCircuit() {
+        SourceHealthRegistry registry = new SourceHealthRegistry();
+        VodHealthTracker tracker = new VodHealthTracker(registry);
+        String url = "https://shared-cdn.example/missing.m3u8";
+        tracker.onReady("other", "good", url, 100L);
+        com.fongmi.android.tv.event.ErrorEvent http404 = com.fongmi.android.tv.event.ErrorEvent.url(0,
+                androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS);
+        for (int i = 0; i < 3; i++) {
+            tracker.onFailure(http404, "site", "bad", url, Collections.emptyList());
+        }
+        assertTrue(registry.isFlagCircuitOpen("site", "bad"));
+        assertFalse(registry.isCircuitOpen(SourceHealthRegistry.hostKey(url)));
+        assertFalse(registry.isFlagCircuitOpen("other", "good"));
+    }
+
+    @Test
+    public void emptyUrlFailureDoesNotPenalizeLineOrPreviouslyKnownHost() {
+        SourceHealthRegistry registry = new SourceHealthRegistry();
+        VodHealthTracker tracker = new VodHealthTracker(registry);
+        String url = "https://known-cdn.example/v.m3u8";
+        tracker.onReady("site", "line", url, 100L);
+        tracker.onFailure(com.fongmi.android.tv.event.ErrorEvent.timeout(), "site", "line", "", Collections.emptyList());
+        assertEquals(0, registry.failures(SourceHealthRegistry.flagKey("site", "line")));
+        assertEquals(0, registry.failures(SourceHealthRegistry.hostKey(url)));
+    }
 }

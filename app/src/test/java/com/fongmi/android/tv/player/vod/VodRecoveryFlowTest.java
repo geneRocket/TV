@@ -79,27 +79,55 @@ public class VodRecoveryFlowTest {
         assertEquals(java.util.Arrays.asList("started", "switchPlayer"), f.calls);
     }
 
+    @Test public void sustainedReadyResetsRetryPolicyAndParallelParseFlag() {
+        long[] now = {10_000L};
+        Fixture f = new Fixture(() -> now[0]);
+        assertEquals(-1, f.recovery.nextParseIndex(0, 2, i -> i == 0 ? 4 : 1));
+        f.recovery.recover(ErrorEvent.url(1));
+        f.recovery.onPhase(VodPlaybackPhase.READY);
+        now[0] += 30_000L;
+        f.calls.clear();
+        f.recovery.recover(ErrorEvent.url(1));
+        assertEquals(java.util.Arrays.asList("started", "retry"), f.calls);
+        assertEquals(1, f.recovery.nextParseIndex(0, 2, i -> 1));
+    }
+
+    @Test public void resetClearsParallelParseFlag() {
+        Fixture f = new Fixture();
+        assertEquals(-1, f.recovery.nextParseIndex(0, 2, i -> i == 0 ? 4 : 1));
+        f.recovery.reset();
+        assertEquals(1, f.recovery.nextParseIndex(0, 2, i -> 1));
+    }
+
     private static class Fixture {
         final TestVodFlow core = new TestVodFlow();
         final VodPlaybackCoordinator coordinator = core.coordinator;
         final Map<Runnable, Long> tasks = new LinkedHashMap<>();
         final List<String> calls = new ArrayList<>();
         boolean work;
-        final VodRecoveryFlow recovery = new VodRecoveryFlow(coordinator,
-                (VodRecoveryFlow.Port) Proxy.newProxyInstance(getClass().getClassLoader(), new Class[]{VodRecoveryFlow.Port.class}, (object, method, args) -> {
-                    if (method.getName().equals("playerType")) return 2;
-                    if (method.getReturnType() == boolean.class) {
-                        switch (method.getName()) {
-                            case "mayRecover": case "mayChangeSource": case "usesParse": return true;
-                            case "hasRecoveryWork": return work;
-                            default: calls.add(method.getName()); return false;
+        final VodRecoveryFlow recovery;
+
+        Fixture() {
+            this(System::currentTimeMillis);
+        }
+
+        Fixture(java.util.function.LongSupplier clock) {
+            recovery = new VodRecoveryFlow(coordinator,
+                    (VodRecoveryFlow.Port) Proxy.newProxyInstance(getClass().getClassLoader(), new Class[]{VodRecoveryFlow.Port.class}, (object, method, args) -> {
+                        if (method.getName().equals("playerType")) return 2;
+                        if (method.getReturnType() == boolean.class) {
+                            switch (method.getName()) {
+                                case "mayRecover": case "mayChangeSource": case "usesParse": return true;
+                                case "hasRecoveryWork": return work;
+                                default: calls.add(method.getName()); return false;
+                            }
                         }
-                    }
-                    calls.add(method.getName());
-                    return null;
-                }), new TaskScheduler() {
-                    @Override public void post(Runnable task, long delay) { tasks.put(task, delay); }
-                    @Override public void remove(Runnable task) { tasks.remove(task); }
-                });
+                        calls.add(method.getName());
+                        return null;
+                    }), new TaskScheduler() {
+                        @Override public void post(Runnable task, long delay) { tasks.put(task, delay); }
+                        @Override public void remove(Runnable task) { tasks.remove(task); }
+                    }, clock);
+        }
     }
 }

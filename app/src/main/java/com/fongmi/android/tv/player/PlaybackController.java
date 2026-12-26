@@ -320,7 +320,10 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         if (code == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
                 || code >= PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
                 && code <= PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED) {
-            return ExoUtil.getMimeType(code);
+            String candidate = ExoUtil.getMimeType(code);
+            if (candidate == null) return format;
+            if (url != null && PATTERN_VOD.matcher(url.toLowerCase(Locale.US)).matches()) return format;
+            return candidate;
         }
         return format;
     }
@@ -1010,6 +1013,17 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     }
 
     private void dispatchPlaybackError(Throwable throwable) {
+        if (throwable instanceof com.fongmi.android.tv.player.engine.IjkPlayerEngine.IjkPlaybackException) {
+            com.fongmi.android.tv.player.engine.IjkPlayerEngine.IjkPlaybackException ijk =
+                    (com.fongmi.android.tv.player.engine.IjkPlayerEngine.IjkPlaybackException) throwable;
+            int code = mapIjkErrorCode(ijk.getWhat(), ijk.getExtra());
+            if (code != PlaybackException.ERROR_CODE_UNSPECIFIED) {
+                reportError(ErrorEvent.url(1, code));
+                return;
+            }
+            reportError(ErrorEvent.url(1));
+            return;
+        }
         if (!(throwable instanceof PlaybackException)) {
             reportError(ErrorEvent.url(1));
             return;
@@ -1021,6 +1035,26 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
             return;
         }
         reportError(ErrorEvent.url(ExoUtil.getRetry(error.errorCode), error.errorCode));
+    }
+
+    static int mapIjkErrorCode(int what, int extra) {
+        if (what == tv.danmaku.ijk.media.player.IMediaPlayer.MEDIA_ERROR_UNSUPPORTED
+                || extra == tv.danmaku.ijk.media.player.IMediaPlayer.MEDIA_ERROR_UNSUPPORTED) {
+            return PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED;
+        }
+        if (what == tv.danmaku.ijk.media.player.IMediaPlayer.MEDIA_ERROR_TIMED_OUT
+                || extra == tv.danmaku.ijk.media.player.IMediaPlayer.MEDIA_ERROR_TIMED_OUT) {
+            return PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT;
+        }
+        if (what == tv.danmaku.ijk.media.player.IMediaPlayer.MEDIA_ERROR_MALFORMED
+                || extra == tv.danmaku.ijk.media.player.IMediaPlayer.MEDIA_ERROR_MALFORMED) {
+            return PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED;
+        }
+        if (what == tv.danmaku.ijk.media.player.IMediaPlayer.MEDIA_ERROR_IO
+                || extra == tv.danmaku.ijk.media.player.IMediaPlayer.MEDIA_ERROR_IO) {
+            return PlaybackException.ERROR_CODE_IO_UNSPECIFIED;
+        }
+        return PlaybackException.ERROR_CODE_UNSPECIFIED;
     }
 
     private boolean isPlaylistStuck(PlaybackException error) {
