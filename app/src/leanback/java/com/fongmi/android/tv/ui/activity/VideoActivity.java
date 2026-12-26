@@ -289,7 +289,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
 
         @Override public void refreshPlayback() { onRefresh(); }
-        @Override public void stopSourceSearch() { mPlaybackFlow.sources().stop(); }
+        @Override public void stopSourceSearch() { mPlaybackFlow.sources().finish(); }
         @Override public void openDetail(Vod item, boolean notify) {
             if (notify) Notify.show(getString(R.string.play_switch_site, item.getSiteName()));
             mDetail.open(item);
@@ -429,7 +429,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void toggleDecode() { onDecode(false); }
         @Override public void reloadExo(ErrorEvent error) { capturePlaybackPosition(); mPlaybackFlow.reload(mPlayers.getRecoveryFormat(error)); }
         @Override public void switchPlayer(ErrorEvent error) { capturePlaybackPosition(); mPlaybackFlow.nextPlayer(); }
-        @Override public void stopWithError(ErrorEvent error, boolean advancing) { VideoActivity.this.stopWithError(error); }
+        @Override public void stopWithError(ErrorEvent error, boolean advancing) { VideoActivity.this.stopWithError(error, advancing); }
         @Override public boolean mayChangeSource() { return Setting.isChange() && getSite().isChangeable(); }
         @Override public boolean usesParse() { return isUseParse(); }
 
@@ -869,8 +869,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     @Override
     @SuppressLint("ClickableViewAccessibility")
     protected void initEvent() {
-        mBinding.widget.retryLine.setOnClickListener(view -> showLines());
-        mBinding.widget.retryPlayback.setOnClickListener(view -> mBinding.widget.error.performClick());
         mBinding.widget.error.setOnClickListener(view -> { takePlaybackControl(); onRefresh(); });
         mBinding.control.seek.setListener(mPlayers);
         mBinding.desc.setOnClickListener(view -> onDesc());
@@ -1916,15 +1914,9 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void showError(String text) {
         clearPlaybackTimeout();
-        boolean canSwitch = mPage.flags().size() > 1
-                && VodSourceMatcher.hasAlternative(mPage.flags(), getFlag(), getCurrentSwitchEpisode());
-        mBinding.widget.retryLine.setVisibility(canSwitch ? View.VISIBLE : View.GONE);
         setVisibilityIfChanged(mBinding.widget.error, View.VISIBLE);
         setPlainTextIfChanged(mBinding.widget.text, text);
         hideProgress();
-        mUiCallbacks.post(() -> {
-            if (!isBackground() && isVisible(mBinding.widget.error)) mBinding.widget.retryPlayback.requestFocus();
-        });
     }
 
     private void hideError() {
@@ -2342,9 +2334,9 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mPlaybackFlow.onError(event);
     }
 
-    private void stopWithError(ErrorEvent event) {
+    private void stopWithError(ErrorEvent event, boolean advancing) {
         TrackRepository.get().delete(getHistoryKey());
-        showError(event.getMsg());
+        if (!advancing) showError(event.getMsg());
         markCurrentSourceBroken(event);
         capturePlaybackPosition();
         stopActivePlayback();
@@ -2617,6 +2609,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mUiCallbacks.remove(mQuickFlush);
         mQuickFlushScheduled = false;
         mSourceCandidates.clearCandidates();
+        if (mQuickAdapter != null) mQuickAdapter.clear();
+        if (mBinding != null) setVisibilityIfChanged(mBinding.quick, View.GONE);
     }
 
     private Flag findTargetFlag(List<Flag> flags) {

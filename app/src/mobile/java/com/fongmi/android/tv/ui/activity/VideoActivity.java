@@ -546,8 +546,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     @Override
     @SuppressLint("ClickableViewAccessibility")
     protected void initEvent() {
-        mBinding.widget.retryLine.setOnClickListener(view -> showLines());
-        mBinding.widget.retryPlayback.setOnClickListener(view -> mBinding.widget.error.performClick());
         mBinding.widget.error.setOnClickListener(view -> { takePlaybackControl(); retryPlayback(); });
         mBinding.name.setOnClickListener(view -> onName());
         mBinding.more.setOnClickListener(view -> onMore());
@@ -1501,9 +1499,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void showError(String text) {
         clearPlaybackTimeout();
-        boolean canSwitch = mPage.flags().size() > 1
-                && VodSourceMatcher.hasAlternative(mPage.flags(), getFlag(), getCurrentSwitchEpisode());
-        mBinding.widget.retryLine.setVisibility(canSwitch ? View.VISIBLE : View.GONE);
         mBinding.widget.error.setVisibility(View.VISIBLE);
         mBinding.widget.text.setText(text);
         hideProgress();
@@ -1892,7 +1887,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void switchPlayer(ErrorEvent error) { nextPlayer(); }
         @Override public void stopWithError(ErrorEvent error, boolean advancing) {
             markBrokenCurrent(error);
-            onErrorPlayer(error);
+            onErrorPlayer(error, advancing);
         }
         @Override public boolean mayChangeSource() { return Setting.isChange() && getSite().isChangeable(); }
         @Override public boolean usesParse() { return isUseParse(); }
@@ -1936,10 +1931,10 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         onRefresh();
     }
 
-    private void onErrorPlayer(ErrorEvent event) {
+    private void onErrorPlayer(ErrorEvent event, boolean advancing) {
         mBinding.swipeLayout.setEnabled(true);
         TrackRepository.get().delete(getHistoryKey());
-        showError(event.getMsg());
+        if (!advancing) showError(event.getMsg());
         capturePlaybackPosition();
         mClock.setCallback(null);
         mPlayers.reset();
