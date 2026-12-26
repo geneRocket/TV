@@ -172,6 +172,7 @@
                 android:id="@+id/exo_position"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
                 android:textColor="@color/white"
                 android:textSize="16sp"
                 tools:text="00:00:00" />
@@ -182,7 +183,7 @@
                 android:layout_marginStart="4dp"
                 android:layout_marginEnd="4dp"
                 android:text="/"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="16sp"
                 tools:ignore="HardcodedText" />
 
@@ -190,7 +191,8 @@
                 android:id="@+id/exo_duration"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/white"
+                android:fontFeatureSettings="tnum"
+                android:textColor="@color/media_muted"
                 android:textSize="16sp"
                 tools:text="00:00:00" />
 
