@@ -121,8 +121,8 @@ public class Danmu {
 
     private static Data parseArray(JsonArray array) {
         if (array.size() < 4 || !isPrimitive(array, 0) || !isPrimitive(array, 1)) return null;
-        String time = at(array, 0);
-        if (!isNumber(time)) return null;
+        float time = DanmuTime.parse(at(array, 0), false);
+        if (time < 0) return null;
         String type = at(array, 1);
         String text;
         String size;
@@ -149,12 +149,12 @@ public class Danmu {
         String text = first(object, "m", "text", "content", "message", "msg", "comment", "body", "value", "word", "danmaku", "danmu", "dm");
         if (!TextUtils.isEmpty(param) && !TextUtils.isEmpty(text)) return Data.create(param, text);
         if (TextUtils.isEmpty(text)) return null;
-        TimeField time = firstTime(object);
-        if (TextUtils.isEmpty(time.value)) return null;
+        float time = DanmuTime.first(key -> Json.safeString(object, key));
+        if (time < 0) return null;
         String type = first(object, "type", "mode", "positionType");
         String size = first(object, "size", "font", "fontSize", "fontsize");
         String color = first(object, "color", "colour", "fontColor", "font_color", "contentStyle");
-        return Data.create(buildParam(time.value, time.milliseconds, type, size, color), text);
+        return Data.create(buildParam(time, type, size, color), text);
     }
 
     private static void collectXml(Element element, List<Data> data) {
@@ -174,12 +174,12 @@ public class Danmu {
         String text = firstXml(element, "text", "content", "message", "msg", "comment", "body");
         if (TextUtils.isEmpty(text)) text = leafText(element);
         if (TextUtils.isEmpty(text)) return null;
-        TimeField time = firstTime(element);
-        if (TextUtils.isEmpty(time.value)) return null;
+        float time = DanmuTime.first(key -> firstXml(element, key));
+        if (time < 0) return null;
         String type = firstXml(element, "type", "mode");
         String size = firstXml(element, "size", "font", "fontSize", "fontsize");
         String color = firstXml(element, "color", "colour", "fontColor", "font_color");
-        return Data.create(buildParam(time.value, time.milliseconds, type, size, color), text);
+        return Data.create(buildParam(time, type, size, color), text);
     }
 
     private static String firstXml(Element element, String... keys) {
@@ -214,12 +214,14 @@ public class Danmu {
         if (TextUtils.isEmpty(value)) return;
         String[] parts = value.split(",", 9);
         if (parts.length < 5) return;
+        float time = DanmuTime.parse(parts[0], false);
+        if (time < 0) return;
         if (!isNumber(parts[1])) {
             String size = parts.length >= 7 ? parts[parts.length - 1] : parts[3];
-            data.add(Data.create(buildParam(parts[0], parts[1], size, parts[2]), parts[4]));
+            data.add(Data.create(buildParam(time, parts[1], size, parts[2]), parts[4]));
         } else {
             String text = parts.length >= 9 ? parts[8] : parts[4];
-            data.add(Data.create(buildParam(parts[0], parts[1], parts[2], parts[3]), text));
+            data.add(Data.create(buildParam(time, parts[1], parts[2], parts[3]), text));
         }
     }
 
@@ -231,46 +233,8 @@ public class Danmu {
         return "";
     }
 
-    private static TimeField firstTime(JsonObject object) {
-        for (String key : new String[]{"time", "stime", "showTime", "show_time", "playTime", "play_time", "timepoint", "timePoint", "videoTime", "at", "ts"}) {
-            String value = Json.safeString(object, key);
-            if (!TextUtils.isEmpty(value)) return new TimeField(value, false);
-        }
-        for (String key : new String[]{"time_offset", "timeOffset", "position", "pos", "progress", "vpos"}) {
-            String value = Json.safeString(object, key);
-            if (!TextUtils.isEmpty(value)) return new TimeField(value, true);
-        }
-        return TimeField.EMPTY;
-    }
-
-    private static TimeField firstTime(Element element) {
-        for (String key : new String[]{"time", "stime", "showTime", "show_time", "playTime", "play_time", "timepoint", "timePoint"}) {
-            String value = firstXml(element, key);
-            if (!TextUtils.isEmpty(value)) return new TimeField(value, false);
-        }
-        for (String key : new String[]{"time_offset", "timeOffset", "position", "pos", "progress", "vpos"}) {
-            String value = firstXml(element, key);
-            if (!TextUtils.isEmpty(value)) return new TimeField(value, true);
-        }
-        return TimeField.EMPTY;
-    }
-
-    private static String buildParam(String time, String type, String size, String color) {
-        return buildParam(time, false, type, size, color);
-    }
-
-    private static String buildParam(String time, boolean milliseconds, String type, String size, String color) {
-        return buildParam(time, milliseconds, type, parseSize(size), color);
-    }
-
-    private static String buildParam(String time, boolean milliseconds, String type, int size, String color) {
-        return String.format(Locale.US, "%s,%d,%d,%d", normalizeTime(time, milliseconds), normalizeType(type), size, normalizeColor(color));
-    }
-
-    private static String normalizeTime(String value, boolean milliseconds) {
-        float time = parseFloat(value, 0);
-        if (milliseconds) time /= 1000f;
-        return String.valueOf(time);
+    private static String buildParam(float seconds, String type, String size, String color) {
+        return seconds + "," + normalizeType(type) + "," + parseSize(size) + "," + normalizeColor(color);
     }
 
     private static int normalizeType(String value) {
@@ -315,14 +279,6 @@ public class Danmu {
         String text = value.trim().toLowerCase(Locale.US);
         if (text.endsWith("px")) text = text.substring(0, text.length() - 2);
         return parseInt(text, DEFAULT_SIZE);
-    }
-
-    private static float parseFloat(String value, float def) {
-        try {
-            return TextUtils.isEmpty(value) ? def : Float.parseFloat(value.trim());
-        } catch (Exception e) {
-            return def;
-        }
     }
 
     private static boolean isNumber(String value) {
@@ -372,19 +328,6 @@ public class Danmu {
 
         public String getText() {
             return TextUtils.isEmpty(text) ? "" : text;
-        }
-    }
-
-    private static class TimeField {
-
-        private static final TimeField EMPTY = new TimeField("", false);
-
-        private final String value;
-        private final boolean milliseconds;
-
-        private TimeField(String value, boolean milliseconds) {
-            this.value = value;
-            this.milliseconds = milliseconds;
         }
     }
 }
