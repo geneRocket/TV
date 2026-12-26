@@ -254,4 +254,12 @@ public class EpisodeMatcherTest {
         assertEquals(0, EpisodeMatcher.findByRemoteNumber(names, "0001"));
         assertEquals(101, EpisodeMatcher.findByRemoteNumber(Collections.nCopies(120, "正片"), "0102"));
     }
+
+    @Test
+    public void explicitSeasonBeatsUnlabelledMatchesInEitherOrder() {
+        assertEquals(2, EpisodeMatcher.find(Arrays.asList("03", "第3集", "第二季第三集"), "S02E03", true, -1));
+        assertEquals(0, EpisodeMatcher.find(Arrays.asList("S02E03", "第3集"), "第二季第三集", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(Arrays.asList("第2季第3集", "03", "第二季第三集"), "S02E03", true, -1));
+        assertEquals(0, EpisodeMatcher.find(Collections.singletonList("第3集"), "S02E03", true, -1));
+    }
 }

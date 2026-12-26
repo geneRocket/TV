@@ -112,6 +112,7 @@ public final class EpisodeMatcher {
 
     private static int uniqueNumber(List<String> names, EpisodeNumber target, LocalDate date, boolean preview, int part) {
         int match = -1;
+        int sameSeason = -1;
         for (int i = 0; i < names.size(); i++) {
             String label = names.get(i);
             if (date != null && !date.equals(airDate(label))) continue;
@@ -120,10 +121,15 @@ public final class EpisodeMatcher {
             if (target != null && candidate != null && !target.matches(candidate)) continue;
             if (isPreview(label) != preview) continue;
             if (segmentOf(normalize(names.get(i))) != part) continue;
-            if (match != -1) return AMBIGUOUS;
-            match = i;
+            // Unlabelled episodes are a fallback. A later explicit season can resolve a tie.
+            if (target != null && target.season != null && candidate != null && candidate.season != null) {
+                if (sameSeason != -1) return AMBIGUOUS;
+                sameSeason = i;
+            } else {
+                match = match == -1 ? i : AMBIGUOUS;
+            }
         }
-        return match;
+        return sameSeason != -1 ? sameSeason : match;
     }
 
     private static int uniquePart(List<String> names, int target) {
