@@ -5,7 +5,7 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:maxWidth="@dimen/tv_search_history_width"
-    android:background="@drawable/home_shortcut"
+    android:background="@drawable/selector_item_round"
     android:paddingHorizontal="12dp"
     android:paddingVertical="8dp"
     android:ellipsize="end"
