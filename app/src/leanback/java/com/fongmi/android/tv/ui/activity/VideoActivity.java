@@ -452,13 +452,13 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             resumeSourceSearch();
             if (isSourceSwitching()) {
                 if (mSourceCandidates.hasItems()) mPlaybackFlow.sources().recover();
-                else if (!mSiteSearch.isActive()) continueSourceSwitch();
+                else if (!mSiteSearch.hasPending()) continueSourceSwitch();
                 return;
             }
-            if (mAutoSearchExhausted && !mSourceCandidates.hasItems() && !mSiteSearch.isActive()) return;
+            if (mAutoSearchExhausted && !mSourceCandidates.hasItems() && !mSiteSearch.hasPending()) return;
             mPlaybackFlow.sources().recover();
         }
-        @Override public boolean hasRecoveryWork() { return mSiteSearch.isActive() || mSourceCandidates.hasItems() || isSourceSwitching(); }
+        @Override public boolean hasRecoveryWork() { return mSiteSearch.hasPending() || mSourceCandidates.hasItems() || isSourceSwitching(); }
         @Override public boolean isSourceSwitching() { return VideoActivity.this.isSourceSwitching(); }
         @Override public void continueSourceSwitch() { VideoActivity.this.continueSourceSwitch(); }
     }

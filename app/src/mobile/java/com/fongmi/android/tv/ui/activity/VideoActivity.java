@@ -680,9 +680,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void renderPlayback(VodPlaybackState state) {
         renderEpisodeSelection(state);
         updateRecommendationReadiness();
-        if (state.getPhase() == VodPlaybackPhase.RESOLVING || state.getPhase() == VodPlaybackPhase.BUFFERING) {
-            if (mSiteSearch != null) mSiteSearch.cancel();
-        }
         if (state.getPhase() == VodPlaybackPhase.READY && state.getEpisode() != null
                 && mPage.history() != null && getFlag() != null && getEpisode() != null) {
             updateHistory(getEpisode());
@@ -1940,13 +1937,13 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             resumeSourceSearch();
             if (isSourceSwitching()) {
                 if (!mQuickAdapter.isEmpty()) checkSearch(true);
-                else if (!mSiteSearch.isActive()) nextSite();
+                else if (!mSiteSearch.hasPending()) nextSite();
                 return;
             }
-            if (mAutoSearchExhausted && mQuickAdapter.isEmpty() && !mSiteSearch.isActive()) return;
+            if (mAutoSearchExhausted && mQuickAdapter.isEmpty() && !mSiteSearch.hasPending()) return;
             checkSearch(true);
         }
-        @Override public boolean hasRecoveryWork() { return mSiteSearch.isActive() || !mQuickAdapter.isEmpty() || isSourceSwitching(); }
+        @Override public boolean hasRecoveryWork() { return mSiteSearch.hasPending() || !mQuickAdapter.isEmpty() || isSourceSwitching(); }
         @Override public boolean isSourceSwitching() { return VideoActivity.this.isSourceSwitching(); }
         @Override public void continueSourceSwitch() { nextSite(); }
     }

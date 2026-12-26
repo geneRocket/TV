@@ -68,7 +68,7 @@ public class VodRecoveryFlowTest {
         assertTrue(f.tasks.isEmpty());
     }
 
-    @Test public void readyImmediatelyResetsRecoveryWithoutDelay() {
+    @Test public void readyClearsActiveFlagButRetainsRetryPolicy() {
         Fixture f = new Fixture();
         f.recovery.recover(ErrorEvent.url(1));
         f.recovery.onPhase(VodPlaybackPhase.READY);
@@ -76,7 +76,7 @@ public class VodRecoveryFlowTest {
         assertTrue(f.tasks.isEmpty());
         f.calls.clear();
         f.recovery.recover(ErrorEvent.url(1));
-        assertEquals(java.util.Arrays.asList("started", "retry"), f.calls);
+        assertEquals(java.util.Arrays.asList("started", "switchPlayer"), f.calls);
     }
 
     private static class Fixture {
