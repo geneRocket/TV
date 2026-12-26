@@ -500,7 +500,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             else mPlayers.reportError(ErrorEvent.flag());
             return;
         }
-        Flag target = findTargetFlag(com.fongmi.android.tv.player.SourceHealthRegistry.get().sortFlags(getKey(), mPage.flags()));
+        Flag target = findTargetFlag(mPage.flags());
         if (target == null) { resumeSourceSearch(); continueSourceSwitch(); return; }
         mPlaybackFlow.sourceSwitch().startPlayback();
         mPlaybackNavigation.switchFlag(target, false);
@@ -508,7 +508,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void renderDetail(Vod item) {
-        mPage.detail(item);
+        mPage.detail(item, getKey());
         String token = mDetail.token();
         mBinding.progressLayout.showContent();
         mBinding.video.setTag(item.getVodPic(getPic()));
@@ -528,7 +528,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 mBinding.content.setMaxLines(getMaxLines());
             });
         });
-        mFlagAdapter.setItems(com.fongmi.android.tv.player.SourceHealthRegistry.get().sortFlags(getKey(), mPage.flags()), null);
+        mFlagAdapter.setItems(mPage.flags(), null);
         if (!isSourceSwitching()) mBinding.video.requestFocus();
         setArtwork(item.getVodPic());
         getPart(item.getVodName());
@@ -2623,23 +2623,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         if (isSourceLoading()) return mPlaybackFlow.sourceSwitch().findTargetFlag(flags, flag -> health.isFlagCircuitOpen(siteKey, flag.getFlag()));
         String target = mPage.history() != null ? mPage.history().getVodFlag() : null;
         for (Flag flag : flags) if (!flag.getEpisodes().isEmpty() && flag.getFlag().equals(target)) return flag;
-        return firstPlayableFlag(flags);
-    }
-
-    private Flag firstPlayableFlag(List<Flag> flags) {
-        Flag best = null;
-        long bestRank = Long.MAX_VALUE;
-        com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
-        String siteKey = getKey();
-        for (Flag flag : flags) {
-            if (flag.getEpisodes().isEmpty()) continue;
-            long rank = health.flagScoreRank(siteKey, flag.getFlag());
-            if (best == null || rank < bestRank) {
-                best = flag;
-                bestRank = rank;
-            }
-        }
-        return best;
+        return flags.isEmpty() ? null : flags.get(0);
     }
 
     private Flag getCurrentSwitchFlag() {

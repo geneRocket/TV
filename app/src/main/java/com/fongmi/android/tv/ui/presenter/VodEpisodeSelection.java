@@ -1,5 +1,6 @@
 package com.fongmi.android.tv.ui.presenter;
 import com.fongmi.android.tv.bean.*;
+import com.fongmi.android.tv.player.SourceHealthRegistry;
 import java.util.*;
 /** Shared route/episode identity and order, independent of any adapter or screen lifecycle. */
 public final class VodEpisodeSelection {
@@ -7,6 +8,15 @@ public final class VodEpisodeSelection {
     public void detail(Vod detail) {
         flags.clear();
         for (Flag flag : detail.getVodFlags()) if (flag != null && !flag.getEpisodes().isEmpty()) flags.add(flag);
+    }
+    // Freeze one display order for the page. A failure changes future rankings,
+    // but must not move the cursor while automatic recovery walks this list.
+    void detail(Vod detail, String siteKey, SourceHealthRegistry health) {
+        detail(detail);
+        if (flags.size() < 2) return;
+        List<Flag> ranked = health.sortFlags(siteKey, flags);
+        flags.clear();
+        flags.addAll(ranked);
     }
     public void clear() { flags.clear(); }
     public List<Flag> flags() { return Collections.unmodifiableList(flags); }

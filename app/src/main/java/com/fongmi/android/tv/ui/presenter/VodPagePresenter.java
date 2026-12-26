@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.ui.presenter;
 
 import com.fongmi.android.tv.bean.*;
+import com.fongmi.android.tv.player.SourceHealthRegistry;
 import com.fongmi.android.tv.player.vod.VodHistoryController;
 import com.fongmi.android.tv.repository.*;
 import com.fongmi.android.tv.utils.TaskScope;
@@ -92,6 +93,9 @@ public final class VodPagePresenter implements AutoCloseable {
     }
 
     public void detail(Vod detail) { selection.detail(detail); }
+    public void detail(Vod detail, String siteKey) {
+        selection.detail(detail, siteKey, SourceHealthRegistry.get());
+    }
     public void clearSelection() { selection.clear(); }
     public List<Flag> flags() { return selection.flags(); }
     public int flagIndex() { return selection.flagIndex(); }

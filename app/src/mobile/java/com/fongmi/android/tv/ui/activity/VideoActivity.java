@@ -832,7 +832,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void setDetail(Vod item) {
-        mPage.detail(item);
+        mPage.detail(item, getKey());
         mBinding.progressLayout.showContent();
         if (isFromDownload()) item.setVodName("");
         if (isFromDownload()) item.setVodPic("");
@@ -844,7 +844,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         setText(mBinding.actor, R.string.detail_actor, Html.fromHtml(item.getVodActor()).toString());
         setText(mBinding.director, R.string.detail_director, Html.fromHtml(item.getVodDirector()).toString());
         mBinding.contentLayout.setVisibility(mBinding.content.getVisibility());
-        mFlagAdapter.addAll(com.fongmi.android.tv.player.SourceHealthRegistry.get().sortFlags(getKey(), mPage.flags()));
+        mFlagAdapter.addAll(mPage.flags());
         setOther(mBinding.other, item);
         setArtwork(item.getVodPic());
         loadRecommendations(item);
@@ -1608,7 +1608,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             else mPlayers.reportError(ErrorEvent.flag());
             return;
         }
-        Flag target = isSourceLoading() ? mPlaybackFlow.sourceSwitch().findTargetFlag(com.fongmi.android.tv.player.SourceHealthRegistry.get().sortFlags(getKey(), mPage.flags()), flag -> com.fongmi.android.tv.player.SourceHealthRegistry.get().isFlagCircuitOpen(getKey(), flag.getFlag())) : null;
+        Flag target = isSourceLoading() ? mPlaybackFlow.sourceSwitch().findTargetFlag(mPage.flags(), flag -> com.fongmi.android.tv.player.SourceHealthRegistry.get().isFlagCircuitOpen(getKey(), flag.getFlag())) : null;
         if (isSourceLoading() && target == null) { resumeSourceSearch(); nextSite(); return; }
         mPlaybackFlow.sourceSwitch().startPlayback();
         switchFlag(target != null ? target : mPage.history().getFlag());
