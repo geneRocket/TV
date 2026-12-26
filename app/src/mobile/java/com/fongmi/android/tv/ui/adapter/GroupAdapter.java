@@ -63,6 +63,7 @@ public class GroupAdapter extends RecyclerView.Adapter<GroupAdapter.ViewHolder> 
     }
 
     public void setSelected(int position) {
+        if (position < 0 || position >= mItems.size()) return;
         int oldPosition = getPosition();
         for (int i = 0; i < mItems.size(); i++) mItems.get(i).setSelected(i == position);
         if (oldPosition == position) {

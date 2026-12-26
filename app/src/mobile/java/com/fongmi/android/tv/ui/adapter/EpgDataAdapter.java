@@ -45,8 +45,14 @@ public class EpgDataAdapter extends RecyclerView.Adapter<EpgDataAdapter.ViewHold
     }
 
     public void setSelected(int position) {
-        for (int i = 0; i < mItems.size(); i++) mItems.get(i).setSelected(i == position);
-        notifyItemRangeChanged(0, getItemCount());
+        if (position < 0 || position >= mItems.size()) return;
+        for (int i = 0; i < mItems.size(); i++) {
+            EpgData item = mItems.get(i);
+            boolean selected = i == position;
+            if (item.isSelected() == selected) continue;
+            item.setSelected(selected);
+            notifyItemChanged(i);
+        }
     }
 
     @Override
@@ -67,9 +73,12 @@ public class EpgDataAdapter extends RecyclerView.Adapter<EpgDataAdapter.ViewHold
         holder.binding.title.setText(item.getTitle());
         holder.binding.getRoot().setSelected(item.isSelected());
         holder.binding.getRoot().setOnClickListener(view -> {
-            long minutes = item.minutesUntilStart(System.currentTimeMillis());
-            if (minutes > 0) Notify.show(view.getContext().getString(R.string.live_starts_in, minutes, item.getTitle()));
-            else mListener.onItemClick(item);
+            int index = holder.getBindingAdapterPosition();
+            if (index == RecyclerView.NO_POSITION) return;
+            EpgData program = mItems.get(index);
+            long minutes = program.minutesUntilStart(System.currentTimeMillis());
+            if (minutes > 0) Notify.show(view.getContext().getString(R.string.live_starts_in, minutes, program.getTitle()));
+            else mListener.onItemClick(program);
         });
     }
 

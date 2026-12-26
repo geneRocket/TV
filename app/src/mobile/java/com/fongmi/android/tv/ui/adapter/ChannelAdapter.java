@@ -55,7 +55,7 @@ public class ChannelAdapter extends RecyclerView.Adapter<ChannelAdapter.ViewHold
     }
 
     public void setSelected(int position) {
-        if (position == -1) return;
+        if (position < 0 || position >= mItems.size()) return;
         int oldPosition = -1;
         for (int i = 0; i < mItems.size(); i++) if (mItems.get(i).isSelected()) oldPosition = i;
         for (int i = 0; i < mItems.size(); i++) mItems.get(i).setSelected(i == position);
