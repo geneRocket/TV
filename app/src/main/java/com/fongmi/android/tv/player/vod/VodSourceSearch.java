@@ -26,6 +26,7 @@ public final class VodSourceSearch implements AutoCloseable {
         String sourceSwitchKeyword();
         boolean automatic();
         String sourceKey(Vod vod);
+        default String currentSourceKey() { return ""; }
         void mergeCandidates(List<Vod> items, String requestToken);
         void cancelEmptyFallback();
         void removeCandidate(Vod vod);
@@ -78,11 +79,12 @@ public final class VodSourceSearch implements AutoCloseable {
         if (items.isEmpty()) return;
         List<Vod> accepted = new ArrayList<>();
         String keyword = port.sourceSwitchKeyword();
+        String current = port.currentSourceKey();
         for (Vod item : items) {
             if (item == null) continue;
             if (!SearchSorter.isSourceCandidate(item, keyword, port.automatic(), MIN_SCORE)) continue;
             String sourceKey = port.sourceKey(item);
-            if (!TextUtils.isEmpty(sourceKey) && candidateKeys.add(sourceKey)) accepted.add(item);
+            if (!TextUtils.isEmpty(sourceKey) && !sourceKey.equals(current) && candidateKeys.add(sourceKey)) accepted.add(item);
         }
         if (accepted.isEmpty()) return;
         port.mergeCandidates(accepted, result.getRequestToken());
@@ -91,7 +93,7 @@ public final class VodSourceSearch implements AutoCloseable {
     }
 
     public void select(Vod item) {
-        if (closed || item == null) return;
+        if (closed || item == null || TextUtils.equals(port.sourceKey(item), port.currentSourceKey())) return;
         port.removeCandidate(item);
         port.beginSourceSwitch();
         port.markCurrentSourceBroken();
@@ -146,6 +148,12 @@ public final class VodSourceSearch implements AutoCloseable {
             case EMPTY_AUTOMATIC: finish(); port.empty(true); break;
             default: break;
         }
+    }
+
+    public boolean cancelAutoSelection() {
+        if (closed || !port.shouldSelectFirst()) return false;
+        finish();
+        return true;
     }
 
     /** Stops result delivery while retaining discovered sources for later recovery. */

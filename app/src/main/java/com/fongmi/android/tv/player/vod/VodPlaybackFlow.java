@@ -209,6 +209,16 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
         return sources;
     }
 
+    /** Back stops discovery without interrupting a still-playing source. */
+    public boolean cancelPendingSwitch() {
+        if (closed) return false;
+        if (recovery != null && (recovery.isRecovering() || sourceSwitch.isActive())) {
+            recovery.cancel(false);
+            return true;
+        }
+        return sources != null && sources.cancelAutoSelection();
+    }
+
     public VodSourceSwitchState sourceSwitch() { return sourceSwitch; }
 
     public Subscription observe(VodPlaybackObserver observer) {

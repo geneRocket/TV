@@ -44,8 +44,11 @@ public class QuickAdapter extends RecyclerView.Adapter<QuickAdapter.ViewHolder> 
         if (items == null || items.isEmpty()) return;
         List<Vod> added = filterNew(items);
         if (added.isEmpty()) return;
+        // Keep touch targets stable. Automatic selection ranks the full pool before polling.
+        added.sort(comparator);
+        int start = mItems.size();
         mItems.addAll(added);
-        refreshOrder(comparator);
+        notifyItemRangeInserted(start, added.size());
     }
 
     public void refreshOrder(Comparator<Vod> comparator) {

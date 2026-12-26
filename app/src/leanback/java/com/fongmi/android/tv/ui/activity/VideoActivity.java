@@ -318,6 +318,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public String expectedKeyword() { return Objects.toString(mBinding.part.getTag(), "").trim(); }
         @Override public String sourceSwitchKeyword() { return getSourceSwitchKeyword(); }
         @Override public boolean automatic() { return mSiteSearch.isAutomatic(); }
+        @Override public String currentSourceKey() { return getCurrentBrokenKey(); }
         @Override public String sourceKey(Vod vod) { return getSourceKey(vod); }
         @Override public void mergeCandidates(List<Vod> items, String token) { mergeQuickItems(items, token); }
         @Override public void cancelEmptyFallback() { mUiCallbacks.remove(mR4); }
@@ -361,7 +362,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
         @Override public boolean loading() { return mPlaybackFlow.sourceSwitch().isBusy(); }
         @Override public boolean hasPending() { return mSiteSearch.hasPending(); }
-        @Override public boolean shouldSelectFirst() { return mSiteSearch.shouldSelectFirst(); }
+        @Override public boolean shouldSelectFirst() { return mSiteSearch != null && mSiteSearch.isActive() && mSiteSearch.shouldSelectFirst(); }
         @Override public boolean switching() { return isSourceSwitching(); }
         @Override public boolean earlyThresholdReached() { return mSourceCandidates.shouldAutoFlush(); }
         @Override public void flushCandidates() { flushQuickItems(); }
@@ -426,7 +427,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             mPlayers.reset();
             clearDanmakuView();
-            showError(getString(expired ? R.string.play_recovery_expired : R.string.play_recovery_cancelled));
+            VideoActivity.this.showError(expired ? getString(R.string.play_recovery_expired) : "");
         }
         @Override public void retry() { onRefresh(); }
         @Override public void toggleDecode() { onDecode(false); }
@@ -932,7 +933,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             @Override
             public void onChildViewHolderSelected(@NonNull RecyclerView parent, @Nullable RecyclerView.ViewHolder child, int position, int subposition) {
                 mUiCallbacks.remove(mR8);
-                mUiCallbacks.post(mR8, 200);
+                if (parent.hasFocus()) mUiCallbacks.post(mR8, 200);
             }
         });
         getEpisodeView().addOnChildViewHolderSelectedListener(new OnChildViewHolderSelectedListener() {
@@ -1627,7 +1628,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void selectQuickSource(Vod item) {
-        if (item == null || (isSourceSwitching() && getSourceKey(item).equals(getCurrentBrokenKey()))) return;
+        if (item == null || getSourceKey(item).equals(getCurrentBrokenKey())) return;
         capturePlaybackPosition();
         takePlaybackControl();
         mPlaybackFlow.sources().select(item);
@@ -1635,8 +1636,9 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void onChange() {
         // Repeated OK presses must not restart discovery or skip an in-flight detail request.
-        if (isSourceLoading() || (mPlaybackFlow.sourceSwitch().isBusy() && mPlaybackFlow.state().getPhase().isLoading())
+        if (mPlaybackFlow.sourceSwitch().isBusy()
                 || (mSiteSearch.shouldSelectFirst() && mSiteSearch.hasPending())) return;
+        if (!isSourceSwitching()) takePlaybackControl();
         mPlaybackFlow.sources().recover();
     }
 
@@ -1930,6 +1932,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void showError(String text) {
         clearPlaybackTimeout();
+        mBinding.widget.text.setVisibility(TextUtils.isEmpty(text) ? View.GONE : View.VISIBLE);
         setVisibilityIfChanged(mBinding.widget.error, View.VISIBLE);
         setPlainTextIfChanged(mBinding.widget.text, text);
         hideProgress();
@@ -2556,7 +2559,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void onFlagSelected() {
         int position = mBinding.flag.getSelectedPosition();
         if (position < 0 || position >= mFlagAdapter.size()) return;
-        mPlaybackNavigation.switchFlag((Flag) mFlagAdapter.get(position), false);
+        Flag item = (Flag) mFlagAdapter.get(position);
+        if (mBinding.flag.hasFocus() && !item.isActivated()) switchManualFlag(item);
     }
 
     private void onFlagClick(Flag item) {
@@ -2564,8 +2568,15 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             if (!isFullscreen()) enterFullscreen();
             return;
         }
+        switchManualFlag(item);
+    }
+
+    private void switchManualFlag(Flag item) {
+        mUiCallbacks.remove(mR8);
+        Episode matched = mPage.chooseEpisode(item, getCurrentSwitchEpisode(), getEpisodePosition());
+        if (matched == null) return;
         takePlaybackControl();
-        mPlaybackNavigation.switchFlag(item, false);
+        if (mPlaybackNavigation.switchFlag(item, false, matched)) hidePreview();
     }
 
     private void onParseClick(Parse item) {
@@ -2635,6 +2646,15 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void syncQuickItems() {
         List<Vod> items = mSourceCandidates.sortedItems();
+        if (mBinding.quick.hasFocus()) {
+            // Keep existing remote targets in place while new search batches arrive.
+            Map<String, Integer> order = new HashMap<>();
+            for (int i = 0; i < mQuickAdapter.size(); i++) {
+                order.put(getSourceKey((Vod) mQuickAdapter.get(i)), i);
+            }
+            items.sort((a, b) -> Integer.compare(order.getOrDefault(getSourceKey(a), Integer.MAX_VALUE),
+                    order.getOrDefault(getSourceKey(b), Integer.MAX_VALUE)));
+        }
         mQuickAdapter.setItems(items, QUICK_DIFF);
         setVisibilityIfChanged(mBinding.quick, items.isEmpty() ? View.GONE : View.VISIBLE);
     }
@@ -2960,6 +2980,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void takePlaybackControl() {
+        mPlaybackFlow.sources().cancelAutoSelection();
         mSourceCandidates.clearBroken();
         mLineRecovery.reset();
         mPlaybackFlow.recovery().takeControl();
@@ -2974,6 +2995,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             hideCenter();
             return;
         }
+        if (mPlaybackFlow.cancelPendingSwitch()) return;
         if (isVisible(mBinding.control.getRoot())) {
             if (mBinding.control.actionLayout.back()) return;
             hideControl();

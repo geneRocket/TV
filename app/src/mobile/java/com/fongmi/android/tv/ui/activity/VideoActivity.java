@@ -546,7 +546,13 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     @Override
     @SuppressLint("ClickableViewAccessibility")
     protected void initEvent() {
-        mBinding.widget.error.setOnClickListener(view -> { takePlaybackControl(); retryPlayback(); });
+        mBinding.widget.error.setOnClickListener(view -> {
+            takePlaybackControl();
+            if (mFlagAdapter.isEmpty() || mEpisodeAdapter.isEmpty()) {
+                showProgress();
+                getDetail();
+            } else retryPlayback();
+        });
         mBinding.name.setOnClickListener(view -> onName());
         mBinding.more.setOnClickListener(view -> onMore());
         mBinding.actor.setOnClickListener(view -> onActor());
@@ -566,7 +572,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mBinding.control.prev.setOnClickListener(view -> checkPrev());
         mBinding.control.setting.setOnClickListener(view -> onSetting());
         mBinding.control.title.setOnLongClickListener(view -> onChange());
-        mBinding.control.right.back.setOnClickListener(view -> onFull());
+        mBinding.control.right.back.setOnClickListener(view -> { if (!mPlaybackFlow.cancelPendingSwitch()) onFull(); });
         mBinding.control.right.lock.setOnClickListener(view -> onLock());
         mBinding.control.right.rotate.setOnClickListener(view -> onRotate());
         mBinding.control.action.text.setOnClickListener(this::onTrack);
@@ -1049,8 +1055,9 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     @Override
     public void onItemClick(Flag item) {
         if (item == null || item.isActivated()) return;
+        String episode = getCurrentSwitchEpisode();
         takePlaybackControl();
-        switchFlag(item);
+        switchFlag(item, episode);
     }
 
     private boolean selectFlag(Flag item) {
@@ -1116,7 +1123,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     @Override
     public void onItemClick(Vod item) {
-        if (item == null || (isSourceSwitching() && getBrokenKey(item).equals(getBrokenKey()))) return;
+        if (item == null || getBrokenKey(item).equals(getBrokenKey())) return;
         capturePlaybackPosition();
         takePlaybackControl();
         mPlaybackFlow.sources().select(item);
@@ -1197,8 +1204,9 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private boolean onChange() {
-        if (isSourceLoading() || (mPlaybackFlow.sourceSwitch().isBusy() && mPlaybackFlow.state().getPhase().isLoading())
+        if (mPlaybackFlow.sourceSwitch().isBusy()
                 || (mSiteSearch.shouldSelectFirst() && mSiteSearch.hasPending())) return true;
+        if (!isSourceSwitching()) takePlaybackControl();
         checkSearch(true);
         return true;
     }
@@ -1507,6 +1515,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void showError(String text) {
         clearPlaybackTimeout();
+        mBinding.widget.text.setVisibility(TextUtils.isEmpty(text) ? View.GONE : View.VISIBLE);
         mBinding.widget.error.setVisibility(View.VISIBLE);
         mBinding.widget.text.setText(text);
         hideProgress();
@@ -1887,9 +1896,15 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             Notify.show(getString(R.string.play_recovery_running));
         }
         @Override public void capturePosition() { capturePlaybackPosition(); }
-        @Override public void cancelSourceWork() { mDetail.invalidate(); stopSearch(); clearSourceSwitch(); }
+        @Override public void cancelSourceWork() {
+            mDetail.invalidate();
+            stopSearch();
+            clearSourceSwitch();
+            mBinding.swipeLayout.setRefreshing(false);
+            mBinding.swipeLayout.setEnabled(true);
+        }
         @Override public void cancelled(boolean expired) {
-            showError(getString(expired ? R.string.play_recovery_expired : R.string.play_recovery_cancelled));
+            VideoActivity.this.showError(expired ? getString(R.string.play_recovery_expired) : "");
         }
         @Override public void retry() { retryPlayback(); }
         @Override public void toggleDecode() { onDecode(false); }
@@ -1986,6 +2001,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public String expectedKeyword() { return mSourceKeyword; }
         @Override public String sourceSwitchKeyword() { return mSourceKeyword; }
         @Override public boolean automatic() { return mSiteSearch.isAutomatic(); }
+        @Override public String currentSourceKey() { return getBrokenKey(); }
         @Override public String sourceKey(Vod vod) { return getBrokenKey(vod); }
         @Override public void mergeCandidates(List<Vod> items, String token) {
             mBinding.quick.setVisibility(View.VISIBLE);
@@ -2016,7 +2032,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
         @Override public boolean loading() { return mPlaybackFlow.sourceSwitch().isBusy(); }
         @Override public boolean hasPending() { return mSiteSearch.hasPending(); }
-        @Override public boolean shouldSelectFirst() { return mSiteSearch.shouldSelectFirst(); }
+        @Override public boolean shouldSelectFirst() { return mSiteSearch != null && mSiteSearch.isActive() && mSiteSearch.shouldSelectFirst(); }
         @Override public boolean switching() { return mPlaybackFlow.sourceSwitch().isActive(); }
         @Override public boolean earlyThresholdReached() { return mQuickAdapter.getItemCount() >= 3; }
         @Override public void flushCandidates() { }
@@ -2477,6 +2493,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void takePlaybackControl() {
+        mPlaybackFlow.sources().cancelAutoSelection();
         mBroken.clear();
         mLineRecovery.reset();
         mPlaybackFlow.recovery().takeControl();
@@ -2484,6 +2501,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     @Override
     public void onBackPressed() {
+        if (!isLock() && mPlaybackFlow.cancelPendingSwitch()) return;
         if (isVisible(mBinding.control.getRoot())) {
             if (mBinding.control.action.actionLayout.back()) return;
             hideControl();
