@@ -885,6 +885,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mBinding.control.volume.setOnClickListener(view -> VolumeDialog.create(this).show());
         mBinding.control.loudness.setOnClickListener(view -> LoudnessDialog.create(this).show());
         mBinding.control.audio.setOnClickListener(this::onTrack);
+        mBinding.control.actionLayout.setOnNavigate(this::setR1Callback);
         mBinding.control.video.setOnClickListener(this::onTrack);
         mBinding.control.speed.setUpListener(this::onSpeedAdd);
         mBinding.control.speed.setDownListener(this::onSpeedSub);
@@ -906,6 +907,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mBinding.control.danmu.setOnLongClickListener(view -> onDanmakuSource());
         mBinding.control.danmu.setUpListener(this::onDanmuAdd);
         mBinding.control.danmu.setDownListener(this::onDanmuSub);
+        mBinding.control.playToggle.setOnClickListener(view -> onKeyCenter());
         mBinding.control.next.setOnClickListener(view -> checkNext());
         mBinding.control.prev.setOnClickListener(view -> checkPrev());
         mBinding.control.episodes.setOnClickListener(view -> onEpisodes());
@@ -1888,7 +1890,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void onToggle() {
         if (isVisible(mBinding.control.getRoot())) hideControl();
-        else showControl(getFocus2());
+        else showControl();
     }
 
     private void setProgressVisible(boolean visible) {
@@ -1982,29 +1984,19 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         setCenterVisible(false);
     }
 
-    private void setControlNextFocus() {
-        int count = mBinding.control.actionLayout.getChildCount();
-        for(int i=0; i<count-1; i++) {
-            View btn = mBinding.control.actionLayout.getChildAt(i);
-            if (btn == null || !isVisible(btn) || !btn.isEnabled()) continue;
-            for(int j=i+1; j<count; j++) {
-                View next = mBinding.control.actionLayout.getChildAt(j);
-                if (next == null || !isVisible(next) || !next.isEnabled()) continue;
-                btn.setNextFocusRightId(next.getId());
-                next.setNextFocusLeftId(btn.getId());
-                break;
-            }
-        }
+    private void updatePlaybackButton() {
+        boolean playing = mPlaybackCoordinator.wantsPlayback() && mPlaybackFlow.state().getPhase() != VodPlaybackPhase.PAUSED;
+        mBinding.control.playToggle.setText(playing ? R.string.actions_pause : R.string.play);
     }
 
-    private void showControl(View view) {
+    private void showControl() {
         boolean changed = !isVisible(mBinding.control.getRoot());
         syncDanmuVisible();
         setVisibilityIfChanged(mBinding.control.danmu, View.VISIBLE);
         setVisibilityIfChanged(mBinding.control.getRoot(), View.VISIBLE);
         setEpisodeControlVisible(mEpisodeAdapter.size() > 1);
-        view.requestFocus();
-        setControlNextFocus();
+        updatePlaybackButton();
+        mBinding.control.actionLayout.focusAction(mFocus2);
         if (changed) showDisplayInfo();
         setR1Callback();
     }
@@ -2255,6 +2247,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void onPlaybackPhase(VodPlaybackPhase phase) {
         if (!isCurrentPlayer() || isBackground()) return;
+        if (isVisible(mBinding.control.getRoot())) updatePlaybackButton();
         switch (phase) {
             case RESOLVING:
             case PREPARING:
@@ -2671,16 +2664,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         return mFocus1 == null ? mBinding.video : mFocus1;
     }
 
-    private View getFocus2() {
-        if (mFocus2 != null && mFocus2 != mBinding.control.opening && mFocus2 != mBinding.control.ending && isVisible(mFocus2) && mFocus2.isEnabled()) return mFocus2;
-        int count = mBinding.control.actionLayout.getChildCount();
-        for (int i = 0; i < count; i++) {
-            View view = mBinding.control.actionLayout.getChildAt(i);
-            if (view != null && isVisible(view) && view.isEnabled()) return view;
-        }
-        return mBinding.video;
-    }
-
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         hasKeyEvent = true;
@@ -2974,6 +2957,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             return;
         }
         if (isVisible(mBinding.control.getRoot())) {
+            if (mBinding.control.actionLayout.back()) return;
             hideControl();
         } else if (isVisible(mBinding.widget.center)) {
             hideCenter();

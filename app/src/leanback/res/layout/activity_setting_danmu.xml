@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
+    android:background="@drawable/wall_readability"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
@@ -17,7 +18,7 @@
             android:id="@+id/danmuLoad"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/selector_item"
+            android:background="@drawable/settings_row"
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:orientation="horizontal">
@@ -35,7 +36,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="開" />
 
@@ -45,8 +46,8 @@
             android:id="@+id/danmuSpeed"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/tv_row_gap"
-            android:background="@drawable/selector_item"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/settings_row"
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:orientation="horizontal">
@@ -64,7 +65,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="慢" />
 
@@ -74,8 +75,8 @@
             android:id="@+id/danmuSize"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/tv_row_gap"
-            android:background="@drawable/selector_item"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/settings_row"
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:orientation="horizontal">
@@ -94,7 +95,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="end"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="1" />
 
@@ -112,8 +113,8 @@
             android:id="@+id/danmuLine"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/tv_row_gap"
-            android:background="@drawable/selector_item"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/settings_row"
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:orientation="horizontal">
@@ -132,7 +133,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="end"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="1" />
 
@@ -150,8 +151,8 @@
             android:id="@+id/danmuAlpha"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/tv_row_gap"
-            android:background="@drawable/selector_item"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/settings_row"
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:orientation="horizontal">
@@ -170,7 +171,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="end"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="80" />
 

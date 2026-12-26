@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="actions_media">Audio &amp; video</string>
+    <string name="actions_advanced">Advanced</string>
+    <string name="actions_pause">Pause</string>
+    <string name="actions_expand">Show advanced settings</string>
+    <string name="actions_collapse">Hide advanced settings</string>
+</resources>

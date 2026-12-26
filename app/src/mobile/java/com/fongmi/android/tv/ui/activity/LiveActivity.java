@@ -212,6 +212,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
         mBinding.control.right.rotate.setOnClickListener(view -> onRotate());
         mBinding.control.action.text.setOnClickListener(this::onTrack);
         mBinding.control.action.audio.setOnClickListener(this::onTrack);
+        mBinding.control.action.actionLayout.setOnNavigate(this::setR1Callback);
         mBinding.control.action.video.setOnClickListener(this::onTrack);
         mBinding.control.action.home.setOnClickListener(view -> onHome());
         mBinding.control.action.line.setOnClickListener(view -> onLine());
@@ -1335,6 +1336,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
     @Override
     public void onBackPressed() {
         if (isVisible(mBinding.control.getRoot())) {
+            if (mBinding.control.action.actionLayout.back()) return;
             hideControl();
         } else if (isVisible(mBinding.widget.info)) {
             hideInfo();

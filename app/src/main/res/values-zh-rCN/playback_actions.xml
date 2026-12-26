@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="actions_media">影音</string>
+    <string name="actions_advanced">高级</string>
+    <string name="actions_pause">暂停</string>
+    <string name="actions_expand">展开高级设置</string>
+    <string name="actions_collapse">收起高级设置</string>
+</resources>

@@ -202,6 +202,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
         mBinding.control.seek.setListener(mPlayers);
         mBinding.control.text.setOnClickListener(this::onTrack);
         mBinding.control.audio.setOnClickListener(this::onTrack);
+        mBinding.control.actionLayout.setOnNavigate(this::setR1Callback);
         mBinding.control.video.setOnClickListener(this::onTrack);
         mBinding.control.speed.setUpListener(this::onSpeedAdd);
         mBinding.control.speed.setDownListener(this::onSpeedSub);
@@ -582,11 +583,10 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
         setTextIfChanged(mBinding.widget.text, "");
     }
 
-    private void showControl(View view) {
+    private void showControl() {
         setVisibilityIfChanged(mBinding.control.getRoot(), View.VISIBLE);
         setVisibilityIfChanged(mBinding.widget.top, View.VISIBLE);
-        mUiCallbacks.post(view::requestFocus, 25);
-        view.requestFocus();
+        mBinding.control.actionLayout.focusAction(null);
         setR1Callback();
         hideInfo();
         hideEpg();
@@ -1179,7 +1179,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
 
     @Override
     public void onMenu() {
-        showControl(mBinding.control.player);
+        showControl();
     }
 
     @Override
@@ -1234,6 +1234,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     @Override
     public void onBackPressed() {
         if (isVisible(mBinding.control.getRoot())) {
+            if (mBinding.control.actionLayout.back()) return;
             hideControl();
         } else if (isVisible(mBinding.widget.bottom)) {
             hideInfo();

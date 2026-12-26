@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="actions_media">影音</string>
+    <string name="actions_advanced">進階</string>
+    <string name="actions_pause">暫停</string>
+    <string name="actions_expand">展開進階設定</string>
+    <string name="actions_collapse">收起進階設定</string>
+</resources>

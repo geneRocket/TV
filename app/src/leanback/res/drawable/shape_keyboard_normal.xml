@@ -2,7 +2,7 @@
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
 
-    <solid android:color="@color/media_tile" />
+    <solid android:color="@color/media_quiet" />
 
     <corners android:radius="@dimen/tv_card_radius" />
 

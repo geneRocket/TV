@@ -130,7 +130,7 @@ public class HomeFragment extends BaseFragment implements VodPresenter.OnClickLi
         selector.addPresenter(Integer.class, new HeaderPresenter());
         selector.addPresenter(String.class, new ProgressPresenter());
         selector.addPresenter(ListRow.class, new CustomRowPresenter(16), VodPresenter.class);
-        selector.addPresenter(ListRow.class, new CustomRowPresenter(22), FuncPresenter.class);
+        selector.addPresenter(ListRow.class, new CustomRowPresenter(22, androidx.leanback.widget.FocusHighlight.ZOOM_FACTOR_NONE), FuncPresenter.class);
         selector.addPresenter(ListRow.class, new CustomRowPresenter(16), HistoryPresenter.class);
         selector.addPresenter(ListRow.class, new CustomRowPresenter(16), KeepPresenter.class);
         mBinding.recycler.setHasFixedSize(true);

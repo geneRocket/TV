@@ -3,7 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="100dp"
     android:layout_height="100dp"
-    android:background="@drawable/selector_item"
+    android:background="@drawable/home_shortcut"
+    android:stateListAnimator="@animator/navigation_zoom"
+    android:paddingHorizontal="6dp"
     android:focusable="true"
     android:focusableInTouchMode="true"
     android:gravity="center"
@@ -11,17 +13,22 @@
 
     <ImageView
         android:id="@+id/icon"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:duplicateParentState="true"
+        android:tint="@color/navigation_ink"
         tools:src="@drawable/ic_home_vod" />
 
     <TextView
         android:id="@+id/text"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:textColor="@color/white"
-        android:textSize="18sp"
+        android:layout_marginTop="8dp"
+        android:duplicateParentState="true"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textColor="@color/navigation_ink"
+        android:textSize="@dimen/tv_body_text_size"
         tools:text="點播" />
 
 </LinearLayout>

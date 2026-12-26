@@ -12,4 +12,8 @@
     <color name="media_wash">#20808080</color>
     <color name="media_outline">#45FFFFFF</color>
     <color name="media_accent_dark">#242424</color>
+    <color name="media_quiet">#26121212</color>
+    <color name="media_row">#4D121212</color>
+    <color name="media_tab">#40FFFFFF</color>
+    <color name="media_paper">#F5F5F5</color>
 </resources>

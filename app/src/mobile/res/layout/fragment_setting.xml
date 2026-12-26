@@ -78,7 +78,7 @@
                     android:layout_weight="1"
                     android:minHeight="48dp"
                     android:gravity="center_vertical"
-                    android:background="@drawable/shape_item"
+                    android:background="@drawable/settings_row"
                     android:orientation="horizontal">
 
                     <TextView
@@ -107,7 +107,7 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:layout_marginEnd="12dp"
-                    android:background="@drawable/shape_item"
+                    android:background="@drawable/settings_row"
                     android:padding="12dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_setting_home" />
@@ -116,7 +116,7 @@
                     android:id="@+id/vodHistory"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:background="@drawable/shape_item"
+                    android:background="@drawable/settings_row"
                     android:padding="12dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_setting_history" />
@@ -126,7 +126,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="6dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -138,7 +138,7 @@
                     android:layout_weight="1"
                     android:minHeight="48dp"
                     android:gravity="center_vertical"
-                    android:background="@drawable/shape_item"
+                    android:background="@drawable/settings_row"
                     android:orientation="horizontal">
 
                     <TextView
@@ -167,7 +167,7 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:layout_marginEnd="12dp"
-                    android:background="@drawable/shape_item"
+                    android:background="@drawable/settings_row"
                     android:padding="12dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_setting_home" />
@@ -176,7 +176,7 @@
                     android:id="@+id/liveHistory"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:background="@drawable/shape_item"
+                    android:background="@drawable/settings_row"
                     android:padding="12dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_setting_history" />
@@ -186,7 +186,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="6dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -198,7 +198,7 @@
                     android:layout_weight="1"
                     android:minHeight="48dp"
                     android:gravity="center_vertical"
-                    android:background="@drawable/shape_item"
+                    android:background="@drawable/settings_row"
                     android:orientation="horizontal">
 
                     <TextView
@@ -227,7 +227,7 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:layout_marginEnd="12dp"
-                    android:background="@drawable/shape_item"
+                    android:background="@drawable/settings_row"
                     android:padding="12dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_setting_home" />
@@ -236,7 +236,7 @@
                     android:id="@+id/wallRefresh"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:background="@drawable/shape_item"
+                    android:background="@drawable/settings_row"
                     android:padding="12dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_setting_refresh" />
@@ -247,10 +247,10 @@
                 android:id="@+id/player"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="20dp"
                 android:minHeight="48dp"
                 android:gravity="center_vertical"
-                android:background="@drawable/shape_item"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -266,10 +266,10 @@
                 android:id="@+id/custom"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="6dp"
                 android:minHeight="48dp"
                 android:gravity="center_vertical"
-                android:background="@drawable/shape_item"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -285,10 +285,10 @@
                 android:id="@+id/doh"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="20dp"
                 android:minHeight="48dp"
                 android:gravity="center_vertical"
-                android:background="@drawable/shape_item"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -314,10 +314,10 @@
                 android:id="@+id/proxy"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="6dp"
                 android:minHeight="48dp"
                 android:gravity="center_vertical"
-                android:background="@drawable/shape_item"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -343,10 +343,10 @@
                 android:id="@+id/cache"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="20dp"
                 android:minHeight="48dp"
                 android:gravity="center_vertical"
-                android:background="@drawable/shape_item"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -372,10 +372,10 @@
                 android:id="@+id/backup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="6dp"
                 android:minHeight="48dp"
                 android:gravity="center_vertical"
-                android:background="@drawable/shape_item"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -401,10 +401,10 @@
                 android:id="@+id/restore"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="6dp"
                 android:minHeight="48dp"
                 android:gravity="center_vertical"
-                android:background="@drawable/shape_item"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -421,10 +421,10 @@
                 android:id="@+id/version"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="20dp"
                 android:minHeight="48dp"
                 android:gravity="center_vertical"
-                android:background="@drawable/shape_item"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -450,10 +450,10 @@
                 android:id="@+id/about"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="6dp"
                 android:minHeight="48dp"
                 android:gravity="center_vertical"
-                android:background="@drawable/shape_item"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView

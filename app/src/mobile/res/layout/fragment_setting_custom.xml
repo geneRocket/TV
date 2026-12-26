@@ -18,7 +18,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="6dp"
             android:layout_marginEnd="16dp"
             android:text="@string/setting_custom"
             android:textColor="@color/white"
@@ -48,7 +48,7 @@
                 android:id="@+id/size"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/shape_item"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -64,7 +64,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="16sp"
                     tools:text="Medium" />
 
@@ -74,8 +74,8 @@
                 android:id="@+id/speed"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:background="@drawable/shape_item"
+                android:layout_marginTop="20dp"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -91,7 +91,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="16sp"
                     tools:text="x1" />
 
@@ -101,8 +101,8 @@
                 android:id="@+id/incognito"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:background="@drawable/shape_item"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -118,7 +118,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="16sp"
                     tools:text="Off" />
 
@@ -128,8 +128,8 @@
                 android:id="@+id/aggregatedSearch"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:background="@drawable/shape_item"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -145,7 +145,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="16sp"
                     tools:text="開" />
 
@@ -155,8 +155,8 @@
                 android:id="@+id/homeDisplayName"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:background="@drawable/shape_item"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -172,7 +172,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="16sp"
                     tools:text="Off" />
 
@@ -184,8 +184,8 @@
                 android:id="@+id/siteSearch"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:background="@drawable/shape_item"
+                android:layout_marginTop="20dp"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -201,7 +201,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="16sp"
                     tools:text="Off" />
 
@@ -211,8 +211,8 @@
                 android:id="@+id/removeAd"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:background="@drawable/shape_item"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -228,7 +228,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="16sp"
                     tools:text="Off" />
 
@@ -238,8 +238,8 @@
                 android:id="@+id/language"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:background="@drawable/shape_item"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -254,7 +254,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="16sp"
                     tools:text="中文" />
             </LinearLayout>
@@ -264,8 +264,8 @@
                 android:id="@+id/configCache"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:background="@drawable/shape_item"
+                android:layout_marginTop="20dp"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView
@@ -281,7 +281,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/white"
+                    android:textColor="@color/media_muted"
                     android:textSize="16sp"
                     tools:text="關閉" />
 
@@ -291,8 +291,8 @@
                 android:id="@+id/reset"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:background="@drawable/shape_item"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/settings_row"
                 android:orientation="horizontal">
 
                 <TextView

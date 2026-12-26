@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
+    android:background="@drawable/wall_readability"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
@@ -25,7 +26,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="@dimen/tv_page_gap"
                 android:layout_weight="1"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:nextFocusLeft="@id/vodHistory"
@@ -60,7 +61,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="@dimen/tv_page_gap"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:padding="8dp"
@@ -72,7 +73,7 @@
                 android:id="@+id/vodHistory"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:padding="8dp"
@@ -86,7 +87,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/tv_row_gap"
+            android:layout_marginTop="6dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -96,7 +97,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="@dimen/tv_page_gap"
                 android:layout_weight="1"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:nextFocusLeft="@id/liveHistory"
@@ -132,7 +133,7 @@
                 android:layout_height="wrap_content"
                 android:contentDescription="@string/setting_live"
                 android:layout_marginEnd="@dimen/tv_page_gap"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:padding="8dp"
@@ -144,7 +145,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:contentDescription="@string/home_history"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:padding="8dp"
@@ -157,7 +158,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/tv_row_gap"
+            android:layout_marginTop="6dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -167,7 +168,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="@dimen/tv_page_gap"
                 android:layout_weight="1"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:nextFocusLeft="@id/wallRefresh"
@@ -204,7 +205,7 @@
                 android:layout_height="wrap_content"
                 android:contentDescription="@string/setting_wall"
                 android:layout_marginEnd="@dimen/tv_page_gap"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:nextFocusDown="@id/player"
@@ -217,7 +218,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:contentDescription="@string/setting_wall"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:nextFocusDown="@id/player"
@@ -231,7 +232,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/tv_row_gap"
+            android:layout_marginTop="20dp"
             android:baselineAligned="false"
             android:orientation="horizontal">
 
@@ -241,7 +242,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="@dimen/tv_page_gap"
                 android:layout_weight="1"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:orientation="horizontal">
@@ -261,7 +262,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:orientation="horizontal">
@@ -280,7 +281,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/tv_row_gap"
+            android:layout_marginTop="6dp"
             android:baselineAligned="false"
             android:orientation="horizontal">
 
@@ -290,7 +291,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="@dimen/tv_page_gap"
                 android:layout_weight="1"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:orientation="horizontal">
@@ -310,7 +311,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:orientation="horizontal">
@@ -339,7 +340,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/tv_row_gap"
+            android:layout_marginTop="20dp"
             android:baselineAligned="false"
             android:orientation="horizontal">
 
@@ -349,7 +350,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="@dimen/tv_page_gap"
                 android:layout_weight="1"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:orientation="horizontal">
@@ -378,7 +379,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:orientation="horizontal">
@@ -397,7 +398,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/tv_row_gap"
+            android:layout_marginTop="6dp"
             android:baselineAligned="false"
             android:orientation="horizontal">
 
@@ -407,7 +408,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="@dimen/tv_page_gap"
                 android:layout_weight="1"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:orientation="horizontal">
@@ -436,7 +437,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:orientation="horizontal">
@@ -464,7 +465,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/tv_row_gap"
+            android:layout_marginTop="20dp"
             android:baselineAligned="false"
             android:orientation="horizontal">
 
@@ -474,7 +475,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="@dimen/tv_page_gap"
                 android:layout_weight="1"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:orientation="horizontal">
@@ -503,7 +504,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:background="@drawable/selector_item"
+                android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:orientation="horizontal">

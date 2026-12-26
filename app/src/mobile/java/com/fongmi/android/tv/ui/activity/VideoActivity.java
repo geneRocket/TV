@@ -575,6 +575,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mBinding.control.right.rotate.setOnClickListener(view -> onRotate());
         mBinding.control.action.text.setOnClickListener(this::onTrack);
         mBinding.control.action.audio.setOnClickListener(this::onTrack);
+        mBinding.control.action.actionLayout.setOnNavigate(this::setR1Callback);
         mBinding.control.action.video.setOnClickListener(this::onTrack);
         mBinding.control.action.vodLine.setOnClickListener(view -> showLines());
         mBinding.control.action.seekTime.setOnClickListener(view -> mSeekTimeDialog.show(this, mPlayers, target -> {
@@ -2473,6 +2474,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     @Override
     public void onBackPressed() {
         if (isVisible(mBinding.control.getRoot())) {
+            if (mBinding.control.action.actionLayout.back()) return;
             hideControl();
         } else if (isFullscreen() && !isLock()) {
             exitFullscreen();

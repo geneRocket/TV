@@ -108,6 +108,11 @@ public class ControlDialog extends BaseDialog implements ParseAdapter.OnClickLis
 
     @Override
     protected void initEvent() {
+        binding.advancedToggle.setOnClickListener(v -> {
+            boolean expand = binding.advancedPanel.getVisibility() != View.VISIBLE;
+            binding.advancedPanel.setVisibility(expand ? View.VISIBLE : View.GONE);
+            binding.advancedToggle.setText(expand ? R.string.actions_collapse : R.string.actions_expand);
+        });
         binding.timer.setOnClickListener(this::onTimer);
         binding.speed.addOnChangeListener(this::setSpeed);
         for (TextView view : scales) view.setOnClickListener(this::setScale);
