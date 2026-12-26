@@ -53,6 +53,13 @@ public final class RecoveryWindow {
     /** A retained retry budget must not intercept Back once playback has succeeded. */
     public boolean isRecovering() { return phase == Phase.RECOVERING; }
 
+    /** Extends the deadline when advancing to a fresh parse, line, or source. */
+    public void extend() {
+        if (!isRecovering()) return;
+        scheduler.remove(timeout);
+        scheduler.post(timeout, DEFAULT_LIMIT_MS);
+    }
+
     public void cancel() {
         scheduler.remove(timeout);
         scheduler.remove(stable);
