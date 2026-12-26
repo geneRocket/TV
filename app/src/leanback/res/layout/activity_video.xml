@@ -105,7 +105,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/media_metadata"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_body_text_size"
                 tools:text="更新到第二季" />
         </LinearLayout>
@@ -126,7 +126,7 @@
                 android:layout_marginEnd="12dp"
                 android:ellipsize="end"
                 android:singleLine="true"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_body_text_size"
                 tools:text="站源：泥巴" />
 
@@ -138,7 +138,7 @@
                 android:layout_marginEnd="12dp"
                 android:ellipsize="end"
                 android:singleLine="true"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_body_text_size"
                 tools:text="年份：2022" />
 
@@ -150,7 +150,7 @@
                 android:layout_marginEnd="12dp"
                 android:ellipsize="end"
                 android:singleLine="true"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_body_text_size"
                 tools:text="地區：台灣" />
 
@@ -161,7 +161,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:singleLine="true"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_body_text_size"
                 tools:text="類型：科幻" />
 
@@ -176,7 +176,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:nextFocusDown="@id/actor"
-            android:textColor="@color/media_metadata"
+            android:textColor="@color/white"
             android:textSize="@dimen/tv_body_text_size"
             tools:text="導演：FongMi" />
 
@@ -190,7 +190,7 @@
             android:ellipsize="end"
             android:maxLines="2"
             android:nextFocusDown="@id/content"
-            android:textColor="@color/media_metadata"
+            android:textColor="@color/white"
             android:textSize="@dimen/tv_body_text_size"
             tools:text="演員：张若昀 / 李沁 / 陈道明 / 吴刚 / 郭麒麟 / 田雨 / 辛脂蕾 / 宋轶" />
 
@@ -205,7 +205,7 @@
             android:ellipsize="end"
             android:maxLines="3"
             android:nextFocusDown="@id/desc"
-            android:textColor="@color/media_muted"
+            android:textColor="@color/white"
             android:textSize="@dimen/tv_body_text_size"
             tools:text="簡介：该剧改编自猫腻同名小说，讲述了一个身世神秘的少年范闲，历经家族、江湖、庙堂的种种考验与锤炼，书写出一段不同寻常的人生传奇的故事。" />
 
