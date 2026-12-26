@@ -69,6 +69,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
 
     @Override public void pause() {
         requireActive();
+        if (!acceptsCallbacks()) return;
         playWhenReady = false;
         player.pause();
         if (phase == EnginePhase.READY || (phase == EnginePhase.BUFFERING && !pendingReady)) {

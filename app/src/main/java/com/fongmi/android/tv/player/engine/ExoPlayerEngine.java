@@ -208,6 +208,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
 
     @Override
     public void onMetadata(@NonNull Metadata metadata) {
+        if (!acceptsCallbacks()) return;
         List<MediaChapter> parsed = ChapterDetector.parseExoChapters(metadata, Math.max(0L, player.getDuration()));
         if (parsed.isEmpty()) return;
         if (chapters.isEmpty()) {

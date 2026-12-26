@@ -2460,8 +2460,11 @@ public final class M3u8AdFilter {
             if (droppedLeadingDiscontinuities > 0 && record.line.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE:")) {
                 int current = parseIntAfterColon(record.line);
                 if (current >= 0) {
-                    records.set(i, new Record(false, "#EXT-X-DISCONTINUITY-SEQUENCE:" + (current + droppedLeadingDiscontinuities),
-                            record.host, record.resolvedUri, record.tags, record.duration, record.adLikeUri, record.explicitAd, record.weakAdNumberUri));
+                    long updated = (long) current + droppedLeadingDiscontinuities;
+                    if (updated <= Integer.MAX_VALUE) {
+                        records.set(i, new Record(false, "#EXT-X-DISCONTINUITY-SEQUENCE:" + updated,
+                                record.host, record.resolvedUri, record.tags, record.duration, record.adLikeUri, record.explicitAd, record.weakAdNumberUri));
+                    }
                 }
             } else if (maxSegmentCeil > 0 && record.line.startsWith("#EXT-X-TARGETDURATION:")) {
                 int current = parseIntAfterColon(record.line);

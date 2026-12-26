@@ -154,7 +154,7 @@ public final class SwitchablePlayerSession implements PlayerSession {
                     && state.getPhase() != PlaybackPhase.ENDED) {
                 EngineSnapshot current = delegate.snapshot();
                 if (current != null && current.getSessionId() == state.getSessionId()) {
-                    position = current.getPosition();
+                    if (current.getPosition() >= 0) position = current.getPosition();
                     if (current.getDuration() >= 0) duration = current.getDuration();
                     speed = current.getSpeed();
                 }

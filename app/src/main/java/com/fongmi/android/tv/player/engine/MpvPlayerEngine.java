@@ -43,7 +43,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     private Listener listener;
     private volatile EngineRequest request;
     private EnginePhase phase = EnginePhase.IDLE;
-    private boolean released, attached, loadSubmitted, loaded, playWhenReady, loadedPlayWhenReady;
+    private boolean released, attached, loadSubmitted, fileStarted, loaded, playWhenReady, loadedPlayWhenReady;
     private double lastVolume = -1, lastThreshold = -1;
     private long subtitleDelayMs;
     private long pendingSeek = C.TIME_UNSET;
@@ -132,10 +132,12 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             } catch (RuntimeException ignored) {
             }
             main.post(refreshAudio);
-        } catch (RuntimeException error) {
-            Setting.removeAudioListener(onAudioSettingChanged);
-            unregisterVolumeReceiver();
-            mpv.destroy();
+        } catch (RuntimeException | LinkageError error) {
+            try {
+                release();
+            } catch (RuntimeException | LinkageError cleanup) {
+                error.addSuppressed(cleanup);
+            }
             throw error;
         }
     }
@@ -160,6 +162,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         this.listener = listener;
         this.phase = EnginePhase.PREPARING;
         this.loadSubmitted = false;
+        this.fileStarted = false;
         this.loaded = false;
         this.tracks = Collections.emptyList();
         this.chapterListJson = "";
@@ -206,9 +209,19 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         if (result < 0) { phase = EnginePhase.ERROR; emit(new IllegalStateException("mpv loadfile failed: " + result)); }
     }
 
-    @Override public void play() { requireActive(); playWhenReady = true; if (loaded) { mpv.setPropertyBoolean("pause", false); phase = properties.phase(true); emit(null); } }
+    @Override public void play() {
+        requireActive();
+        if (phase == EnginePhase.STOPPED || phase == EnginePhase.ENDED || phase == EnginePhase.ERROR) return;
+        playWhenReady = true;
+        if (loaded) {
+            mpv.setPropertyBoolean("pause", false);
+            phase = properties.phase(true);
+            emit(null);
+        }
+    }
     @Override public void pause() {
         requireActive();
+        if (phase == EnginePhase.STOPPED || phase == EnginePhase.ERROR) return;
         playWhenReady = false;
         if (!loaded || phase == EnginePhase.ENDED) return;
         mpv.setPropertyBoolean("pause", true);
@@ -229,6 +242,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         if (released) return;
         phase = EnginePhase.STOPPED;
         pendingSeek = C.TIME_UNSET;
+        fileStarted = false;
         loaded = false;
         mpv.command(new String[]{"stop"});
         if (bridge != null) { bridge.stop(); bridge = null; }
@@ -339,14 +353,20 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         attached = false;
     }
     @Override public void event(int eventId) {
-        if (eventId != MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED
+        if (eventId != MPVLib.MpvEvent.MPV_EVENT_START_FILE
+                && eventId != MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED
                 && eventId != MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART) return;
         final EngineRequest eventRequest = request;
         main.post(() -> {
             if (!accepts(eventRequest)) return;
+            if (eventId == MPVLib.MpvEvent.MPV_EVENT_START_FILE) {
+                fileStarted = true;
+                return;
+            }
             if (eventId == MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED) {
                 if (phase != EnginePhase.PREPARING) return;
                 addSubtitles(request);
+                fileStarted = true;
                 loaded = true;
                 readInitialProperties();
                 if (pendingSeek != C.TIME_UNSET) {
@@ -368,7 +388,10 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         main.post(() -> {
             if (!accepts(eventRequest)) return;
             if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_EOF && loaded) endPlayback();
-            else if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_ERROR) { phase = EnginePhase.ERROR; emit(new IllegalStateException("mpv playback failed: " + error)); }
+            else if (reason == MPVLib.MpvEndFileReason.MPV_END_FILE_REASON_ERROR && (fileStarted || loaded)) {
+                phase = EnginePhase.ERROR;
+                emit(new IllegalStateException("mpv playback failed: " + error));
+            }
         });
     }
     private boolean accepts(EngineRequest owner) {

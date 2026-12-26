@@ -53,6 +53,9 @@ final class MpvHttpBridge extends NanoHTTPD {
             okhttp3.HttpUrl url = okhttp3.HttpUrl.parse(target);
             if (url == null) return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Invalid URL");
             boolean isSameOrigin = sameOrigin(url, origin);
+            if (!isSameOrigin && isLocalOrLinkLocal(url) && origin != null && !isLocalOrLinkLocal(origin)) {
+                return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Blocked local target");
+            }
             Request.Builder builder = new Request.Builder().url(url);
             if (isHead) builder.head();
             for (Map.Entry<String, String> h : headers.entrySet()) {
@@ -65,7 +68,7 @@ final class MpvHttpBridge extends NanoHTTPD {
             if (range != null) builder.header("Range", range);
             Request request = builder.build();
             if (!isSubtitle || isSameOrigin) request = AuthInterceptor.apply(request, origin);
-            upstream = OkHttp.client().newCall(request).execute();
+            upstream = clientForRedirect(isSubtitle).newCall(request).execute();
             if (isHead) {
                 final int headCode = upstream.code();
                 Response.IStatus headStatus = Response.Status.lookup(headCode);
@@ -85,7 +88,7 @@ final class MpvHttpBridge extends NanoHTTPD {
                 if (upstream.code() == 206) {
                     upstream.close();
                     Request retry = builder.removeHeader("Range").build();
-                    upstream = OkHttp.client().newCall(AuthInterceptor.apply(retry, origin)).execute();
+                    upstream = clientForRedirect(isSubtitle).newCall(AuthInterceptor.apply(retry, origin)).execute();
                 }
                 range = null;
             }
@@ -134,9 +137,50 @@ final class MpvHttpBridge extends NanoHTTPD {
     static boolean shouldForwardHeader(String name, boolean sameOrigin, boolean isSubtitle) {
         if (name == null || name.isEmpty()) return false;
         if (name.equalsIgnoreCase("host") || name.equalsIgnoreCase("range")) return false;
-        if (!sameOrigin && (name.equalsIgnoreCase("authorization") || name.equalsIgnoreCase("cookie"))) return false;
-        if (isSubtitle && !sameOrigin && (name.equalsIgnoreCase("referer") || name.equalsIgnoreCase("origin"))) return false;
-        return true;
+        if (sameOrigin) return true;
+        if (!isSubtitle && (name.equalsIgnoreCase("referer") || name.equalsIgnoreCase("origin"))) return true;
+        return name.equalsIgnoreCase("user-agent")
+                || name.equalsIgnoreCase("accept")
+                || name.equalsIgnoreCase("accept-language")
+                || name.equalsIgnoreCase("accept-encoding")
+                || name.equalsIgnoreCase("if-none-match")
+                || name.equalsIgnoreCase("if-modified-since");
+    }
+
+    private okhttp3.OkHttpClient clientForRedirect(boolean isSubtitle) {
+        okhttp3.OkHttpClient base = OkHttp.client();
+        return base.newBuilder().addNetworkInterceptor(chain -> {
+            Request req = chain.request();
+            okhttp3.HttpUrl url = req.url();
+            boolean isSameOrigin = sameOrigin(url, origin);
+            if (!isSameOrigin && isLocalOrLinkLocal(url) && origin != null && !isLocalOrLinkLocal(origin)) {
+                throw new IOException("Blocked redirect to local address");
+            }
+            if (isSameOrigin) return chain.proceed(req);
+            Request.Builder sanitized = req.newBuilder();
+            for (String name : req.headers().names()) {
+                if (name.equalsIgnoreCase("host") || name.equalsIgnoreCase("range")
+                        || name.equalsIgnoreCase("connection") || name.equalsIgnoreCase("content-length")
+                        || name.equalsIgnoreCase("transfer-encoding")) continue;
+                if (!shouldForwardHeader(name, false, isSubtitle)) sanitized.removeHeader(name);
+            }
+            return chain.proceed(sanitized.build());
+        }).build();
+    }
+
+    static boolean isLocalOrLinkLocal(okhttp3.HttpUrl url) {
+        if (url == null) return false;
+        String host = url.host();
+        if (host == null || host.isEmpty()) return false;
+        String lower = host.toLowerCase(java.util.Locale.ROOT);
+        if ("localhost".equals(lower) || lower.endsWith(".localhost")) return true;
+        try {
+            for (java.net.InetAddress addr : java.net.InetAddress.getAllByName(host)) {
+                if (addr.isLoopbackAddress() || addr.isLinkLocalAddress() || addr.isAnyLocalAddress()) return true;
+            }
+        } catch (java.net.UnknownHostException ignored) {
+        }
+        return false;
     }
 
     private static boolean sameOrigin(okhttp3.HttpUrl a, okhttp3.HttpUrl b) {

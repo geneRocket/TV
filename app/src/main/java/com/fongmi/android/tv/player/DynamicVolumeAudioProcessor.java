@@ -31,12 +31,12 @@ public class DynamicVolumeAudioProcessor extends BaseAudioProcessor {
         if (registered) return;
         // The process-wide receiver must not retain a processor or its PCM buffers.
         try {
-            App.get().registerReceiver(new BroadcastReceiver() {
+            androidx.core.content.ContextCompat.registerReceiver(App.get(), new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context context, Intent intent) {
                     updateVolume();
                 }
-            }, new IntentFilter("android.media.VOLUME_CHANGED_ACTION"));
+            }, new IntentFilter("android.media.VOLUME_CHANGED_ACTION"), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
             registered = true;
         } catch (SecurityException error) {
             Log.w("DynamicVolume", "Volume broadcasts unavailable", error);

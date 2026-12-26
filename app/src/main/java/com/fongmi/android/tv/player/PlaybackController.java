@@ -944,6 +944,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
                 updateDanmuPlayingState();
                 break;
             case ENDED:
+                removeTimeoutCheck();
                 setPlayerState(Player.STATE_ENDED);
                 pauseDanmu();
                 setPlaybackState(PlaybackStateCompat.STATE_STOPPED);

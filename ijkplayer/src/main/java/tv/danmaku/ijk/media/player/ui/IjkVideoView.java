@@ -405,7 +405,7 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
 
     @Override
     public int getAudioSessionId() {
-        return mPlayer.getAudioSessionId();
+        return mPlayer == null ? 0 : mPlayer.getAudioSessionId();
     }
 
     public boolean haveTrack(int type) {
@@ -605,7 +605,7 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
     @Override
     public void onTimedText(IMediaPlayer mp, IjkTimedText text) {
         if (mp != mPlayer) return;
-        mSubtitleView.setCues(SubtitleParser.parse(text.getText()));
+        mSubtitleView.setCues(text == null ? Collections.emptyList() : SubtitleParser.parse(text.getText()));
     }
 
     @Override
