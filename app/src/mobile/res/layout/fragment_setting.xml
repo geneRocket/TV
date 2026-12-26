@@ -15,7 +15,9 @@
 
         <LinearLayout
             android:orientation="horizontal"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="6dp"
+            android:paddingEnd="4dp"
+            android:gravity="center_vertical"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
 
@@ -32,23 +34,15 @@
                 app:layout_scrollFlags="scroll|enterAlways" />
 
             <ImageView
+                style="@style/MediaToolbarAction"
+                android:contentDescription="@string/push"
                 android:id="@+id/transmit"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="12dp"
-                android:padding="7dp"
-                android:scaleType="fitCenter"
-                android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_action_upload" />
 
             <ImageView
+                style="@style/MediaToolbarAction"
+                android:contentDescription="@string/transmit_pull_restore"
                 android:id="@+id/pull"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="16dp"
-                android:padding="7dp"
-                android:scaleType="fitCenter"
-                android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_action_download" />
         </LinearLayout>
 
@@ -82,6 +76,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="12dp"
                     android:layout_weight="1"
+                    android:minHeight="48dp"
+                    android:gravity="center_vertical"
                     android:background="@drawable/shape_item"
                     android:orientation="horizontal">
 
@@ -140,6 +136,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="12dp"
                     android:layout_weight="1"
+                    android:minHeight="48dp"
+                    android:gravity="center_vertical"
                     android:background="@drawable/shape_item"
                     android:orientation="horizontal">
 
@@ -198,6 +196,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="12dp"
                     android:layout_weight="1"
+                    android:minHeight="48dp"
+                    android:gravity="center_vertical"
                     android:background="@drawable/shape_item"
                     android:orientation="horizontal">
 
@@ -248,6 +248,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:minHeight="48dp"
+                android:gravity="center_vertical"
                 android:background="@drawable/shape_item"
                 android:orientation="horizontal">
 
@@ -265,6 +267,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:minHeight="48dp"
+                android:gravity="center_vertical"
                 android:background="@drawable/shape_item"
                 android:orientation="horizontal">
 
@@ -282,6 +286,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:minHeight="48dp"
+                android:gravity="center_vertical"
                 android:background="@drawable/shape_item"
                 android:orientation="horizontal">
 
@@ -309,6 +315,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:minHeight="48dp"
+                android:gravity="center_vertical"
                 android:background="@drawable/shape_item"
                 android:orientation="horizontal">
 
@@ -336,6 +344,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:minHeight="48dp"
+                android:gravity="center_vertical"
                 android:background="@drawable/shape_item"
                 android:orientation="horizontal">
 
@@ -363,6 +373,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:minHeight="48dp"
+                android:gravity="center_vertical"
                 android:background="@drawable/shape_item"
                 android:orientation="horizontal">
 
@@ -390,6 +402,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:minHeight="48dp"
+                android:gravity="center_vertical"
                 android:background="@drawable/shape_item"
                 android:orientation="horizontal">
 
@@ -408,6 +422,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:minHeight="48dp"
+                android:gravity="center_vertical"
                 android:background="@drawable/shape_item"
                 android:orientation="horizontal">
 
@@ -435,6 +451,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:minHeight="48dp"
+                android:gravity="center_vertical"
                 android:background="@drawable/shape_item"
                 android:orientation="horizontal">
 

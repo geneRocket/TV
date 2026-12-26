@@ -1,4 +1,4 @@
-<resources xmlns:xliff="http://schemas.android.com/apk/res-auto">
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
 
     <!-- App -->
     <string name="app_keep">我的收藏</string>
@@ -60,4 +60,8 @@
         <item>画中画</item>
     </string-array>
 
+    <string name="toolbar_site">选择搜索站源</string>
+    <string name="toolbar_view">切换结果视图</string>
+    <string name="toolbar_sync">同步</string>
+    <string name="toolbar_delete">删除管理</string>
 </resources>

@@ -1,4 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools" xmlns:xliff="http://schemas.android.com/apk/res-auto" tools:ignore="MissingTranslation">
+<resources xmlns:tools="http://schemas.android.com/tools" xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2" tools:ignore="MissingTranslation">
 
     <!-- App -->
     <string name="app_keep">Keep</string>
@@ -60,4 +60,8 @@
         <item>PiP</item>
     </string-array>
 
+    <string name="toolbar_site">Choose search sources</string>
+    <string name="toolbar_view">Switch results view</string>
+    <string name="toolbar_sync">Sync</string>
+    <string name="toolbar_delete">Manage deletions</string>
 </resources>

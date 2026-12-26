@@ -11,7 +11,9 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_margin="16dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="4dp"
+        android:layout_marginVertical="6dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -20,7 +22,9 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:background="@null"
+            android:background="@drawable/shape_item"
+            android:minHeight="48dp"
+            android:paddingHorizontal="12dp"
             android:hint="@string/search_keyword"
             android:imeOptions="actionDone"
             android:inputType="textCapWords|textAutoCorrect|textAutoComplete"
@@ -28,22 +32,20 @@
             android:maxLength="255"
             android:singleLine="true"
             android:textColor="@color/white"
-            android:textColorHint="@color/white"
+            android:textColorHint="@color/media_muted"
             android:textCursorDrawable="@drawable/shape_cursor"
-            android:textSize="20sp" />
+            android:textSize="17sp" />
 
         <ImageView
+            style="@style/MediaToolbarAction"
+            android:contentDescription="@string/toolbar_site"
             android:id="@+id/site"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
             android:src="@drawable/ic_action_site" />
 
         <ImageView
+            style="@style/MediaToolbarAction"
+            android:contentDescription="@string/toolbar_view"
             android:id="@+id/view"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
             android:src="@drawable/ic_action_list"
             android:visibility="gone"
             tools:visibility="visible" />
