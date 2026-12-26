@@ -1380,7 +1380,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         int width = ResUtil.getScreenWidth() - ResUtil.dp2px(48);
         int columnWidth = (width - ((numColumns - 1) * ResUtil.dp2px(8))) / numColumns;
         int visibleRows = Math.min(rowNum, 6);
-        int height = ResUtil.dp2px(visibleRows * 48 + Math.max(visibleRows - 1, 0) * 8);
+        int height = ResUtil.dp2px(visibleRows * 40 + Math.max(visibleRows - 1, 0) * 8);
         ViewGroup.LayoutParams params = mBinding.episodeVert.getLayoutParams();
         int screenWidth = ResUtil.getScreenWidth();
         boolean changed = false;
