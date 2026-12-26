@@ -35,11 +35,17 @@ public final class TvVodPlaybackNavigation {
     }
 
     public boolean switchFlag(Flag flag, boolean notify) {
+        return switchFlag(flag, notify, null);
+    }
+
+    public boolean switchFlag(Flag flag, boolean notify, Episode matched) {
+        if (matched != null && !flag.getEpisodes().contains(matched)) return false;
         int episode = port.currentEpisodeIndex();
         port.capturePosition();
         if (!port.selectFlag(flag, notify)) return false;
         if (!port.isSourceSwitching()) port.keepCurrentPositionOnNextPlay();
-        port.playFlag(flag, episode);
+        if (matched == null) port.playFlag(flag, episode);
+        else switchEpisode(matched);
         return true;
     }
 

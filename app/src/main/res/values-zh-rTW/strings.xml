@@ -381,4 +381,10 @@
     <string name="seek_time">跳轉</string>
     <string name="seek_invalid">時間無效或超出片長</string>
     <string name="seek_unavailable">播放內容已切換或暫無時長</string>
+    <string name="vod_line">換線</string>
+    <string name="vod_line_only">本集暫無其他匹配線路</string>
+    <string name="vod_line_cooldown">冷卻約 %1$d 分鐘</string>
+    <string name="vod_line_failed">失敗 %1$d 次</string>
+    <string name="vod_line_cost">加權延遲 %1$d 毫秒</string>
+    <string name="vod_line_changed">播放內容已變化，請重新選擇線路</string>
 </resources>

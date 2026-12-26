@@ -253,6 +253,18 @@
                 android:textColor="@color/text"
                 android:textSize="@dimen/tv_button_text_size" />
 
+            <TextView
+                android:id="@+id/vodLine"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/selector_text"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:nextFocusDown="@id/timeBar"
+                android:text="@string/vod_line"
+                android:textColor="@color/text"
+                android:textSize="@dimen/tv_button_text_size" />
+
             <com.fongmi.android.tv.ui.custom.CustomUpDownView
                 android:id="@+id/speed"
                 android:layout_width="wrap_content"

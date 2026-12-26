@@ -404,4 +404,10 @@
     <string name="seek_time">Jump to time</string>
     <string name="seek_invalid">Invalid time</string>
     <string name="seek_unavailable">Playback changed or duration unavailable</string>
+    <string name="vod_line">Switch line</string>
+    <string name="vod_line_only">No other match for this episode</string>
+    <string name="vod_line_cooldown">Cooling down · %1$d min</string>
+    <string name="vod_line_failed">Failures · %1$d</string>
+    <string name="vod_line_cost">Weighted delay · %1$d ms</string>
+    <string name="vod_line_changed">Playback changed. Open the list again.</string>
 </resources>

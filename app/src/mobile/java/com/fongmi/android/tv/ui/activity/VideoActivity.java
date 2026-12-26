@@ -84,6 +84,7 @@ import com.fongmi.android.tv.model.SiteSearchSession;
 import com.fongmi.android.tv.player.IjkUtil;
 import com.fongmi.android.tv.ui.dialog.PlayerDialog;
 import com.fongmi.android.tv.ui.dialog.SeekTimeDialog;
+import com.fongmi.android.tv.ui.dialog.VodLineDialog;
 import com.fongmi.android.tv.utils.Downloader;
 import com.fongmi.android.tv.player.exo.ExoUtil;
 import com.fongmi.android.tv.player.PlaybackController;
@@ -189,6 +190,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private List<Dialog> mDialogs;
     private List<Danmaku> mDanmakus;
     private Set<String> mBroken;
+    private final VodLineDialog mLineDialog = new VodLineDialog();
     private final SeekTimeDialog mSeekTimeDialog = new SeekTimeDialog();
     private PlaybackController mPlayers;
     private VodPlaybackResolver mVodResolver;
@@ -570,6 +572,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mBinding.control.action.text.setOnClickListener(this::onTrack);
         mBinding.control.action.audio.setOnClickListener(this::onTrack);
         mBinding.control.action.video.setOnClickListener(this::onTrack);
+        mBinding.control.action.vodLine.setOnClickListener(view -> showLines());
         mBinding.control.action.seekTime.setOnClickListener(view -> mSeekTimeDialog.show(this, mPlayers, target -> {
             mSeekGesture.reset();
             mHealthTracker.onSeek();
@@ -2096,6 +2099,21 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         if (isSourceLoading()) mDetail.sourceTimedOut();
     }
 
+    private void showLines() {
+        String token = mDetail.token();
+        Flag current = getFlag();
+        String episode = getCurrentSwitchEpisode();
+        mLineDialog.show(this, getKey(), mPage.flags(), current, episode, target -> {
+            if (!TextUtils.equals(token, mDetail.token()) || current != getFlag()
+                    || !TextUtils.equals(episode, getCurrentSwitchEpisode())) {
+                Notify.show(R.string.vod_line_changed);
+                return;
+            }
+            takePlaybackControl();
+            if (switchFlag(target, episode)) Notify.show(getString(R.string.play_switch_flag, target.getShow()));
+        });
+    }
+
     private String getCurrentSwitchEpisode() {
         if (mPlaybackCoordinator != null && mPlaybackFlow.state().getEpisode() != null)
             return mPlaybackFlow.state().getEpisode().getName();
@@ -2465,6 +2483,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     @Override
     protected void onDestroy() {
+        mLineDialog.dismiss();
         mSeekTimeDialog.dismiss();
         mUiCallbacks.close();
         mArtwork.close();

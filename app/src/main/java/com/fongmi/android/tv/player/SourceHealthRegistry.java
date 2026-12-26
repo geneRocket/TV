@@ -202,13 +202,23 @@ public final class SourceHealthRegistry {
     }
 
     public boolean isFlagCircuitOpen(String siteKey, String flag) {
+        return flagCooldownMs(siteKey, flag) > 0;
+    }
+
+    /** Automatic selection waits for both the line and its last CDN to recover. */
+    public long flagCooldownMs(String siteKey, String flag) {
         String key = flagKey(siteKey, flag);
-        if (!key.isEmpty()) {
-            if (isCircuitOpen(key)) return true;
-            Entry entry = currentEntry(key);
-            if (entry != null && entry.lastHost != null && isCircuitOpen(entry.lastHost)) return true;
-        }
-        return false;
+        if (key.isEmpty()) return 0;
+        long now = System.currentTimeMillis();
+        Entry line = entries.get(key);
+        if (!isFresh(line, now)) return 0;
+        String host = line.lastHost;
+        return Math.max(remaining(line, now), host == null ? 0 : remaining(entries.get(host), now));
+    }
+
+    private static long remaining(Entry entry, long now) {
+        if (!isFresh(entry, now) || !isCircuitOpen(entry, now)) return 0;
+        return Math.max(0, Math.min(CIRCUIT_COOLDOWN_MS, CIRCUIT_COOLDOWN_MS - (now - entry.failedAt)));
     }
 
     public boolean hasHealthyFlag(String siteKey, List<Flag> flags) {
