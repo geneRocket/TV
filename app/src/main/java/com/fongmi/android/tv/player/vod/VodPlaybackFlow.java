@@ -231,7 +231,8 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
 
     static ErrorEvent toErrorEvent(Throwable error) {
         if (error == null || error instanceof java.util.concurrent.TimeoutException) return ErrorEvent.timeout();
-        if (error instanceof com.fongmi.android.tv.player.resolver.VodPlaybackResolver.ParseFailureException) return ErrorEvent.parse();
+        if (error instanceof com.fongmi.android.tv.player.resolver.VodPlaybackResolver.ParseFailureException
+                || error instanceof DefaultPlaybackItemFactory.BlockedMediaException) return ErrorEvent.parse();
         return ErrorEvent.extract(error.getMessage());
     }
 

@@ -14,6 +14,7 @@ public final class TvVodPlaybackNavigation {
         boolean selectFlag(Flag flag, boolean notify);
         boolean isSourceSwitching();
         void keepCurrentPositionOnNextPlay();
+        default void clearKeepCurrentPositionOnNextPlay() {}
         boolean playFlag(Flag flag, int preferredEpisode);
         void selectEpisode(Episode episode);
         boolean selectParse(Parse parse, boolean notify);
@@ -43,8 +44,13 @@ public final class TvVodPlaybackNavigation {
         int episode = port.currentEpisodeIndex();
         port.capturePosition();
         if (!port.selectFlag(flag, notify)) return false;
-        if (!port.isSourceSwitching()) port.keepCurrentPositionOnNextPlay();
-        if (matched == null) return port.playFlag(flag, episode);
+        boolean setKeep = !port.isSourceSwitching();
+        if (setKeep) port.keepCurrentPositionOnNextPlay();
+        if (matched == null) {
+            boolean started = port.playFlag(flag, episode);
+            if (!started && setKeep) port.clearKeepCurrentPositionOnNextPlay();
+            return started;
+        }
         switchEpisode(matched);
         return true;
     }

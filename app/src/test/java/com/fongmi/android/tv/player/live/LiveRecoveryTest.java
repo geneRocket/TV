@@ -1,0 +1,69 @@
+package com.fongmi.android.tv.player.live;
+
+import androidx.media3.common.PlaybackException;
+
+import com.fongmi.android.tv.bean.Channel;
+import com.fongmi.android.tv.event.ErrorEvent;
+import com.fongmi.android.tv.player.SourceHealthRegistry;
+
+import org.junit.Test;
+
+import java.util.Arrays;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public class LiveRecoveryTest {
+
+    @Test
+    public void parseAndFlagErrorsDoNotPenalizeLineOrHost() {
+        SourceHealthRegistry health = SourceHealthRegistry.get();
+        health.clear();
+        LiveRecovery recovery = new LiveRecovery();
+        Channel channel = new Channel();
+        String url = "https://live-parse.example/ch1.m3u8";
+        channel.setUrls(Arrays.asList(url));
+        assertTrue(recovery.beginChannel(channel, false));
+        recovery.load(channel, Runnable::run);
+
+        for (int i = 0; i < 3; i++) {
+            recovery.failed(ErrorEvent.parse());
+            recovery.failed(ErrorEvent.flag());
+        }
+
+        assertEquals(0, health.failures(url));
+        assertEquals(0, health.failures(SourceHealthRegistry.hostKey(url)));
+    }
+
+    @Test
+    public void badHttpStatusPenalizesLineWithoutPoisoningSharedHost() {
+        SourceHealthRegistry health = SourceHealthRegistry.get();
+        health.clear();
+        LiveRecovery recovery = new LiveRecovery();
+        Channel channel = new Channel();
+        String url = "https://live-shared.example/missing.m3u8";
+        channel.setUrls(Arrays.asList(url));
+        assertTrue(recovery.beginChannel(channel, false));
+        recovery.load(channel, Runnable::run);
+
+        ErrorEvent http404 = ErrorEvent.url(0, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS);
+        for (int i = 0; i < 3; i++) recovery.failed(http404);
+
+        assertTrue(health.isCircuitOpen(url));
+        assertFalse(health.isCircuitOpen(SourceHealthRegistry.hostKey(url)));
+    }
+
+    @Test
+    public void advanceSkipsDuplicateUrls() {
+        SourceHealthRegistry health = SourceHealthRegistry.get();
+        health.clear();
+        LiveRecovery recovery = new LiveRecovery();
+        Channel channel = new Channel();
+        channel.setUrls(Arrays.asList("https://dup.example/a.m3u8", "https://dup.example/a.m3u8", "https://dup.example/b.m3u8"));
+        channel.setLine(0);
+        assertTrue(recovery.advance(channel));
+        assertEquals(2, channel.getLine());
+        assertFalse(recovery.advance(channel));
+    }
+}

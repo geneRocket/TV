@@ -250,6 +250,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void capturePosition() { capturePlaybackPosition(); }
         @Override public boolean isSourceSwitching() { return VideoActivity.this.isSourceSwitching(); }
         @Override public void keepCurrentPositionOnNextPlay() { mPlaybackFlow.intent().keepCurrentPositionOnNextPlay(); }
+        @Override public void clearKeepCurrentPositionOnNextPlay() { mPlaybackFlow.intent().clear(); }
         @Override public boolean playFlag(Flag flag, int episode) { return VideoActivity.this.playFlag(flag, episode); }
 
         @Override public boolean selectFlag(Flag item, boolean notify) {
@@ -408,13 +409,14 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private final class RecoveryPort implements VodRecoveryFlow.Port {
         @Override public boolean mayRecover() { return isCurrentPlayer() && !isBackground(); }
         @Override public int playerType() { return mPlayers.getPlayer(); }
+        @Override public boolean allowPlayerSwitch() { return !mPlayers.hasDrm(); }
         @Override public void started() {
             Notify.show(getString(R.string.play_recovery_running));
         }
         @Override public void capturePosition() { capturePlaybackPosition(); }
         @Override public void cancelSourceWork() {
             mDetail.invalidate();
-            mPlaybackFlow.sources().stop();
+            mPlaybackFlow.sources().finish();
             clearSourceSwitch();
         }
         @Override public void cancelled() {
@@ -2496,13 +2498,18 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void onSourcesExhausted() {
         VodPlaybackPhase phase = mPlaybackFlow.state().getPhase();
+        if (phase == VodPlaybackPhase.READY || phase == VodPlaybackPhase.PAUSED) {
+            clearSourceSwitch();
+            mPlaybackFlow.sources().finish();
+            return;
+        }
+        boolean cancelled = mPlaybackFlow.recovery().phase() == com.fongmi.android.tv.player.RecoveryWindow.Phase.CANCELLED;
         if (mPlaybackFlow.recovery().isRecovering()) mPlaybackFlow.recovery().reset();
-        if (phase == VodPlaybackPhase.READY || phase == VodPlaybackPhase.PAUSED) return;
         mUiCallbacks.remove(mR4);
         if (!mSiteSearch.hasPending()) mAutoSearchExhausted = true;
         clearSourceSwitch();
         if (mEpisodeAdapter.size() == 0) mBinding.progressLayout.showEmpty();
-        showError(getString(R.string.play_switch_empty));
+        if (!cancelled) showError(getString(R.string.play_switch_empty));
     }
 
     private boolean advanceSourceSwitchCandidate() {
@@ -2617,8 +2624,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void markCurrentSourceBroken(ErrorEvent event) {
         if (event == null || (!event.isUrl() && !event.isExtract() && !event.isTimeout())) return;
         Flag flag = getFlag();
-        mHealthTracker.onFailure(event, getKey(), flag == null ? null : flag.getFlag(), mPlayers.getUrl(), mPage.flags());
-        skipCurrentSource();
+        String url = mPlaybackCoordinator == null ? null : mPlaybackCoordinator.currentMediaUrl();
+        mHealthTracker.onFailure(event, getKey(), flag == null ? null : flag.getFlag(), url, mPage.flags());
     }
 
     private String getCurrentBrokenKey() {

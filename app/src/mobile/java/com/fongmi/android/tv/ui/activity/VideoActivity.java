@@ -760,6 +760,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mViewModel.search().observe(this, this::setSearch);
         mViewModel.downloadResult().observe(this, this::setDownload);
         mViewModel.episode().observe(this, episode -> {
+            takePlaybackControl();
             onItemClick(episode);
             hideSheet();
         });
@@ -786,6 +787,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         getIntent().putExtra("pic", item.getVodPic());
         getIntent().putExtra("id", item.getVodId());
         getIntent().putExtra("name", item.getVodName());
+        mAutoSearchExhausted = false;
+        mHardcodedParse = false;
         mBinding.swipeLayout.setRefreshing(true);
         mBinding.swipeLayout.setEnabled(false);
         mBinding.scroll.scrollTo(0, 0);
@@ -824,8 +827,10 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             stopSearch();
             return;
         }
+        boolean cancelled = mPlaybackFlow.recovery().phase() == com.fongmi.android.tv.player.RecoveryWindow.Phase.CANCELLED;
         if (mPlaybackFlow.recovery().isRecovering()) mPlaybackFlow.recovery().reset();
         if (mEpisodeAdapter.isEmpty()) {
+            if (!mSiteSearch.hasPending()) mAutoSearchExhausted = true;
             showEmpty();
             return;
         }
@@ -834,7 +839,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         clearSourceSwitch();
         stopSearch();
         mBinding.swipeLayout.setEnabled(true);
-        showError(getString(R.string.detail_fallback_empty));
+        if (!cancelled) showError(getString(R.string.detail_fallback_empty));
     }
 
     private void showEmpty() {
@@ -1092,7 +1097,10 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         Episode episode = mPage.chooseEpisode(item, name, episodePosition);
         if (episode == null) return false;
         mPlaybackFlow.intent().keepCurrentPositionOnNextPlay();
-        if (!selectAndPlayEpisode(episode)) return false;
+        if (!selectAndPlayEpisode(episode)) {
+            mPlaybackFlow.intent().clear();
+            return false;
+        }
         hidePreview();
         return true;
     }
@@ -1146,6 +1154,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     @Override
     public void onItemClick(Parse item) {
+        if (item == null || item.isActivated()) return;
+        takePlaybackControl();
         setParse(item);
         onRefresh();
     }
@@ -1443,6 +1453,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void onSwipeRefresh() {
+        takePlaybackControl();
         if (mBinding.progressLayout.isEmpty()) getDetail();
         else onRefresh();
     }
@@ -1908,6 +1919,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private final class RecoveryPort implements VodRecoveryFlow.Port {
         @Override public boolean mayRecover() { return isCurrentPlayer() && !isRedirect() && (isForeground() || Setting.isBackgroundOn()); }
         @Override public int playerType() { return mPlayers.getPlayer(); }
+        @Override public boolean allowPlayerSwitch() { return !mPlayers.hasDrm(); }
         @Override public void started() {
             Notify.show(getString(R.string.play_recovery_running));
         }
@@ -1972,8 +1984,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void markBrokenCurrent(ErrorEvent event) {
         if (event == null || (!event.isUrl() && !event.isExtract() && !event.isTimeout())) return;
         Flag flag = getFlag();
-        mHealthTracker.onFailure(event, getKey(), flag == null ? null : flag.getFlag(), mPlayers.getUrl(), mPage.flags());
-        skipCurrentSource();
+        String url = mPlaybackCoordinator == null ? null : mPlaybackCoordinator.currentMediaUrl();
+        mHealthTracker.onFailure(event, getKey(), flag == null ? null : flag.getFlag(), url, mPage.flags());
     }
 
     private void skipCurrentSource() {

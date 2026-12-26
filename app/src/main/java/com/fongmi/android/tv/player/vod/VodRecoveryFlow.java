@@ -11,6 +11,7 @@ public final class VodRecoveryFlow implements AutoCloseable {
     public interface Port {
         boolean mayRecover();
         int playerType();
+        default boolean allowPlayerSwitch() { return true; }
         void started();
         void capturePosition();
         void cancelSourceWork();
@@ -74,7 +75,8 @@ public final class VodRecoveryFlow implements AutoCloseable {
         if (phase == VodPlaybackPhase.READY) {
             window.ready();
             if (readyAtMs < 0) readyAtMs = clock.getAsLong();
-        } else if (phase == VodPlaybackPhase.ERROR
+        } else if (phase == VodPlaybackPhase.BUFFERING
+                || phase == VodPlaybackPhase.ERROR
                 || phase == VodPlaybackPhase.STOPPED
                 || phase == VodPlaybackPhase.RESOLVING
                 || phase == VodPlaybackPhase.IDLE
@@ -93,7 +95,7 @@ public final class VodRecoveryFlow implements AutoCloseable {
         }
         readyAtMs = -1L;
         if (!active) port.started();
-        switch (policy.next(error, port.playerType() == PlayerType.EXO, port.playerType(), true, true)) {
+        switch (policy.next(error, port.playerType() == PlayerType.EXO, port.playerType(), true, port.allowPlayerSwitch())) {
             case RETRY: port.retry(); break;
             case TOGGLE_DECODE: port.toggleDecode(); break;
             case RELOAD_EXO: port.reloadExo(error); break;

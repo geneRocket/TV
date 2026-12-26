@@ -38,6 +38,7 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
         void ended();
         default void stablePlayback() {}
         default void userPlayback(boolean playing) {}
+        default boolean allowPlayerSwitch() { return true; }
     }
 
     private final Engine engine;
@@ -196,7 +197,7 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
             cancelStability();
             recovering = true;
             try {
-                switch (recovery.next(error, engine.getPlayer() == PlayerType.EXO, engine.getPlayer(), port.hasPlayableItem(), true)) {
+                switch (recovery.next(error, engine.getPlayer() == PlayerType.EXO, engine.getPlayer(), port.hasPlayableItem(), port.allowPlayerSwitch())) {
                     case RETRY: port.retry(); break;
                     case TOGGLE_DECODE: port.decode(false); break;
                     case RELOAD_EXO: port.reloadExo(error); break;

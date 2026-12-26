@@ -56,12 +56,17 @@ public final class DefaultPlaybackItemFactory implements PlaybackItemFactory {
         Map<String, String> headers = new LinkedHashMap<>(result.getHeaders());
         headers.putAll(tagHeaders.apply(rawUrl));
         String url = urlNormalizer.apply(rawUrl);
-        if (blockedUrl.test(url)) throw new IllegalArgumentException("Blocked media URL");
+        if (blockedUrl.test(url)) throw new BlockedMediaException("Blocked media URL");
         return new PlaybackItem(episode.getIdentity(), url, headerNormalizer.apply(headers), result.getFormat(),
                 result.getDrm(), subtitles(result.getSubs()), startPosition, false);
     }
 
     private List<Sub> subtitles(List<Sub> values) {
         return Sub.withSelected(values, selectedSubtitle.get());
+    }
+
+    /** Signals that a normalized URL was rejected by ad blocking rather than failing extraction. */
+    public static final class BlockedMediaException extends IllegalArgumentException {
+        public BlockedMediaException(String message) { super(message); }
     }
 }

@@ -961,6 +961,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
                 mPlayers.recoverExo(error);
             }
             @Override public void switchPlayer() { nextPlayer(); }
+            @Override public boolean allowPlayerSwitch() { return !mPlayers.hasDrm(); }
             @Override public void advance(ErrorEvent error) { onError(error); }
             @Override public void error(ErrorEvent error) { onErrorPlayer(error); }
             @Override public void ended() { if (mChannel != null) checkNext(); }
@@ -999,7 +1000,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
     }
 
     private void onError(ErrorEvent event) {
-        mLiveRecovery.failed();
+        mLiveRecovery.failed(event);
         if (Setting.isChange() && mChannel != null && mLiveRecovery.program() == null) {
             if (mLiveRecovery.advance(mChannel)) {
                 mPlayers.reset();
@@ -1016,13 +1017,35 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
         onErrorPlayer(event);
     }
 
+    private int recoverableChannelLimit() {
+        if (!Setting.isAcross()) return mGroup == null ? 0 : mGroup.getChannel().size();
+        int total = mGroup != null && mGroup.skip() ? mGroup.getChannel().size() : 0;
+        for (int i = 0; i < mGroupAdapter.getItemCount(); i++) {
+            Group group = mGroupAdapter.get(i);
+            if (group == null || group.skip() || group.isEmpty()) continue;
+            total += group.getChannel().size();
+        }
+        return total;
+    }
+
     private boolean nextRecoverableChannel() {
-        Group current = mGroup;
-        int limit = current == null ? 0 : current.getChannel().size();
+        Group previousGroup = mGroup;
+        int previousGroupPosition = previousGroup == null ? 0 : previousGroup.getPosition();
+        int previousGroupIndex = previousGroup == null ? -1 : mGroupAdapter.indexOf(previousGroup);
+        int limit = recoverableChannelLimit();
         Channel previous = mChannel;
         for (int i = 0; i < Math.max(1, limit); i++) {
             nextChannel();
             if (mChannel != previous) return true;
+        }
+        if (previousGroup != null) {
+            mGroup = previousGroup;
+            previousGroup.setPosition(previousGroupPosition);
+            if (previousGroupIndex >= 0 && mGroupAdapter.getPosition() != previousGroupIndex) {
+                mGroupAdapter.setSelected(previousGroupIndex);
+                mChannelAdapter.addAll(previousGroup.getChannel());
+                mChannelAdapter.setSelected(previousGroupPosition);
+            }
         }
         return false;
     }

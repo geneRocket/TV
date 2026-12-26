@@ -32,6 +32,28 @@ import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
 
 public class VodPlaybackCoordinatorTest {
+    @Test public void currentMediaUrlOnlyMatchesPreparedAttempt() {
+        ManualResolver resolver = new ManualResolver();
+        FakeEngine engine = new FakeEngine();
+        VodPlaybackCoordinator coordinator = coordinator(resolver, engine);
+        ManualScheduler scheduler = new ManualScheduler();
+        coordinator.configureTimeout(scheduler, 10_000);
+
+        coordinator.play(0, StartPolicy.FRESH);
+        org.junit.Assert.assertNull(coordinator.currentMediaUrl());
+        resolver.resolve(resolver.lastRequestId);
+        assertEquals("episode-1", coordinator.currentMediaUrl());
+
+        // A PREPARING timeout stops the engine, yet still attributes the hang to episode-1.
+        scheduler.task.run();
+        assertEquals(VodPlaybackPhase.ERROR, coordinator.state().getPhase());
+        assertEquals("episode-1", coordinator.currentMediaUrl());
+
+        // Moving to episode-2 clears attribution while resolving so episode-1 is never blamed.
+        coordinator.play(1, StartPolicy.FRESH);
+        org.junit.Assert.assertNull(coordinator.currentMediaUrl());
+    }
+
     @Test public void pausingDuringResolveKeepsTheOriginalDeadline() {
         ManualResolver resolver = new ManualResolver();
         VodPlaybackCoordinator coordinator = coordinator(resolver, new FakeEngine());

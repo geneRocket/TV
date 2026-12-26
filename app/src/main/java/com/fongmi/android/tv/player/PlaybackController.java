@@ -351,6 +351,14 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         setupEngine();
     }
 
+    public boolean hasDrm() {
+        if (drm != null) return true;
+        PlayerSession session = engines == null ? null : engines.session();
+        if (session == null) return false;
+        PlaybackItem item = session.state().getItem();
+        return item != null && item.getDrm() != null;
+    }
+
     public boolean ensureCompatiblePlayer(Drm drm) {
         if (drm == null || isExo()) return false;
         setPlayer(PlayerType.EXO);

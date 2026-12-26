@@ -99,12 +99,37 @@ public class VodRecoveryFlowTest {
         assertEquals(1, f.recovery.nextParseIndex(0, 2, i -> 1));
     }
 
+    @Test public void bufferingResetsSustainedReadyWindow() {
+        long[] now = {10_000L};
+        Fixture f = new Fixture(() -> now[0]);
+        f.recovery.recover(ErrorEvent.url(1));
+        f.recovery.onPhase(VodPlaybackPhase.READY);
+        now[0] += 10_000L;
+        f.recovery.onPhase(VodPlaybackPhase.BUFFERING);
+        now[0] += 30_000L;
+        f.calls.clear();
+        f.recovery.recover(ErrorEvent.url(1));
+        assertEquals(java.util.Arrays.asList("started", "switchPlayer"), f.calls);
+    }
+
+    @Test public void disallowedPlayerSwitchSkipsSwitchAndAdvances() {
+        Fixture f = new Fixture();
+        f.allowPlayerSwitch = false;
+        f.work = true;
+        f.recovery.recover(ErrorEvent.url(1));
+        f.calls.clear();
+        f.recovery.recover(ErrorEvent.url(1));
+        assertFalse(f.calls.contains("switchPlayer"));
+        assertTrue(f.calls.contains("stopWithError"));
+    }
+
     private static class Fixture {
         final TestVodFlow core = new TestVodFlow();
         final VodPlaybackCoordinator coordinator = core.coordinator;
         final Map<Runnable, Long> tasks = new LinkedHashMap<>();
         final List<String> calls = new ArrayList<>();
         boolean work;
+        boolean allowPlayerSwitch = true;
         final VodRecoveryFlow recovery;
 
         Fixture() {
@@ -118,6 +143,7 @@ public class VodRecoveryFlowTest {
                         if (method.getReturnType() == boolean.class) {
                             switch (method.getName()) {
                                 case "mayRecover": case "mayChangeSource": case "usesParse": return true;
+                                case "allowPlayerSwitch": return allowPlayerSwitch;
                                 case "hasRecoveryWork": return work;
                                 default: calls.add(method.getName()); return false;
                             }

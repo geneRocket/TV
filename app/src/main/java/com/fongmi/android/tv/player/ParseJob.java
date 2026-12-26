@@ -231,8 +231,21 @@ public class ParseJob implements ParseCallback {
     private void checkResult(Result result) {
         result.setHeader(App.gson().toJsonTree(mergeHeaders(parse.getHeaders(), result.getHeaders())));
         if (result.getUrl().isEmpty()) onParseError();
-        else if (result.getParse() == 1) startWeb(result.getHeaders(), UrlUtil.convert(result.getUrl().v()));
-        else onParseSuccess(result.getHeaders(), result.getUrl().v(), result.getJxFrom());
+        else if (result.getParse() == 1) {
+            extendWebTimeout();
+            startWeb(result.getHeaders(), UrlUtil.convert(result.getUrl().v()));
+        } else onParseSuccess(result.getHeaders(), result.getUrl().v(), result.getJxFrom());
+    }
+
+    private void extendWebTimeout() {
+        if (stopped || completed.get()) return;
+        clearTimeout();
+        timeout = () -> {
+            if (task != null) task.cancel(true);
+            cancelActiveCalls();
+            onParseError();
+        };
+        App.post(timeout, Constant.TIMEOUT_PARSE_WEB);
     }
 
     private void startWeb(List<Parse> items, String webUrl) {

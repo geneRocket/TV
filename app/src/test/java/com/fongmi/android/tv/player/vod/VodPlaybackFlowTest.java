@@ -52,6 +52,8 @@ public class VodPlaybackFlowTest {
                 VodPlaybackFlow.toErrorEvent(new java.util.concurrent.TimeoutException("Playback timed out")).getType());
         assertEquals(com.fongmi.android.tv.event.ErrorEvent.Type.PARSE,
                 VodPlaybackFlow.toErrorEvent(new com.fongmi.android.tv.player.resolver.VodPlaybackResolver.ParseFailureException("playback parse failed")).getType());
+        assertEquals(com.fongmi.android.tv.event.ErrorEvent.Type.PARSE,
+                VodPlaybackFlow.toErrorEvent(new DefaultPlaybackItemFactory.BlockedMediaException("Blocked media URL")).getType());
         assertEquals(com.fongmi.android.tv.event.ErrorEvent.Type.EXTRACT,
                 VodPlaybackFlow.toErrorEvent(new IllegalStateException("spider boom")).getType());
     }

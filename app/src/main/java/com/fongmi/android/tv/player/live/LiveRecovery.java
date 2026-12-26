@@ -108,18 +108,39 @@ public final class LiveRecovery {
     }
 
     public void failed() {
+        failed(null);
+    }
+
+    public void failed(com.fongmi.android.tv.event.ErrorEvent event) {
         started = 0;
         latency = -1;
         if (program != null || current.isEmpty()) return;
+        if (event != null && (event.getType() == com.fongmi.android.tv.event.ErrorEvent.Type.PARSE
+                || event.getType() == com.fongmi.android.tv.event.ErrorEvent.Type.FLAG)) {
+            return;
+        }
         health.recordFailure(current);
-        String host = SourceHealthRegistry.hostKey(current);
-        if (!host.isEmpty()) health.recordFailure(host);
+        boolean badHttp = event != null
+                && event.getCode() == androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS;
+        if (!badHttp) {
+            String host = SourceHealthRegistry.hostKey(current);
+            if (!host.isEmpty()) health.recordFailure(host);
+        }
     }
 
     public boolean advance(Channel channel) {
         attempted.add(channel.getLine());
         List<String> candidates = keys(channel);
-        for (int index : attempted) if (index >= 0 && index < candidates.size()) candidates.set(index, "");
+        Set<String> attemptedKeys = new HashSet<>();
+        for (int index : attempted) {
+            if (index >= 0 && index < candidates.size()) {
+                String k = candidates.get(index);
+                if (!k.isEmpty()) attemptedKeys.add(k);
+            }
+        }
+        for (int i = 0; i < candidates.size(); i++) {
+            if (attempted.contains(i) || attemptedKeys.contains(candidates.get(i))) candidates.set(i, "");
+        }
         int next = health.bestIndex(candidates, channel.getLine());
         if (candidates.isEmpty() || candidates.get(next).isEmpty()) return false;
         channel.setLine(next);

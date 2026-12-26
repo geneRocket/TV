@@ -33,6 +33,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     private long pendingRequestId;
     // Old engine events must not leave RESOLVING, even when reloading the same episode.
     private boolean acceptingSession;
+    private boolean attemptPrepared;
     private long opening;
     private boolean openingSuppressed;
     private boolean closed;
@@ -194,6 +195,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         pendingRequestId = currentRequest;
         parsing = false;
         acceptingSession = false;
+        attemptPrepared = false;
         cancelResolve();
         // Stop only after capturing progress and invalidating old callbacks. A
         // caller-side stop would discard live progress too early.
@@ -311,6 +313,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         }
         playbackAllowed = false;
         acceptingSession = false;
+        attemptPrepared = false;
         pendingRequestId = 0;
         cancelResolve();
         publish(new VodPlaybackState(VodPlaybackPhase.SUSPENDED, state.getEpisode(), state.getEpisodeIndex(),
@@ -389,6 +392,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         long stoppingRequest = ++requestId;
         pendingRequestId = 0;
         acceptingSession = false;
+        attemptPrepared = false;
         cancelResolve();
         clearPreservedPosition();
         try {
@@ -406,6 +410,15 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     }
 
     public synchronized long generation() { return requestId; }
+
+    /** Returns the prepared item URL for the current attempt, or null if resolution/prepare never started. */
+    public synchronized String currentMediaUrl() {
+        if (closed || !attemptPrepared || state.getEpisode() == null) return null;
+        PlaybackState playback = session.state();
+        if (playback == null || playback.getItem() == null) return null;
+        return state.getEpisode().getIdentity().equals(playback.getItem().getIdentity())
+                ? playback.getItem().getUrl() : null;
+    }
 
     public synchronized long currentPosition() {
         if (closed) return state.getPosition();
@@ -447,6 +460,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
             if (overrideFormat) item = item.withFormat(recoveryFormat);
             if (closed || expectedRequest != requestId) return;
             acceptingSession = true;
+            attemptPrepared = true;
             session.prepare(item);
             if (!closed && expectedRequest == requestId && restore) {
                 session.setSpeed(speed);
