@@ -137,6 +137,7 @@ public class MediaSourceFactory implements MediaSource.Factory {
         String userAgent = findHeader(headers, "User-Agent");
         if (userAgent != null) rtsp.setUserAgent(userAgent);
         MediaSource video = rtsp.createMediaSource(item);
+        if (item.localConfiguration == null) return video;
         List<MediaItem.SubtitleConfiguration> subtitles = item.localConfiguration.subtitleConfigurations;
         if (subtitles.isEmpty()) return video;
 

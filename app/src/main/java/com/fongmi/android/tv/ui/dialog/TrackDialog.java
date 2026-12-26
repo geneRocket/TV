@@ -188,11 +188,13 @@ public final class TrackDialog extends BaseDialog implements TrackAdapter.OnClic
     }
 
     private void addIjkTrack(List<Track> items) {
+        if (player.ijk() == null) return;
         int track = player.ijk().getSelectedTrack(type);
         List<ITrackInfo> trackInfos = player.ijk().getTrackInfo();
+        if (trackInfos == null) return;
         for (int i = 0; i < trackInfos.size(); i++) {
             ITrackInfo trackInfo = trackInfos.get(i);
-            if (trackInfo.getTrackType() != type) continue;
+            if (trackInfo == null || trackInfo.getTrackType() != type) continue;
             Track item = new Track(type, provider.getTrackName(trackInfo));
             item.setPlayer(player.getPlayer());
             item.setSelected(track == i);

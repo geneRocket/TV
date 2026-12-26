@@ -76,7 +76,8 @@ public class ExoUtil {
     }
 
     public static CaptionStyleCompat getCaptionStyle() {
-        return Setting.isCaption() ? CaptionStyleCompat.createFromCaptionStyle(((CaptioningManager) App.get().getSystemService(Context.CAPTIONING_SERVICE)).getUserStyle()) : new CaptionStyleCompat(Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null);
+        CaptioningManager manager = Setting.isCaption() ? (CaptioningManager) App.get().getSystemService(Context.CAPTIONING_SERVICE) : null;
+        return manager != null ? CaptionStyleCompat.createFromCaptionStyle(manager.getUserStyle()) : new CaptionStyleCompat(Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null);
     }
 
     public static boolean haveTrack(Tracks tracks, int type) {
@@ -197,7 +198,7 @@ public class ExoUtil {
     }
 
     private static void selectTrack(ExoPlayer player, int group, int track, List<Integer> trackIndices) {
-        if (group >= player.getCurrentTracks().getGroups().size()) return;
+        if (group < 0 || group >= player.getCurrentTracks().getGroups().size()) return;
         Tracks.Group trackGroup = player.getCurrentTracks().getGroups().get(group);
         for (int i = 0; i < trackGroup.length; i++) {
             if (i == track || trackGroup.isTrackSelected(i)) trackIndices.add(i);
@@ -205,7 +206,7 @@ public class ExoUtil {
     }
 
     private static void deselectTrack(ExoPlayer player, int group, int track, List<Integer> trackIndices) {
-        if (group >= player.getCurrentTracks().getGroups().size()) return;
+        if (group < 0 || group >= player.getCurrentTracks().getGroups().size()) return;
         Tracks.Group trackGroup = player.getCurrentTracks().getGroups().get(group);
         for (int i = 0; i < trackGroup.length; i++) {
             if (i != track && trackGroup.isTrackSelected(i)) trackIndices.add(i);
@@ -213,7 +214,7 @@ public class ExoUtil {
     }
 
     private static void setTrackParameters(ExoPlayer player, int group, List<Integer> trackIndices) {
-        if (group >= player.getCurrentTracks().getGroups().size()) return;
+        if (group < 0 || group >= player.getCurrentTracks().getGroups().size()) return;
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setOverrideForType(new TrackSelectionOverride(player.getCurrentTracks().getGroups().get(group).getMediaTrackGroup(), trackIndices)).build());
     }
 }

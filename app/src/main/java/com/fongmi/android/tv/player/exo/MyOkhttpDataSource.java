@@ -289,6 +289,7 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
             }
             responseByteStream = responseBody.byteStream();
         } catch (IOException e) {
+            closeConnectionQuietly();
             throw HttpDataSourceException.createForIOException(
                     e, dataSpec, HttpDataSourceException.TYPE_OPEN);
         } finally {
@@ -347,7 +348,8 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
             if (bodyBytes != null) {
                 byte[] filtered = filterM3u8Safely(bodyBytes, finalUrl);
                 if (filtered == bodyBytes) {
-                    // Filtering consumed the response stream, so replay an unchanged playlist too.
+                    // Filtering consumed the response stream, so release the body and replay the buffered playlist.
+                    responseBody.close();
                     responseByteStream = new ByteArrayInputStream(bodyBytes);
                 } else {
                     responseBody.close();
