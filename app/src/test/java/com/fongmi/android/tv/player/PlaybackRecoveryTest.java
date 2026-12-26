@@ -54,4 +54,12 @@ public class PlaybackRecoveryTest {
         ErrorEvent error = new ErrorEvent(ErrorEvent.Type.URL, 0, 3002);
         assertEquals(PlaybackRecovery.Action.ADVANCE, recovery.next(error, true, PlayerType.EXO, true, true));
     }
+
+    @Test public void advancesPastTwentyErrorsWithoutGlobalBudgetCap() {
+        PlaybackRecovery recovery = new PlaybackRecovery();
+        ErrorEvent error = new ErrorEvent(ErrorEvent.Type.URL, 0, 3002);
+        for (int i = 0; i < 30; i++) {
+            assertEquals(PlaybackRecovery.Action.ADVANCE, recovery.next(error, true, PlayerType.EXO, true, true));
+        }
+    }
 }

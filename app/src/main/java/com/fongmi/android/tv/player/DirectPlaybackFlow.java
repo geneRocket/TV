@@ -202,7 +202,6 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
                     case RELOAD_EXO: port.reloadExo(error); break;
                     case SWITCH_PLAYER: port.switchPlayer(); break;
                     case ADVANCE: port.advance(error); break;
-                    case STOP: port.error(error); break;
                 }
             } finally { recovering = false; }
         });

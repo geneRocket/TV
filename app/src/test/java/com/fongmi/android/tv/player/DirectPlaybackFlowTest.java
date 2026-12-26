@@ -207,11 +207,11 @@ public class DirectPlaybackFlowTest {
         assertEquals(2, f.retries);
     }
 
-    @Test public void automaticSourceAdvanceDoesNotResetGlobalErrorBudget() {
+    @Test public void automaticSourceAdvanceContinuesWithoutGlobalErrorBudget() {
         Fixture f = new Fixture();
         for (int i = 0; i < 21; i++) f.flow.onError(ErrorEvent.url(0));
-        assertEquals(20, f.advances);
-        assertEquals(1, f.errors);
+        assertEquals(21, f.advances);
+        assertEquals(0, f.errors);
     }
 
     @Test public void manualSourceSelectionStartsNewBudgetAndPlaybackIntent() {

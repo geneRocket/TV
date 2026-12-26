@@ -9,7 +9,6 @@ import java.util.Set;
 
 public final class PlaybackRecovery {
 
-    private static final int MAX_ERRORS = 20;
     private static final int MAX_PLAYER_SWITCHES = 2;
 
     public enum Action {
@@ -17,11 +16,9 @@ public final class PlaybackRecovery {
         TOGGLE_DECODE,
         RELOAD_EXO,
         SWITCH_PLAYER,
-        ADVANCE,
-        STOP
+        ADVANCE
     }
 
-    private int errors;
     private int retryAttempts;
     private int playerSwitches;
     private final Set<Integer> attemptedPlayers = new HashSet<>();
@@ -40,10 +37,6 @@ public final class PlaybackRecovery {
     }
 
     public Action next(ErrorEvent error, boolean exo, int player, boolean hasPlayableItem, boolean allowPlayerSwitch) {
-        if (++errors > MAX_ERRORS) {
-            reset();
-            return Action.STOP;
-        }
         attemptedPlayers.add(player);
         if (++retryAttempts <= Math.max(error.getRetry(), 0)) {
             if (error.isDecode() && exo && !decodeToggled) {
@@ -80,7 +73,6 @@ public final class PlaybackRecovery {
     }
 
     public void reset() {
-        errors = 0;
         retryAttempts = 0;
         playerSwitches = 0;
         attemptedPlayers.clear();

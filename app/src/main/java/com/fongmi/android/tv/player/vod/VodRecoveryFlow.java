@@ -90,11 +90,6 @@ public final class VodRecoveryFlow implements AutoCloseable {
                     port.showError(error);
                 }
                 break;
-            case STOP:
-                window.cancel();
-                if (port.isSourceSwitching()) port.cancelSourceWork();
-                port.stopWithError(error, false);
-                break;
         }
     }
 
