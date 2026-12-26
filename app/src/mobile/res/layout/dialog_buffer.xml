@@ -15,6 +15,6 @@
         android:stepSize="1"
         android:valueFrom="1"
         android:valueTo="15"
-        app:trackColorInactive="@color/blue_50" />
+        app:trackColorInactive="?android:attr/colorControlHighlight" />
 
 </LinearLayout>

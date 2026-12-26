@@ -47,7 +47,7 @@
             android:paddingTop="4dp"
             android:paddingBottom="8dp"
             android:text="@string/setting_choose"
-            android:textColor="@color/blue_500"
+            android:textColor="?android:attr/textColorPrimary"
             android:textSize="14sp" />
     </LinearLayout>
 
@@ -86,7 +86,7 @@
                 android:stepSize="1"
                 android:valueFrom="0"
                 android:valueTo="3"
-                app:trackColorInactive="@color/blue_50" />
+                app:trackColorInactive="?android:attr/colorControlHighlight" />
 
             <TextView
                 android:id="@+id/speedText"
@@ -123,7 +123,7 @@
                 android:stepSize="0.1"
                 android:valueFrom="0.6"
                 android:valueTo="2"
-                app:trackColorInactive="@color/blue_50" />
+                app:trackColorInactive="?android:attr/colorControlHighlight" />
 
             <TextView
                 android:id="@+id/sizeText"
@@ -160,7 +160,7 @@
                 android:stepSize="1"
                 android:valueFrom="1"
                 android:valueTo="15"
-                app:trackColorInactive="@color/blue_50" />
+                app:trackColorInactive="?android:attr/colorControlHighlight" />
 
             <TextView
                 android:id="@+id/lineText"
@@ -197,7 +197,7 @@
                 android:stepSize="5"
                 android:valueFrom="10"
                 android:valueTo="100"
-                app:trackColorInactive="@color/blue_50" />
+                app:trackColorInactive="?android:attr/colorControlHighlight" />
 
             <TextView
                 android:id="@+id/alphaText"
