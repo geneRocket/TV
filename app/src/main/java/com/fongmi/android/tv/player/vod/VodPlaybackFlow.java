@@ -71,7 +71,6 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
                 if (recovery != null) recovery.onPhase(value.getPhase());
                 if (value.getPhase() == VodPlaybackPhase.READY) {
                     sourceSwitch.clear();
-                    if (sources != null) sources.finish();
                 }
                 for (VodPlaybackObserver observer : new LinkedHashSet<>(observers)) {
                     if (closed || generation != coordinator.generation()) break;

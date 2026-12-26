@@ -2268,9 +2268,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void renderPlayback(VodPlaybackState state) {
         updateRecommendationReadiness();
-        if (state.getPhase() == VodPlaybackPhase.RESOLVING || state.getPhase() == VodPlaybackPhase.BUFFERING) {
-            if (mSiteSearch != null) mSiteSearch.cancel();
-        }
         if (!isCurrentPlayer() || isBackground()) return;
         boolean commitHistory = canCommitCurrentHistory();
         if (commitHistory) mHistoryController.updateFields(mPage.history(), state.getPosition(), state.getDuration());
