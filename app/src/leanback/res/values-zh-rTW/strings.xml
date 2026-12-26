@@ -24,4 +24,15 @@
     <string name="push_clip">推送剪貼簿內容</string>
     <string name="push_info">使用手機掃描 QR Code，或於瀏覽器輸入網址\n<xliff:g name="name">%s</xliff:g></string>
 
+    <string name="tv_action_vod_home">選擇點播來源</string>
+    <string name="tv_action_vod_history">點播接口歷史</string>
+    <string name="tv_action_live_home">選擇直播來源</string>
+    <string name="tv_action_live_history">直播接口歷史</string>
+    <string name="tv_action_wall_default">切換內建桌布</string>
+    <string name="tv_action_wall_refresh">重新整理桌布</string>
+    <string name="tv_action_delete">刪除這筆接口記錄</string>
+    <string name="tv_action_select">全選來源</string>
+    <string name="tv_action_cancel">取消全選</string>
+    <string name="tv_action_mode">切換清單或格狀檢視</string>
+
 </resources>

@@ -568,6 +568,7 @@
                     android:id="@+id/cacheDirText"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:ellipsize="middle"
                     android:gravity="end"
                     android:textColor="@color/media_muted"
                     android:textSize="@dimen/tv_setting_text_size"

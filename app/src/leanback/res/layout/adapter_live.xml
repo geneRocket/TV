@@ -12,6 +12,7 @@
         android:id="@+id/text"
         android:layout_width="0dp"
         android:layout_height="48dp"
+        android:foreground="@drawable/active_indicator"
         android:layout_weight="1"
         android:background="@drawable/selector_text"
         android:ellipsize="marquee"

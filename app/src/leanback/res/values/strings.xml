@@ -24,4 +24,15 @@
     <string name="push_clip">Push clipboard content</string>
     <string name="push_info">Scan QR Code or enter the URL in browser\n<xliff:g name="name">%s</xliff:g></string>
 
+    <string name="tv_action_vod_home">Choose a video source</string>
+    <string name="tv_action_vod_history">Video configuration history</string>
+    <string name="tv_action_live_home">Choose a live TV source</string>
+    <string name="tv_action_live_history">Live TV configuration history</string>
+    <string name="tv_action_wall_default">Next built-in wallpaper</string>
+    <string name="tv_action_wall_refresh">Refresh wallpaper</string>
+    <string name="tv_action_delete">Delete this configuration</string>
+    <string name="tv_action_select">Select all sources</string>
+    <string name="tv_action_cancel">Deselect all sources</string>
+    <string name="tv_action_mode">Switch between list and grid</string>
+
 </resources>

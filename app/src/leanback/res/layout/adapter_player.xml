@@ -4,6 +4,7 @@
     android:id="@+id/text"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:foreground="@drawable/active_indicator"
     android:background="@drawable/selector_item"
     android:ellipsize="marquee"
     android:focusable="true"

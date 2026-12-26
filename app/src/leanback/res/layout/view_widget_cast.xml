@@ -65,6 +65,7 @@
         android:id="@+id/progress"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
         android:layout_gravity="center"
         android:orientation="vertical">
 
@@ -74,6 +75,7 @@
             android:id="@+id/traffic"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
             android:layout_marginTop="8dp"
             android:textColor="@color/white"
             android:textSize="16sp"

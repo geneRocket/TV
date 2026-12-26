@@ -60,7 +60,7 @@
             android:id="@+id/select"
             android:layout_width="@dimen/tv_keyboard_key_size"
             android:layout_height="@dimen/tv_keyboard_key_size"
-            android:contentDescription="@string/dialog_positive"
+            android:contentDescription="@string/tv_action_select"
             android:layout_marginTop="16dp"
             android:background="@drawable/selector_text"
             android:focusable="true"
@@ -75,7 +75,7 @@
             android:id="@+id/cancel"
             android:layout_width="@dimen/tv_keyboard_key_size"
             android:layout_height="@dimen/tv_keyboard_key_size"
-            android:contentDescription="@string/dialog_negative"
+            android:contentDescription="@string/tv_action_cancel"
             android:layout_marginTop="16dp"
             android:background="@drawable/selector_text"
             android:focusable="true"
@@ -97,7 +97,7 @@
             android:nextFocusUp="@id/cancel"
             android:nextFocusDown="@id/mode"
             android:padding="8dp"
-            android:contentDescription="@null"
+            android:contentDescription="@string/tv_action_mode"
             tools:src="@drawable/ic_site_list" />
 
     </LinearLayout>

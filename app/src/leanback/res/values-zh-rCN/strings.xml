@@ -24,4 +24,15 @@
     <string name="push_clip">推送剪贴板内容</string>
     <string name="push_info">使用手机扫描二维码，或于浏览器访问地址\n<xliff:g name="name">%s</xliff:g></string>
 
+    <string name="tv_action_vod_home">选择点播源</string>
+    <string name="tv_action_vod_history">点播接口历史</string>
+    <string name="tv_action_live_home">选择直播源</string>
+    <string name="tv_action_live_history">直播接口历史</string>
+    <string name="tv_action_wall_default">切换内置壁纸</string>
+    <string name="tv_action_wall_refresh">刷新壁纸</string>
+    <string name="tv_action_delete">删除这条接口记录</string>
+    <string name="tv_action_select">全选来源</string>
+    <string name="tv_action_cancel">取消全选</string>
+    <string name="tv_action_mode">切换列表或网格视图</string>
+
 </resources>

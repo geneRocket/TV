@@ -66,7 +66,7 @@
                 android:padding="8dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_setting_home"
-                android:contentDescription="@null" />
+                android:contentDescription="@string/tv_action_vod_home" />
 
             <ImageView
                 android:id="@+id/vodHistory"
@@ -78,7 +78,7 @@
                 android:padding="8dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_setting_history"
-                android:contentDescription="@null"
+                android:contentDescription="@string/tv_action_vod_history"
                 android:nextFocusRight="@id/vod" />
 
         </LinearLayout>
@@ -130,7 +130,7 @@
                 android:id="@+id/liveHome"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:contentDescription="@string/setting_live"
+                android:contentDescription="@string/tv_action_live_home"
                 android:layout_marginEnd="@dimen/tv_page_gap"
                 android:background="@drawable/settings_row"
                 android:focusable="true"
@@ -143,7 +143,7 @@
                 android:id="@+id/liveHistory"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:contentDescription="@string/home_history"
+                android:contentDescription="@string/tv_action_live_history"
                 android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
@@ -202,7 +202,7 @@
                 android:id="@+id/wallDefault"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:contentDescription="@string/setting_wall"
+                android:contentDescription="@string/tv_action_wall_default"
                 android:layout_marginEnd="@dimen/tv_page_gap"
                 android:background="@drawable/settings_row"
                 android:focusable="true"
@@ -216,7 +216,7 @@
                 android:id="@+id/wallRefresh"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:contentDescription="@string/setting_wall"
+                android:contentDescription="@string/tv_action_wall_refresh"
                 android:background="@drawable/settings_row"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
@@ -453,6 +453,8 @@
                     android:id="@+id/dohText"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:ellipsize="middle"
+                    android:singleLine="true"
                     android:gravity="end"
                     android:textColor="@color/media_muted"
                     android:textSize="@dimen/tv_setting_text_size"
