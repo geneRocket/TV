@@ -108,7 +108,7 @@ public final class TaskScope implements AutoCloseable {
     private <T> void timeout(Entry<T> entry) {
         if (!completeWork(entry)) return;
         cancelFuture(entry.future);
-        if (entry.cancelHook != null) runHook(entry.cancelHook);
+        runCancelHook(entry);
         try {
             dispatch(entry, entry.fallback.apply(new TimeoutException()));
         } catch (Throwable error) {
@@ -186,7 +186,9 @@ public final class TaskScope implements AutoCloseable {
     }
 
     private void runCancelHook(Entry<?> entry) {
-        if (entry != null && entry.cancelHook != null) runHook(entry.cancelHook);
+        if (entry == null || entry.cancelHook == null) return;
+        // Timeout leaves the fallback pending. Replacement or close may still cancel its delivery.
+        if (entry.hookStarted.compareAndSet(false, true)) runHook(entry.cancelHook);
     }
 
     private static final class Entry<T> {
@@ -196,6 +198,7 @@ public final class TaskScope implements AutoCloseable {
         private final Function<Throwable, T> fallback;
         private final Runnable cancelHook;
         private final AtomicBoolean done = new AtomicBoolean();
+        private final AtomicBoolean hookStarted = new AtomicBoolean();
         private final AtomicBoolean cancelled = new AtomicBoolean();
         private volatile Future<?> future;
         private volatile Runnable timeout;

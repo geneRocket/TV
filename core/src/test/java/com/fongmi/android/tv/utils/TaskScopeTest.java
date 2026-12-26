@@ -217,6 +217,33 @@ public class TaskScopeTest {
         }
     }
 
+    @Test
+    public void timeoutThenCloseBeforeDeliveryCancelsUnderlyingWorkOnlyOnce() throws Exception {
+        Scheduler scheduler = new Scheduler();
+        TaskScope scope = new TaskScope(Executors.newSingleThreadExecutor(), scheduler, error -> {});
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger cancellations = new java.util.concurrent.atomic.AtomicInteger();
+        List<Boolean> values = new ArrayList<>();
+        try {
+            scope.submit("load", () -> {
+                started.countDown();
+                release.await();
+                return true;
+            }, 1000, values::add, error -> false, cancellations::incrementAndGet);
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            scheduler.runLast(); // timeout queued the fallback, but it has not been delivered
+            assertEquals(1, scheduler.size());
+            scope.close();
+            scheduler.runAll();
+            assertTrue(values.isEmpty());
+            assertEquals(1, cancellations.get());
+        } finally {
+            release.countDown();
+            scope.close();
+        }
+    }
+
     private static final class Scheduler implements TaskScheduler {
         private final List<Runnable> tasks = new ArrayList<>();
         @Override public synchronized void post(Runnable task, long delayMillis) {
