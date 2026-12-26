@@ -7,10 +7,10 @@
     <corners android:radius="20dp" />
 
     <padding
-        android:bottom="6dp"
+        android:bottom="7dp"
         android:left="12dp"
         android:right="12dp"
-        android:top="6dp" />
+        android:top="7dp" />
 
     <stroke
         android:width="2dp"

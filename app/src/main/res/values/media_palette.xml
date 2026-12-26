@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Translucent surfaces keep wallpaper visible behind the navigation and lists. -->
-    <color name="media_panel">#F0111C2D</color>
-    <color name="media_tile">#A6111C2D</color>
-    <color name="media_selected">#EB174975</color>
-    <color name="media_focus">#15589F</color>
-    <color name="media_ring">#91DEFF</color>
-    <color name="media_muted">#CCD8E7</color>
-    <color name="media_badge">#EB115A69</color>
-    <color name="media_caption">#E5091322</color>
+    <color name="media_panel">#F0181C20</color>
+    <color name="media_tile">#AE191E22</color>
+    <color name="media_selected">#F12B4744</color>
+    <color name="media_focus">#17665E</color>
+    <color name="media_ring">#ADEAD7</color>
+    <color name="media_muted">#D2D8D9</color>
+    <color name="media_badge">#DB192422</color>
+    <color name="media_caption">#D914181C</color>
+    <color name="media_wash">#302B9C8C</color>
+    <color name="media_outline">#3095A7A5</color>
+    <color name="media_accent_dark">#104C47</color>
 </resources>
