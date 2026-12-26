@@ -34,20 +34,20 @@ public class RecoveryWindowTest {
         assertFalse(window.isRecovering());
         window.begin();
         assertTrue(window.isRecovering());
-        assertEquals(1, scheduler.tasks.size());
-        scheduler.run(45_000);
+        assertTrue(scheduler.tasks.isEmpty());
+        window.cancel();
         assertFalse(window.isRecovering());
         assertFalse(window.begin());
     }
 
-    @Test public void deadlineDoesNotStopPlaybackThatHasAlreadyRecovered() {
+    @Test public void stabilityWindowFinishesRecoveryWithoutDeadline() {
         Scheduler scheduler = new Scheduler();
         int[] expired = {0};
         RecoveryWindow window = new RecoveryWindow(scheduler, () -> expired[0]++);
         window.begin();
         window.ready();
 
-        scheduler.run(45_000);
+        scheduler.run(5_000);
 
         assertEquals(0, expired[0]);
         assertFalse(window.isActive());
@@ -66,26 +66,26 @@ public class RecoveryWindowTest {
             }
         }
     }
-    @Test public void retriesCannotExtendDeadline() {
+    @Test public void beginDoesNotScheduleDeadlineAndResetAllowsRestartAfterCancel() {
         Scheduler scheduler = new Scheduler();
         int[] expired = {0};
         RecoveryWindow window = new RecoveryWindow(scheduler, () -> expired[0]++);
         assertTrue(window.begin());
-        Runnable deadline = scheduler.tasks.keySet().iterator().next();
+        assertTrue(scheduler.tasks.isEmpty());
         assertTrue(window.begin());
-        assertEquals(1, scheduler.tasks.size());
-        assertSame(deadline, scheduler.tasks.keySet().iterator().next());
-        scheduler.run(45_000);
-        assertEquals(1, expired[0]);
+        assertTrue(scheduler.tasks.isEmpty());
+        window.cancel();
+        assertEquals(0, expired[0]);
         assertFalse(window.begin());
         window.reset();
         assertTrue(window.begin());
     }
-    @Test public void cancelRejectsLateTimeoutAndRetry() {
+    @Test public void cancelClearsStabilityTimerAndRejectsRetry() {
         Scheduler scheduler = new Scheduler();
         int[] expired = {0};
         RecoveryWindow window = new RecoveryWindow(scheduler, () -> expired[0]++);
         window.begin();
+        window.ready();
         Runnable stale = scheduler.tasks.keySet().iterator().next();
         window.cancel();
         stale.run();

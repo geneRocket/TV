@@ -62,7 +62,7 @@ public class PlaybackReselectionTest {
         click.invoke(fixture.activity, current);
 
         assertTrue(fixture.playback.recovery.isActive());
-        assertEquals(1, fixture.tasks.size());
+        assertTrue(fixture.tasks.isEmpty());
         assertFalse(fixture.activity.isFullscreen());
     }
 
@@ -78,7 +78,7 @@ public class PlaybackReselectionTest {
         click.invoke(fixture.activity, current);
 
         assertTrue(fixture.playback.recovery.isActive());
-        assertEquals(1, fixture.tasks.size());
+        assertTrue(fixture.tasks.isEmpty());
         assertTrue(fixture.activity.isFullscreen());
         assertEquals(1, fixture.activity.fullscreenEntries);
     }
@@ -93,7 +93,7 @@ public class PlaybackReselectionTest {
         fixture.activity.setEpisodeActivated(current);
 
         assertTrue(fixture.playback.recovery.isActive());
-        assertEquals(1, fixture.tasks.size());
+        assertTrue(fixture.tasks.isEmpty());
         assertTrue(fixture.activity.isFullscreen());
         assertEquals(1, fixture.activity.fullscreenEntries);
     }

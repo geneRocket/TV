@@ -150,7 +150,7 @@ public class VodPlaybackFlowTest {
         f.start();
         f.flow.onError(new com.fongmi.android.tv.event.ErrorEvent(com.fongmi.android.tv.event.ErrorEvent.Type.URL, 1, 4001));
         assertTrue(f.flow.recovery().isRecovering());
-        assertTrue(tasks.containsValue(45_000L));
+        assertTrue(tasks.isEmpty());
         f.flow.dispatch(PlaybackInput.decode(true));
         assertFalse(f.flow.recovery().isActive());
         assertTrue(tasks.isEmpty());

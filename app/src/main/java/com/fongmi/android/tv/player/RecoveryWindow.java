@@ -2,37 +2,29 @@ package com.fongmi.android.tv.player;
 
 import com.fongmi.android.tv.utils.TaskScheduler;
 
-/** Per-step recovery deadline reset on each advance (no total cap). Main-thread owned. */
+/** Tracks VOD recovery phases (stability window and cancellation barrier) without a 45s deadline. Main-thread owned. */
 public final class RecoveryWindow {
     public enum Phase { IDLE, RECOVERING, STABILIZING, RECOVERED, CANCELLED }
-    public static final long DEFAULT_LIMIT_MS = 45_000;
     private final TaskScheduler scheduler;
-    private final Runnable exhausted;
     private final Runnable recovered;
-    private final Runnable timeout = this::expire;
     private Phase phase = Phase.IDLE;
     private final Runnable stable = () -> {
         if (phase == Phase.STABILIZING) finishRecovery();
     };
 
-    public RecoveryWindow(TaskScheduler scheduler, Runnable exhausted) {
-        this(scheduler, exhausted, () -> {});
+    public RecoveryWindow(TaskScheduler scheduler, Runnable ignored) {
+        this(scheduler, ignored, () -> {});
     }
 
-    public RecoveryWindow(TaskScheduler scheduler, Runnable exhausted, Runnable recovered) {
+    public RecoveryWindow(TaskScheduler scheduler, Runnable ignored, Runnable recovered) {
         this.recovered = recovered;
         this.scheduler = scheduler;
-        this.exhausted = exhausted;
     }
 
     public boolean begin() {
         scheduler.remove(stable);
         if (phase == Phase.CANCELLED) return false;
-        boolean wasActive = isActive();
         phase = Phase.RECOVERING;
-        if (!wasActive) {
-            scheduler.post(timeout, DEFAULT_LIMIT_MS);
-        }
         return true;
     }
 
@@ -53,15 +45,7 @@ public final class RecoveryWindow {
     /** A retained retry budget must not intercept Back once playback has succeeded. */
     public boolean isRecovering() { return phase == Phase.RECOVERING; }
 
-    /** Extends the deadline when advancing to a fresh parse, line, or source. */
-    public void extend() {
-        if (!isRecovering()) return;
-        scheduler.remove(timeout);
-        scheduler.post(timeout, DEFAULT_LIMIT_MS);
-    }
-
     public void cancel() {
-        scheduler.remove(timeout);
         scheduler.remove(stable);
         phase = Phase.CANCELLED;
     }
@@ -71,15 +55,5 @@ public final class RecoveryWindow {
     private void finishRecovery() {
         reset();
         recovered.run();
-    }
-
-    private void expire() {
-        if (!isActive()) return;
-        if (!isRecovering()) {
-            finishRecovery();
-            return;
-        }
-        cancel();
-        exhausted.run();
     }
 }

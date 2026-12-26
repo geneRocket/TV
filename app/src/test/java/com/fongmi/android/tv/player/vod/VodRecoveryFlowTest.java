@@ -32,22 +32,15 @@ public class VodRecoveryFlowTest {
         assertTrue(f.recovery.isRecovering());
     }
 
-    @Test public void sourceFallbackKeepsDeadlineAndExhaustionStopsRecovery() {
+    @Test public void sourceFallbackDoesNotScheduleDeadline() {
         Fixture f = new Fixture();
         f.work = true;
         f.recovery.recover(ErrorEvent.url(0));
         assertEquals(java.util.Arrays.asList("started", "stopWithError", "selectNextParse", "resetParse", "selectNextFlag", "recoverSource"), f.calls);
-        Runnable deadline = f.tasks.keySet().iterator().next();
+        assertTrue(f.tasks.isEmpty());
         f.recovery.recover(ErrorEvent.url(0));
-        assertEquals(1, f.tasks.size());
-        assertSame(deadline, f.tasks.keySet().iterator().next());
-
-        deadline.run();
-
-        assertEquals(RecoveryWindow.Phase.CANCELLED, f.recovery.phase());
-        assertEquals(VodPlaybackPhase.STOPPED, f.coordinator.state().getPhase());
-        assertTrue(f.calls.contains("cancelSourceWork"));
-        assertTrue(f.calls.contains("cancelled"));
+        assertTrue(f.tasks.isEmpty());
+        assertTrue(f.recovery.isRecovering());
     }
 
     @Test public void noMoreSourceWorkDoesNotKeepBackKeyOrLateDeadline() {
@@ -83,7 +76,7 @@ public class VodRecoveryFlowTest {
         f.calls.clear();
         f.recovery.recover(ErrorEvent.url(1));
         assertEquals(java.util.Collections.singletonList("switchPlayer"), f.calls);
-        assertEquals(1, f.tasks.size());
+        assertTrue(f.tasks.isEmpty());
     }
 
     @Test public void stablePlaybackGrantsFreshRetriesForALaterOutage() {
