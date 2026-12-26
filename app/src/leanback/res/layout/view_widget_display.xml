@@ -113,6 +113,9 @@
         android:layout_marginBottom="0dp"
         android:max="100"
         android:progress="0"
+        android:progressTint="@color/white"
+        android:secondaryProgressTint="@color/white_60"
+        android:progressBackgroundTint="@color/white_30"
         tools:progress="50" />
 
 </RelativeLayout>
