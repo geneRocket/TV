@@ -429,6 +429,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void reloadExo(ErrorEvent error) { capturePlaybackPosition(); mPlaybackFlow.reload(mPlayers.getRecoveryFormat(error)); }
         @Override public void switchPlayer(ErrorEvent error) { capturePlaybackPosition(); mPlaybackFlow.nextPlayer(); }
         @Override public void stopWithError(ErrorEvent error, boolean advancing) { VideoActivity.this.stopWithError(error, advancing); }
+        @Override public void showError(ErrorEvent error) { if (error != null) VideoActivity.this.showError(error.getMsg()); }
         @Override public boolean mayChangeSource() { return Setting.isChange() && getSite().isChangeable(); }
         @Override public boolean usesParse() { return isUseParse(); }
 
@@ -2446,8 +2447,9 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void onSourcesExhausted() {
+        VodPlaybackPhase phase = mPlaybackFlow.state().getPhase();
         if (mPlaybackFlow.recovery().isRecovering()) mPlaybackFlow.recovery().reset();
-        Notify.show(R.string.play_switch_empty);
+        if (phase != VodPlaybackPhase.READY && phase != VodPlaybackPhase.PAUSED) Notify.show(R.string.play_switch_empty);
     }
 
     private boolean advanceSourceSwitchCandidate() {

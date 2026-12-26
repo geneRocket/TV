@@ -1889,6 +1889,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             markBrokenCurrent(error);
             onErrorPlayer(error, advancing);
         }
+        @Override public void showError(ErrorEvent error) { if (error != null) VideoActivity.this.showError(error.getMsg()); }
         @Override public boolean mayChangeSource() { return Setting.isChange() && getSite().isChangeable(); }
         @Override public boolean usesParse() { return isUseParse(); }
         @Override public boolean selectNextParse() {

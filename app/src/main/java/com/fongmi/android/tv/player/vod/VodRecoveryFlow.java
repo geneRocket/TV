@@ -20,6 +20,7 @@ public final class VodRecoveryFlow implements AutoCloseable {
         void reloadExo(ErrorEvent error);
         void switchPlayer(ErrorEvent error);
         void stopWithError(ErrorEvent error, boolean advancing);
+        default void showError(ErrorEvent error) {}
         boolean mayChangeSource();
         boolean usesParse();
         boolean selectNextParse();
@@ -74,7 +75,7 @@ public final class VodRecoveryFlow implements AutoCloseable {
                     window.extend();
                 } else {
                     window.cancel();
-                    port.stopWithError(error, false);
+                    port.showError(error);
                 }
                 break;
             case STOP:
