@@ -71,9 +71,7 @@ public final class VodRecoveryFlow implements AutoCloseable {
             case SWITCH_PLAYER: port.switchPlayer(error); break;
             case ADVANCE:
                 port.stopWithError(error, true);
-                if (advance()) {
-                    window.extend();
-                } else {
+                if (!advance()) {
                     window.cancel();
                     port.showError(error);
                 }

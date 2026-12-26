@@ -1802,7 +1802,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 clearPlaybackTimeout();
                 if (mSiteSearch != null) mSiteSearch.markSelected();
                 Flag readyFlag = getFlag();
-                mLineRecovery.reset();
                 mHealthTracker.onReady(getKey(), readyFlag == null ? null : readyFlag.getFlag(), mPlayers.getUrl());
                 mBroken.clear();
                 checkRotate();
@@ -1872,7 +1871,10 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private final class RecoveryPort implements VodRecoveryFlow.Port {
         @Override public boolean mayRecover() { return isCurrentPlayer() && !isRedirect() && (isForeground() || Setting.isBackgroundOn()); }
         @Override public int playerType() { return mPlayers.getPlayer(); }
-        @Override public void started() { Notify.show(getString(R.string.play_recovery_running)); }
+        @Override public void started() {
+            mLineRecovery.reset();
+            Notify.show(getString(R.string.play_recovery_running));
+        }
         @Override public void capturePosition() { capturePlaybackPosition(); }
         @Override public void cancelSourceWork() { mDetail.invalidate(); stopSearch(); clearSourceSwitch(); }
         @Override public void cancelled(boolean expired) {

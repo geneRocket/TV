@@ -20,6 +20,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.media3.ui.SubtitleView;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -172,6 +173,10 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
 
     public void addListener(IMediaPlayer.Listener listener) {
         mListener = listener;
+    }
+
+    public void removeListener(IMediaPlayer.Listener listener) {
+        if (mListener == listener) mListener = null;
     }
 
     public void setRender(int render) {
@@ -404,18 +409,24 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
     }
 
     public boolean haveTrack(int type) {
+        return trackCount(type) > 0;
+    }
+
+    public int trackCount(int type) {
         int count = 0;
-        if (mPlayer == null) return false;
-        for (ITrackInfo trackInfo : getTrackInfo()) if (trackInfo.getTrackType() == type) ++count;
-        return count > 0;
+        for (ITrackInfo track : getTrackInfo()) {
+            if (track != null && track.getTrackType() == type) count++;
+        }
+        return count;
     }
 
     public List<ITrackInfo> getTrackInfo() {
-        return mPlayer.getTrackInfo();
+        List<ITrackInfo> tracks = mPlayer == null ? null : mPlayer.getTrackInfo();
+        return tracks == null ? Collections.emptyList() : tracks;
     }
 
     public int getSelectedTrack(int type) {
-        return mPlayer.getSelectedTrack(type);
+        return mPlayer == null ? -1 : mPlayer.getSelectedTrack(type);
     }
 
     public void selectTrack(int type, int track) {
@@ -424,7 +435,7 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
         List<ITrackInfo> trackInfos = getTrackInfo();
         for (int index = 0; index < trackInfos.size(); index++) {
             ITrackInfo trackInfo = trackInfos.get(index);
-            if (trackInfo.getTrackType() != type) continue;
+            if (trackInfo == null || trackInfo.getTrackType() != type) continue;
             if (index == track && selected != track) {
                 mSubtitleView.setCues(null);
                 mPlayer.selectTrack(index);
@@ -439,7 +450,7 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
         List<ITrackInfo> trackInfos = getTrackInfo();
         for (int index = 0; index < trackInfos.size(); index++) {
             ITrackInfo trackInfo = trackInfos.get(index);
-            if (trackInfo.getTrackType() != type) continue;
+            if (trackInfo == null || trackInfo.getTrackType() != type) continue;
             if (index == track && selected == track) {
                 mSubtitleView.setCues(null);
                 mPlayer.deselectTrack(track);
@@ -455,7 +466,7 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
         String lang = Locale.getDefault().getLanguage().toLowerCase(Locale.US);
         for (int index = 0; index < trackInfos.size(); index++) {
             ITrackInfo trackInfo = trackInfos.get(index);
-            if (trackInfo.getTrackType() != ITrackInfo.MEDIA_TRACK_TYPE_TEXT) continue;
+            if (trackInfo == null || trackInfo.getTrackType() != ITrackInfo.MEDIA_TRACK_TYPE_TEXT) continue;
             String trackLang = trackInfo.getLanguage();
             if (trackLang == null) continue;
             String normalized = trackLang.toLowerCase(Locale.US);
@@ -480,7 +491,7 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
     }
 
     private void updateForCurrentTrackSelections() {
-        if (mPlayer == null || mPlayer.getTrackInfo().isEmpty()) return;
+        if (getTrackInfo().isEmpty()) return;
         int select = getSelectedTrack(ITrackInfo.MEDIA_TRACK_TYPE_VIDEO);
         if (select >= 0) {
             mArtworkView.setVisibility(GONE);
@@ -562,7 +573,7 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
         mVideoWidth = mp.getVideoWidth();
         mVideoHeight = mp.getVideoHeight();
         if (mStartPosition > 0) seekTo(mStartPosition);
-        mListener.onPrepared(mp);
+        if (mListener != null) mListener.onPrepared(mp);
         if (mp != mPlayer) return;
         if (mTargetState == STATE_PLAYING) start();
         else if (mTargetState == STATE_PAUSED) pause();
@@ -573,14 +584,14 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
         if (mp != mPlayer) return;
         mCurrentState = STATE_ENDED;
         mTargetState = STATE_ENDED;
-        mListener.onCompletion(mPlayer);
+        if (mListener != null) mListener.onCompletion(mPlayer);
     }
 
     @Override
     public void onInfo(IMediaPlayer mp, int what, int extra) {
         if (mp != mPlayer) return;
         if (what == IMediaPlayer.MEDIA_INFO_VIDEO_ROTATION_CHANGED && mRenderView != null) mRenderView.setVideoRotation(extra);
-        mListener.onInfo(mp, what, extra);
+        if (mListener != null) mListener.onInfo(mp, what, extra);
     }
 
     @Override
@@ -588,7 +599,7 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
         if (mp != mPlayer) return true;
         mCurrentState = STATE_ERROR;
         mTargetState = STATE_ERROR;
-        return mListener.onError(mPlayer, what, extra);
+        return mListener == null || mListener.onError(mPlayer, what, extra);
     }
 
     @Override
@@ -600,14 +611,14 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
     @Override
     public void onBufferingUpdate(IMediaPlayer mp, int percent) {
         if (mp != mPlayer) return;
-        mListener.onBufferingUpdate(mp, percent);
+        if (mListener != null) mListener.onBufferingUpdate(mp, percent);
         mCurrentBufferPercentage = percent;
     }
 
     @Override
     public void onBufferingUpdate(IMediaPlayer mp, long position) {
         if (mp != mPlayer) return;
-        mListener.onBufferingUpdate(mp, position);
+        if (mListener != null) mListener.onBufferingUpdate(mp, position);
         mCurrentBufferPosition = position;
     }
 

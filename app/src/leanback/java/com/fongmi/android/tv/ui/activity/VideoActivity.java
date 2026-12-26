@@ -225,7 +225,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void updateMetadata() { setMetadata(); }
         @Override public void clearBrokenSources() {
             Flag flag = getFlag();
-            mLineRecovery.reset();
             mHealthTracker.onReady(getKey(), flag == null ? null : flag.getFlag(), mPlayers.getUrl());
             mSourceCandidates.clearBroken();
         }
@@ -408,7 +407,10 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private final class RecoveryPort implements VodRecoveryFlow.Port {
         @Override public boolean mayRecover() { return isCurrentPlayer() && !isBackground(); }
         @Override public int playerType() { return mPlayers.getPlayer(); }
-        @Override public void started() { Notify.show(getString(R.string.play_recovery_running)); }
+        @Override public void started() {
+            mLineRecovery.reset();
+            Notify.show(getString(R.string.play_recovery_running));
+        }
         @Override public void capturePosition() { capturePlaybackPosition(); }
         @Override public void cancelSourceWork() {
             mDetail.invalidate();
@@ -1580,6 +1582,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         setFullscreen(true);
         mFocus2 = null;
         onPlay();
+        focusRetryIfVisible();
     }
 
     private void exitFullscreen() {
@@ -1917,6 +1920,13 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         setVisibilityIfChanged(mBinding.widget.error, View.VISIBLE);
         setPlainTextIfChanged(mBinding.widget.text, text);
         hideProgress();
+        focusRetryIfVisible();
+    }
+
+    private void focusRetryIfVisible() {
+        if (isFullscreen() && !isBackground() && isVisible(mBinding.widget.error) && isGone(mBinding.control.getRoot())) {
+            mBinding.widget.error.requestFocus();
+        }
     }
 
     private void hideError() {
@@ -1994,6 +2004,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         setVisibilityIfChanged(mBinding.control.getRoot(), View.GONE);
         mUiCallbacks.remove(mR1);
         if (infoChanged || changed) showDisplayInfo();
+        if (changed) focusRetryIfVisible();
     }
 
     private void hideCenter() {
