@@ -54,7 +54,7 @@ public class VodRecoveryFlowTest {
     @Test public void cancellationAndClosedFlowRejectFurtherErrors() {
         Fixture f = new Fixture();
         f.recovery.recover(ErrorEvent.url(1));
-        f.recovery.cancel(false);
+        f.recovery.cancel();
         f.calls.clear();
         f.recovery.recover(ErrorEvent.url(1));
         assertTrue(f.calls.isEmpty());
@@ -68,25 +68,12 @@ public class VodRecoveryFlowTest {
         assertTrue(f.tasks.isEmpty());
     }
 
-    @Test public void briefReadyDoesNotRestartRetriesOnTheSameFailure() {
+    @Test public void readyImmediatelyResetsRecoveryWithoutDelay() {
         Fixture f = new Fixture();
         f.recovery.recover(ErrorEvent.url(1));
         f.recovery.onPhase(VodPlaybackPhase.READY);
-        f.recovery.onPhase(VodPlaybackPhase.BUFFERING);
-        f.calls.clear();
-        f.recovery.recover(ErrorEvent.url(1));
-        assertEquals(java.util.Collections.singletonList("switchPlayer"), f.calls);
-        assertTrue(f.tasks.isEmpty());
-    }
-
-    @Test public void stablePlaybackGrantsFreshRetriesForALaterOutage() {
-        Fixture f = new Fixture();
-        f.recovery.recover(ErrorEvent.url(1));
-        f.recovery.onPhase(VodPlaybackPhase.READY);
-        for (Runnable task : new ArrayList<>(f.tasks.keySet())) {
-            if (Long.valueOf(5_000L).equals(f.tasks.get(task))) task.run();
-        }
         assertFalse(f.recovery.isActive());
+        assertTrue(f.tasks.isEmpty());
         f.calls.clear();
         f.recovery.recover(ErrorEvent.url(1));
         assertEquals(java.util.Arrays.asList("started", "retry"), f.calls);

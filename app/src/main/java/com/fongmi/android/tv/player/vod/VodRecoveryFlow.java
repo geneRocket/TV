@@ -12,10 +12,9 @@ public final class VodRecoveryFlow implements AutoCloseable {
         boolean mayRecover();
         int playerType();
         void started();
-        default void recovered() {}
         void capturePosition();
         void cancelSourceWork();
-        void cancelled(boolean expired);
+        void cancelled();
         void retry();
         void toggleDecode();
         void reloadExo(ErrorEvent error);
@@ -35,7 +34,7 @@ public final class VodRecoveryFlow implements AutoCloseable {
 
     private final VodPlaybackCoordinator coordinator;
     private final Port port;
-    private final RecoveryWindow window;
+    private final RecoveryWindow window = new RecoveryWindow();
     private final PlaybackRecovery policy = new PlaybackRecovery();
     private boolean closed;
     private boolean parallelParseAttempted;
@@ -54,7 +53,6 @@ public final class VodRecoveryFlow implements AutoCloseable {
     public VodRecoveryFlow(VodPlaybackCoordinator coordinator, Port port, TaskScheduler scheduler) {
         this.coordinator = coordinator;
         this.port = port;
-        window = new RecoveryWindow(scheduler, () -> cancel(true), port::recovered);
     }
 
     public boolean isRecovering() { return !closed && window.isRecovering(); }
@@ -63,16 +61,17 @@ public final class VodRecoveryFlow implements AutoCloseable {
 
     public void onPhase(VodPlaybackPhase phase) {
         if (closed) return;
-        if (phase == VodPlaybackPhase.READY) window.ready();
-        else window.unstable();
+        if (phase == VodPlaybackPhase.READY) {
+            window.ready();
+            policy.reset();
+            parallelParseAttempted = false;
+        }
     }
 
     public void recover(ErrorEvent error) {
         if (closed || error == null || !port.mayRecover()) return;
         boolean active = window.isActive();
         if (!window.begin()) return;
-        // A brief READY does not end the recovery window. Reset attempts only
-        // when starting a new window after stable playback or user control.
         if (!active) {
             parallelParseAttempted = false;
             policy.reset();
@@ -129,12 +128,12 @@ public final class VodRecoveryFlow implements AutoCloseable {
         policy.reset();
     }
 
-    public void cancel(boolean expired) {
+    public void cancel() {
         if (closed) return;
         window.cancel();
         port.cancelSourceWork();
         coordinator.stop();
-        port.cancelled(expired);
+        port.cancelled();
     }
 
     @Override public void close() {

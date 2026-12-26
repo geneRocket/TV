@@ -352,9 +352,8 @@
     <string name="download">Download</string>
     <string name="no_results">No results</string>
 
-    <string name="play_recovery_expired">Recovery timed out. Choose another source or retry.</string>
     <string name="play_recovery_cancelled">Recovery cancelled. Choose a source or retry.</string>
-    <string name="play_recovery_running">Trying another playback route (45-second limit).</string>
+    <string name="play_recovery_running">Trying another playback route.</string>
     <string name="subtitle_sources">Sources</string>
     <string name="subtitle_return_results">Back to results</string>
     <string name="subtitle_retry">Retry</string>

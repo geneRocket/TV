@@ -1,41 +1,28 @@
 package com.fongmi.android.tv.player;
 
-import com.fongmi.android.tv.utils.TaskScheduler;
-
 import org.junit.Test;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 import static com.fongmi.android.tv.player.RecoveryWindow.Phase.*;
 import static org.junit.Assert.assertEquals;
 
 public class RecoveryWindowStateMachineTest {
-    private enum Event { BEGIN, READY, UNSTABLE, CANCEL, RESET, STABLE_TIMEOUT }
+    private enum Event { BEGIN, READY, CANCEL, RESET }
 
-    // Rows: IDLE, RECOVERING, STABILIZING, RECOVERED, CANCELLED. Columns: Event order.
+    // Rows: IDLE, RECOVERING, CANCELLED. Columns: Event order.
     private static final RecoveryWindow.Phase[][] TRANSITIONS = {
-            {RECOVERING, IDLE, IDLE, CANCELLED, IDLE, IDLE},
-            {RECOVERING, STABILIZING, RECOVERING, CANCELLED, IDLE, RECOVERING},
-            {RECOVERING, STABILIZING, RECOVERED, CANCELLED, IDLE, IDLE},
-            {RECOVERING, STABILIZING, RECOVERED, CANCELLED, IDLE, RECOVERED},
-            {CANCELLED, CANCELLED, CANCELLED, CANCELLED, IDLE, CANCELLED}
+            {RECOVERING, IDLE, CANCELLED, IDLE},
+            {RECOVERING, IDLE, CANCELLED, IDLE},
+            {CANCELLED, CANCELLED, CANCELLED, IDLE}
     };
 
-    @Test public void allFourEventSequencesRespectRecoveryAndBackInvariants() {
+    @Test public void allFourEventSequencesRespectRecoveryAndCancelInvariants() {
         int sequences = 1;
         for (int i = 0; i < 4; i++) sequences *= Event.values().length;
         for (RecoveryWindow.Phase initial : RecoveryWindow.Phase.values()) {
             for (int code = 0; code < sequences; code++) {
-                Scheduler scheduler = new Scheduler();
-                int[] expirations = {0};
-                RecoveryWindow window = new RecoveryWindow(scheduler, () -> expirations[0]++);
+                RecoveryWindow window = new RecoveryWindow();
                 if (initial == CANCELLED) window.cancel();
-                else if (initial != IDLE) {
-                    window.begin();
-                    if (initial != RECOVERING) window.ready();
-                    if (initial == RECOVERED) window.unstable();
-                }
+                else if (initial == RECOVERING) window.begin();
                 RecoveryWindow.Phase expected = initial;
                 int remaining = code;
                 for (int step = 0; step < 4; step++) {
@@ -45,31 +32,12 @@ public class RecoveryWindowStateMachineTest {
                     switch (event) {
                         case BEGIN: assertEquals(context, expected != CANCELLED, window.begin()); break;
                         case READY: window.ready(); break;
-                        case UNSTABLE: window.unstable(); break;
                         case CANCEL: window.cancel(); break;
                         case RESET: window.reset(); break;
-                        case STABLE_TIMEOUT: scheduler.run(5_000); break;
                     }
                     expected = TRANSITIONS[expected.ordinal()][event.ordinal()];
                     assertEquals(context, expected, window.getPhase());
                     assertEquals(context, expected == RECOVERING, window.isRecovering());
-                    assertEquals(context, 0, expirations[0]);
-                    int timers = expected == STABILIZING ? 1 : 0;
-                    assertEquals(context, timers, scheduler.tasks.size());
-                }
-            }
-        }
-    }
-
-    private static final class Scheduler implements TaskScheduler {
-        final Map<Runnable, Long> tasks = new LinkedHashMap<>();
-        @Override public void post(Runnable task, long delay) { tasks.put(task, delay); }
-        @Override public void remove(Runnable task) { tasks.remove(task); }
-        void run(long delay) {
-            for (Runnable task : tasks.keySet().toArray(new Runnable[0])) {
-                if (Long.valueOf(delay).equals(tasks.get(task))) {
-                    tasks.remove(task);
-                    task.run();
                 }
             }
         }

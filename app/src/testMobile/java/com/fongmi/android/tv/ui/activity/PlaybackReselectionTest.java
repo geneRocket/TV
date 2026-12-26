@@ -80,8 +80,8 @@ public class PlaybackReselectionTest {
 
         fixture.activity.onItemClick(current);
 
-        assertTrue(fixture.playback.recovery.isActive());
-        assertTrue(fixture.playback.tasks.containsValue(5_000L));
+        assertFalse(fixture.playback.recovery.isActive());
+        assertTrue(fixture.playback.tasks.isEmpty());
     }
 
     private static class Fixture {

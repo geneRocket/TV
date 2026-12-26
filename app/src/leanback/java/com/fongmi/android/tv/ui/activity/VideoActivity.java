@@ -408,7 +408,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private final class RecoveryPort implements VodRecoveryFlow.Port {
         @Override public boolean mayRecover() { return isCurrentPlayer() && !isBackground(); }
         @Override public int playerType() { return mPlayers.getPlayer(); }
-        @Override public void recovered() {}
         @Override public void started() {
             Notify.show(getString(R.string.play_recovery_running));
         }
@@ -418,14 +417,14 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             mPlaybackFlow.sources().stop();
             clearSourceSwitch();
         }
-        @Override public void cancelled(boolean expired) {
+        @Override public void cancelled() {
             mPlaybackState.clear();
             stopProgressPolling();
             mClock.setCallback(null);
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             mPlayers.reset();
             clearDanmakuView();
-            VideoActivity.this.showError(expired ? getString(R.string.play_recovery_expired) : "");
+            VideoActivity.this.showError("");
         }
         @Override public void retry() { onRefresh(); }
         @Override public void toggleDecode() { onDecode(false); }

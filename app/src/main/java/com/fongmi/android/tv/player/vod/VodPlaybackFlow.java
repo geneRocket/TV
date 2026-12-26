@@ -213,7 +213,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
     public boolean cancelPendingSwitch() {
         if (closed) return false;
         if (recovery != null && (recovery.isRecovering() || sourceSwitch.isActive())) {
-            recovery.cancel(false);
+            recovery.cancel();
             return true;
         }
         return sources != null && sources.cancelAutoSelection();
