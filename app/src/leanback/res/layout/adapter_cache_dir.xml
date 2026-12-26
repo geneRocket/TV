@@ -11,6 +11,7 @@
         android:layout_height="40dp"
         android:foreground="@drawable/active_indicator"
         android:background="@drawable/selector_text"
+        android:paddingVertical="6dp"
         android:ellipsize="middle"
         android:focusable="true"
         android:focusableInTouchMode="true"
