@@ -489,8 +489,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
         setPlainTextIfChanged(mBinding.control.opening, mPage.history().getOpening() == 0 ? getString(R.string.play_op) : mPlayers.stringToTime(mPage.history().getOpening()));
         setPlainTextIfChanged(mBinding.control.ending, mPage.history().getEnding() == 0 ? getString(R.string.play_ed) : mPlayers.stringToTime(mPage.history().getEnding()));
-        mPlayers.setPlayer(getPlayer());
-        replacePlayerSession();
+        mSessionAdapter.attachPlayer(getPlayer());
         setScale(getScale());
         setPlayerView();
         setDecodeView();

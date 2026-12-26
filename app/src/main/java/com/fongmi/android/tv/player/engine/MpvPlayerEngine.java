@@ -46,6 +46,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     private boolean released, attached, loadSubmitted, loaded, playWhenReady, loadedPlayWhenReady;
     private double lastVolume = -1, lastThreshold = -1;
     private long subtitleDelayMs;
+    private long pendingSeek = C.TIME_UNSET;
     private volatile List<Track> tracks = Collections.emptyList();
     private volatile String chapterListJson = "";
     private String cachedChapterJson = "";
@@ -167,6 +168,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         this.cachedChapters = Collections.emptyList();
         this.subtitleDelayMs = 0L;
         mpv.setPropertyDouble("sub-delay", 0.0);
+        pendingSeek = C.TIME_UNSET;
         this.properties.reset(request.getStartPosition());
         this.playWhenReady = request.isPlayWhenReady();
         if (attached) load();
@@ -196,8 +198,10 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         mpv.setPropertyString("http-header-fields", headers.toString());
         loadedPlayWhenReady = playWhenReady;
         mpv.setPropertyBoolean("pause", !loadedPlayWhenReady);
-        mpv.setPropertyString("options/start", request.getStartPosition() > 0
-                ? String.format(Locale.US, "%.3f", request.getStartPosition() / 1000.0) : "none");
+        long start = pendingSeek == C.TIME_UNSET ? request.getStartPosition() : pendingSeek;
+        pendingSeek = C.TIME_UNSET;
+        mpv.setPropertyString("options/start", start > 0
+                ? String.format(Locale.US, "%.3f", start / 1000.0) : "none");
         int result = mpv.commandWithResult(new String[]{"loadfile", mediaUrl, "replace"});
         if (result < 0) { phase = EnginePhase.ERROR; emit(new IllegalStateException("mpv loadfile failed: " + result)); }
     }
@@ -211,8 +215,24 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         phase = EnginePhase.PAUSED;
         emit(null);
     }
-    @Override public void seekTo(long position) { requireActive(); properties.position = Math.max(0, position); mpv.command(new String[]{"seek", Double.toString(Math.max(0, position) / 1000.0), "absolute+exact"}); }
-    @Override public void stop() { if (released) return; phase = EnginePhase.STOPPED; loaded = false; mpv.command(new String[]{"stop"}); if (bridge != null) { bridge.stop(); bridge = null; } }
+    @Override public void seekTo(long position) {
+        requireActive();
+        if (!loaded && phase != EnginePhase.PREPARING) return;
+        properties.position = Math.max(0, position);
+        if (!loaded) {
+            pendingSeek = properties.position;
+            return;
+        }
+        mpv.command(new String[]{"seek", Double.toString(properties.position / 1000.0), "absolute+exact"});
+    }
+    @Override public void stop() {
+        if (released) return;
+        phase = EnginePhase.STOPPED;
+        pendingSeek = C.TIME_UNSET;
+        loaded = false;
+        mpv.command(new String[]{"stop"});
+        if (bridge != null) { bridge.stop(); bridge = null; }
+    }
     @Override public void setSpeed(float speed) { requireActive(); this.speed = speed; mpv.setPropertyDouble("speed", speed); }
     public void setScale(int scale) {
         if (released) return;
@@ -286,6 +306,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     @Override public void release() {
         if (released) return;
         released = true;
+        pendingSeek = C.TIME_UNSET;
         Setting.removeAudioListener(onAudioSettingChanged);
         unregisterVolumeReceiver();
         main.removeCallbacksAndMessages(null);
@@ -328,6 +349,11 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
                 addSubtitles(request);
                 loaded = true;
                 readInitialProperties();
+                if (pendingSeek != C.TIME_UNSET) {
+                    long target = pendingSeek;
+                    pendingSeek = C.TIME_UNSET;
+                    seekTo(target);
+                }
                 if (playWhenReady != loadedPlayWhenReady) mpv.setPropertyBoolean("pause", !playWhenReady);
             } else {
                 if (!loaded) return;

@@ -20,9 +20,17 @@ public final class VodSessionAdapter {
     }
 
     public void attach() { session.replace(players.session()); }
-    public void selectPlayer(int type) { players.setPlayer(type); attach(); changed.run(); }
-    public void nextPlayer() { players.nextPlayer(); attach(); changed.run(); }
-    public void decode(boolean persist) { players.toggleDecode(persist); initialize.run(); attach(); changed.run(); }
+    private void replaceEngine(Runnable change) {
+        session.replaceEngine(() -> {
+            change.run();
+            return players.session();
+        });
+    }
+
+    public void attachPlayer(int type) { replaceEngine(() -> players.setPlayer(type)); }
+    public void selectPlayer(int type) { attachPlayer(type); changed.run(); }
+    public void nextPlayer() { replaceEngine(players::nextPlayer); changed.run(); }
+    public void decode(boolean persist) { players.toggleDecode(persist); replaceEngine(initialize); changed.run(); }
     public void ensureSubtitleSession() { if (players.isIjk()) selectPlayer(PlayerType.EXO); }
-    public void ensureCompatible(Drm drm) { if (players.ensureCompatiblePlayer(drm)) { attach(); changed.run(); } }
+    public void ensureCompatible(Drm drm) { if (drm != null && !players.isExo()) selectPlayer(PlayerType.EXO); }
 }

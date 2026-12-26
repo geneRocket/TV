@@ -57,11 +57,15 @@ public class ExoUtil {
     }
 
     public static TrackSelector buildTrackSelector(int decode) {
+        return buildTrackSelector(Setting.isTunnel() && decode != DecodeMode.SOFTWARE);
+    }
+
+    public static TrackSelector buildTrackSelector(boolean tunnel) {
         DefaultTrackSelector trackSelector = new DefaultTrackSelector(App.get());
         trackSelector.setParameters(trackSelector.buildUponParameters()
                 .setPreferredTextLanguage(Locale.getDefault().getISO3Language())
                 .setForceHighestSupportedBitrate(true)
-                .setTunnelingEnabled(Setting.isTunnel() && decode != DecodeMode.SOFTWARE)
+                .setTunnelingEnabled(tunnel)
                 .setAllowVideoMixedMimeTypeAdaptiveness(true)
                 .setAllowVideoNonSeamlessAdaptiveness(true));
         return trackSelector;

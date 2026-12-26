@@ -45,6 +45,9 @@ public final class PlaybackEngineHost implements AutoCloseable {
         return java.util.Collections.emptyList();
     }
     public void setScale(int scale) { if (engine instanceof MpvPlayerEngine) ((MpvPlayerEngine) engine).setScale(scale); }
+    public boolean canAdjustSpeed() {
+        return !(engine instanceof ExoPlayerEngine) || ((ExoPlayerEngine) engine).canAdjustSpeed();
+    }
     public int type() { return type; }
     public int decode() { return decode; }
 
@@ -73,7 +76,7 @@ public final class PlaybackEngineHost implements AutoCloseable {
             exo.setVisibility(View.VISIBLE);
             ijk.setVisibility(View.GONE);
             try { engine = new ExoPlayerEngine(exo, decode, Setting.isPlayWithOthers(), Setting.isTunnel()); }
-            catch (RuntimeException error) {
+            catch (RuntimeException | LinkageError error) {
                 ThreadPools.log(error, "Exo initialization failed; falling back to IJK.");
                 this.type = PlayerType.IJK;
                 this.decode = Setting.getDecode(this.type);

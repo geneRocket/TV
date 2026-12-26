@@ -12,6 +12,7 @@ import androidx.media3.ui.PlayerView;
 
 import com.fongmi.android.tv.player.ChapterDetector;
 import com.fongmi.android.tv.player.MediaChapter;
+import com.fongmi.android.tv.player.DecodeMode;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -40,19 +41,25 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     public ExoPlayerEngine(PlayerView view, int decode, boolean playWithOthers, boolean tunnel) {
         this.view = view;
         this.decode = decode;
-        this.tunnel = tunnel;
+        this.tunnel = tunnel && decode != DecodeMode.SOFTWARE;
         this.player = new ExoPlayer.Builder(App.get())
                 .setLoadControl(ExoUtil.buildLoadControl())
-                .setTrackSelector(ExoUtil.buildTrackSelector(decode))
+                .setTrackSelector(ExoUtil.buildTrackSelector(this.tunnel))
                 .setRenderersFactory(ExoUtil.buildRenderersFactory(decode))
                 .setMediaSourceFactory(ExoUtil.buildMediaSourceFactory())
                 .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
                 .build();
-        player.setAudioAttributes(AudioAttributes.DEFAULT, !playWithOthers);
-        player.setHandleAudioBecomingNoisy(true);
-        player.setPlayWhenReady(false);
-        player.addListener(this);
-        view.setPlayer(player);
+        try {
+            player.setAudioAttributes(AudioAttributes.DEFAULT, !playWithOthers);
+            player.setHandleAudioBecomingNoisy(true);
+            player.setPlayWhenReady(false);
+            player.addListener(this);
+            view.setPlayer(player);
+        } catch (RuntimeException | LinkageError failure) {
+            try { release(); }
+            catch (RuntimeException | LinkageError cleanup) { failure.addSuppressed(cleanup); }
+            throw failure;
+        }
     }
 
     public ExoPlayer player() {
@@ -109,7 +116,9 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         emit(null);
     }
 
-    @Override public void setSpeed(float speed) { requireActive(); if (!tunnel) player.setPlaybackSpeed(speed); }
+    public boolean canAdjustSpeed() { return !tunnel; }
+
+    @Override public void setSpeed(float speed) { requireActive(); if (canAdjustSpeed()) player.setPlaybackSpeed(speed); }
 
     @Override
     public void setTrack(Track track) {
@@ -133,12 +142,16 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         released = true;
         pendingReady = false;
         phase = EnginePhase.RELEASED;
-        player.removeListener(this);
-        player.stop();
-        if (view.getPlayer() == player) view.setPlayer(null);
-        player.clearVideoSurface();
-        player.release();
         listener = null;
+        try {
+            player.removeListener(this);
+        } finally {
+            try {
+                if (view.getPlayer() == player) view.setPlayer(null);
+            } finally {
+                player.release();
+            }
+        }
     }
 
     @Override

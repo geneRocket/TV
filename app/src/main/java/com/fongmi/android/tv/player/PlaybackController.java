@@ -339,12 +339,13 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     }
 
     public void setPlayer(int player) {
+        if (this.player == player && engines.engine() != null) return;
         boolean changed = this.player != player;
         if (changed) reset();
         if (changed) stop();
         this.player = player;
         this.decode = getDecode(player);
-        if (changed || engines.engine() == null) setupEngine();
+        setupEngine();
     }
 
     public boolean ensureCompatiblePlayer(Drm drm) {
@@ -448,7 +449,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     }
 
     public boolean canAdjustSpeed() {
-        return !isExo() || !Setting.isTunnel();
+        return engines.canAdjustSpeed();
     }
 
     public boolean isBuffering() {
@@ -790,14 +791,18 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         ensureCompatiblePlayer(this.drm);
         if (isIjk() && !this.subs.isEmpty()) setPlayer(PlayerType.EXO);
         removeTimeoutCheck();
+        PlayerSession session = engines.session();
+        long previousId = -1;
         try {
-            PlayerSession session = engines.session();
             if (session == null) throw new IllegalStateException("player session is not initialized");
             position = C.TIME_UNSET;
             String itemIdentity = TextUtils.isEmpty(identity) ? this.url : identity;
             boolean effectivePlayWhenReady = inputHandler == null ? playWhenReady : inputHandler.playWhenReady(playWhenReady);
-            long id = session.prepare(new PlaybackItem(itemIdentity, this.url, this.headers, this.format, this.drm,
-                    this.subs, startPosition, this.forceLive, effectivePlayWhenReady));
+            PlaybackItem item = new PlaybackItem(itemIdentity, this.url, this.headers, this.format, this.drm,
+                    this.subs, startPosition, this.forceLive, effectivePlayWhenReady);
+            previousId = session.state().getSessionId();
+            long id = session.prepare(item);
+            previousId = -1;
             if (isPreparing(session, id)) {
                 timeoutCheck = () -> {
                     if (isPreparing(session, id)) reportError(ErrorEvent.timeout());
@@ -805,8 +810,11 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
                 App.post(timeoutCheck, timeout);
             }
         } catch (RuntimeException e) {
-            removeTimeoutCheck();
             ThreadPools.log(e, "Player media source setup failed.");
+            // Once prepare started, DefaultPlayerSession already published ERROR.
+            // Its observer may even have started another attempt with a new timeout.
+            if (session != engines.session() || (previousId >= 0 && session.state().getSessionId() != previousId)) return;
+            removeTimeoutCheck();
             reportError(ErrorEvent.url(ExoUtil.getRetry(PlaybackException.ERROR_CODE_UNSPECIFIED), PlaybackException.ERROR_CODE_UNSPECIFIED));
             return;
         }

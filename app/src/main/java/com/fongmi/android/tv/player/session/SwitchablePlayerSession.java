@@ -7,18 +7,36 @@ import com.fongmi.android.tv.utils.ThreadPools;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /** Stable session identity whose externally owned delegate can be replaced for player/decode changes. */
 public final class SwitchablePlayerSession implements PlayerSession {
 
     private final Set<PlaybackObserver> observers = new LinkedHashSet<>();
     private PlayerSession delegate;
+    private PlayerSession replacing;
     private Subscription delegateSubscription;
     private PlaybackState state = PlaybackState.IDLE;
     private boolean released;
     private EngineSnapshot releasedSnapshot;
 
     public SwitchablePlayerSession(PlayerSession delegate) { replace(delegate); }
+
+    /** The host releases its old engine synchronously before returning the new session. */
+    public synchronized void replaceEngine(Supplier<PlayerSession> create) {
+        requireActive();
+        PlayerSession previous = delegate;
+        replacing = previous;
+        try {
+            replace(create.get());
+        } finally {
+            replacing = null;
+            // A failed replacement must not hide the loss of the old engine.
+            if (!released && delegate == previous && previous.state().getPhase() == PlaybackPhase.RELEASED) {
+                accept(previous, previous.state());
+            }
+        }
+    }
 
     public synchronized void replace(PlayerSession next) {
         if (released) throw new IllegalStateException("session is released");
@@ -84,6 +102,7 @@ public final class SwitchablePlayerSession implements PlayerSession {
     private synchronized void remove(PlaybackObserver observer) { observers.remove(observer); }
     private void accept(PlayerSession source, PlaybackState value) {
         if (source != delegate || value == null) return;
+        if (source == replacing && value.getPhase() == PlaybackPhase.RELEASED) return;
         // A freshly created engine always emits an empty IDLE snapshot. The
         // wrapper has stable identity, so replacement must not flicker to idle.
         if (value.getPhase() == PlaybackPhase.IDLE && value.getItem() == null) return;
