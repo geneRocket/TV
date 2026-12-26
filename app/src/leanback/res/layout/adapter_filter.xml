@@ -7,6 +7,10 @@
     android:background="@drawable/selector_item_round"
     android:focusable="true"
     android:focusableInTouchMode="true"
+    android:shadowColor="@color/black_60"
+    android:shadowDx="0"
+    android:shadowDy="1"
+    android:shadowRadius="3"
     android:textColor="@color/text"
     android:textSize="16sp"
     tools:text="全部" />

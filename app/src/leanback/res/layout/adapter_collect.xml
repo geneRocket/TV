@@ -15,6 +15,10 @@
     android:focusable="true"
     android:focusableInTouchMode="true"
     android:fontFamily="sans-serif-medium"
+    android:shadowColor="@color/black_60"
+    android:shadowDx="0"
+    android:shadowDy="1"
+    android:shadowRadius="3"
     android:textColor="@color/navigation_ink"
     android:textSize="16sp"
     tools:text="全部" />
