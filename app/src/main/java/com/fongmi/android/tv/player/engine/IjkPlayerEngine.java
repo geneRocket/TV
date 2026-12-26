@@ -107,6 +107,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
     @Override
     public void setTrack(Track track) {
         requireActive();
+        if (track == null) return;
         if (track.isSelected()) player.selectTrack(track.getType(), track.getTrack());
         else player.deselectTrack(track.getType(), track.getTrack());
     }
@@ -126,6 +127,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
         removeReadyFallback();
         pendingReady = false;
         phase = EnginePhase.RELEASED;
+        player.removeListener(this);
         player.release();
         listener = null;
     }

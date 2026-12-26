@@ -114,6 +114,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     @Override
     public void setTrack(Track track) {
         requireActive();
+        if (track == null) return;
         if (track.isSelected()) ExoUtil.selectTrack(player, track.getGroup(), track.getTrack());
         else ExoUtil.deselectTrack(player, track.getGroup(), track.getTrack());
     }
