@@ -11,6 +11,23 @@ import static org.junit.Assert.assertTrue;
 
 public class SourceHealthRegistryTest {
 
+    @Test
+    public void probesFollowNetworkPolicyAndBoundTheWholeCall() {
+        SourceHealthRegistry health = new SourceHealthRegistry();
+        okhttp3.OkHttpClient first = new okhttp3.OkHttpClient();
+        okhttp3.OkHttpClient probe = health.probeClient(first, 750);
+        assertTrue(probe == health.probeClient(first, 750));
+        assertEquals(750, probe.callTimeoutMillis());
+        assertEquals(750, probe.connectTimeoutMillis());
+        assertEquals(750, probe.readTimeoutMillis());
+        okhttp3.Dns replacement = host -> java.util.Collections.singletonList(java.net.InetAddress.getLoopbackAddress());
+        okhttp3.OkHttpClient second = first.newBuilder().dns(replacement).build();
+        okhttp3.OkHttpClient changed = health.probeClient(second, 750);
+        assertTrue(changed != probe);
+        assertTrue(changed.dns() == replacement);
+        assertEquals(1200, health.probeClient(second, 1200).callTimeoutMillis());
+    }
+
     @Before
     public void setUp() {
         SourceHealthRegistry.get().clear();

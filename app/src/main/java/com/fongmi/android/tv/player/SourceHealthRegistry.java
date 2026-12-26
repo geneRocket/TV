@@ -42,13 +42,20 @@ public final class SourceHealthRegistry {
     }
 
     private final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<Long, OkHttpClient> probeClients = new ConcurrentHashMap<>();
+    private OkHttpClient probeBase;
+    private OkHttpClient probeVariant;
 
-    private OkHttpClient probeClient(long timeoutMs) {
-        return probeClients.computeIfAbsent(timeoutMs, timeout -> OkHttp.client().newBuilder()
-                .connectTimeout(timeout, TimeUnit.MILLISECONDS)
-                .readTimeout(timeout, TimeUnit.MILLISECONDS)
-                .build());
+    // The base client changes when DNS, proxy or header policy is replaced.
+    synchronized OkHttpClient probeClient(OkHttpClient base, long timeoutMs) {
+        if (base != probeBase || probeVariant == null || probeVariant.callTimeoutMillis() != timeoutMs) {
+            probeVariant = base.newBuilder()
+                    .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                    .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                    .callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                    .build();
+            probeBase = base;
+        }
+        return probeVariant;
     }
 
     public void recordSuccess(String key, long latencyMs) {
@@ -325,10 +332,12 @@ public final class SourceHealthRegistry {
 
     public long probeUrl(String url, Map<String, String> headers, long timeoutMs) {
         if (url == null || url.isEmpty()) return -1L;
-        long start = System.currentTimeMillis();
+        long start = System.nanoTime();
+        OkHttpClient base = null;
         try {
             if (url.startsWith("http://") || url.startsWith("https://")) {
-                OkHttpClient client = probeClient(timeoutMs);
+                base = OkHttp.client();
+                OkHttpClient client = probeClient(base, timeoutMs);
                 Request.Builder builder = new Request.Builder().url(url).header("Range", "bytes=0-0");
                 if (headers != null) {
                     for (Map.Entry<String, String> header : headers.entrySet()) {
@@ -343,9 +352,10 @@ public final class SourceHealthRegistry {
                     }
                 }
                 try (Response response = client.newCall(builder.build()).execute()) {
+                    if (base != OkHttp.client()) return -1L;
                     int code = response.code();
                     if (response.isSuccessful() || code == 206) {
-                        long elapsed = System.currentTimeMillis() - start;
+                        long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
                         recordSuccess(url, elapsed);
                         return elapsed;
                     }
@@ -361,13 +371,13 @@ public final class SourceHealthRegistry {
             if (port > 0 && uri.getHost() != null && !uri.getHost().isEmpty()) {
                 try (Socket socket = new Socket()) {
                     socket.connect(new InetSocketAddress(uri.getHost(), port), (int) timeoutMs);
-                    long elapsed = System.currentTimeMillis() - start;
+                    long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
                     recordSuccess(url, elapsed);
                     return elapsed;
                 }
             }
-        } catch (Throwable ignored) {
-            recordFailure(url);
+        } catch (Exception ignored) {
+            if (base == null || base == OkHttp.client()) recordFailure(url);
         }
         return -1L;
     }
