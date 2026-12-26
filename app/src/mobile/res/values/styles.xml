@@ -15,11 +15,9 @@
 
     <style name="BaseTheme" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/primary</item>
-        <item name="colorOnPrimary">@color/media_on_primary</item>
         <item name="colorPrimaryDark">@color/primaryDark</item>
-        <item name="colorSecondary">@color/accent</item>
-        <item name="colorOnSecondary">@color/media_on_primary</item>
         <item name="colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@null</item>
         <item name="android:windowDisablePreview">true</item>
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:navigationBarColor">@color/transparent</item>
@@ -33,7 +31,7 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
         <item name="android:padding">8dp</item>
-        <item name="android:shadowColor">@color/black_60</item>
+        <item name="android:shadowColor">@color/grey_200</item>
         <item name="android:shadowDx">1</item>
         <item name="android:shadowDy">1</item>
         <item name="android:shadowRadius">0.5</item>
@@ -43,10 +41,7 @@
 
     <style name="BottomSheetDialog" parent="Theme.Material3.DayNight.BottomSheetDialog">
         <item name="colorPrimary">@color/primary</item>
-        <item name="colorOnPrimary">@color/media_on_primary</item>
         <item name="colorPrimaryDark">@color/primaryDark</item>
-        <item name="colorSecondary">@color/accent</item>
-        <item name="colorOnSecondary">@color/media_on_primary</item>
         <item name="colorAccent">@color/accent</item>
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowIsFloating">false</item>
@@ -57,21 +52,12 @@
         <item name="shapeAppearance">@style/ShapeAppearance.App.LargeComponent</item>
     </style>
 
+    <style name="ShapeAppearance.App.LargeComponent" parent="ShapeAppearance.Material3.LargeComponent">
+        <item name="cornerSize">16dp</item>
+    </style>
+
     <style name="Indicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
         <item name="android:color">@color/indicator</item>
     </style>
 
-    <style name="Control.Action.Vod" parent="Control.Action">
-        <item name="android:minWidth">48dp</item>
-        <item name="android:minHeight">48dp</item>
-        <item name="android:gravity">center</item>
-    </style>
-
-    <style name="MediaToolbarAction">
-        <item name="android:layout_width">48dp</item>
-        <item name="android:layout_height">48dp</item>
-        <item name="android:padding">12dp</item>
-        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
-        <item name="android:scaleType">fitCenter</item>
-    </style>
 </resources>

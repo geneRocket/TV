@@ -1,17 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true" android:drawable="@drawable/shape_item_focused" />
-    <item android:state_pressed="true" android:drawable="@drawable/shape_item_focused" />
     <item android:state_activated="true" android:drawable="@drawable/shape_item_activated" />
-    <item>
-        <shape>
-            <solid android:color="@color/media_quiet" />
-            <corners android:radius="@dimen/tv_card_radius" />
-            <padding
-                android:left="@dimen/tv_setting_item_padding_horizontal"
-                android:top="@dimen/tv_setting_item_padding_vertical"
-                android:right="@dimen/tv_setting_item_padding_horizontal"
-                android:bottom="@dimen/tv_setting_item_padding_vertical" />
-        </shape>
-    </item>
+    <item android:drawable="@drawable/shape_item_normal" />
 </selector>

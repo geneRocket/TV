@@ -6,15 +6,10 @@
         <item name="android:windowBackground">@color/black</item>
     </style>
 
-    <style name="BaseTheme" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">@color/accent</item>
-        <item name="colorOnPrimary">@color/black</item>
+    <style name="BaseTheme" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="colorPrimary">@color/primary</item>
         <item name="colorPrimaryDark">@color/primaryDark</item>
-        <item name="colorSecondary">@color/accent</item>
-        <item name="colorOnSecondary">@color/black</item>
         <item name="colorAccent">@color/accent</item>
-        <item name="colorSurface">@color/media_panel</item>
-        <item name="colorOnSurface">@color/white</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowBackground">@color/black</item>
         <item name="android:windowAnimationStyle">@null</item>
@@ -24,94 +19,17 @@
         <item name="bottomSheetDialogTheme">@style/BottomSheetDialog</item>
     </style>
 
-    <style name="ModalBottomSheetDialog" parent="Widget.Material3.BottomSheet.Modal">
+    <style name="ModalBottomSheetDialog" parent="Widget.Design.BottomSheet.Modal">
         <item name="android:background">@drawable/shape_bottom_sheet</item>
-        <item name="backgroundTint">@null</item>
-        <item name="shapeAppearance">@style/ShapeAppearance.App.LargeComponent</item>
     </style>
 
-    <style name="BottomSheetDialog" parent="Theme.Material3.Dark.BottomSheetDialog">
-        <item name="colorPrimary">@color/accent</item>
-        <item name="colorOnPrimary">@color/black</item>
+    <style name="BottomSheetDialog" parent="Theme.MaterialComponents.BottomSheetDialog">
+        <item name="colorPrimary">@color/primary</item>
         <item name="colorPrimaryDark">@color/primaryDark</item>
-        <item name="colorSecondary">@color/accent</item>
-        <item name="colorOnSecondary">@color/black</item>
         <item name="colorAccent">@color/accent</item>
-        <item name="colorSurface">@color/media_panel</item>
-        <item name="colorOnSurface">@color/white</item>
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowIsFloating">false</item>
         <item name="bottomSheetStyle">@style/ModalBottomSheetDialog</item>
-    </style>
-
-    <style name="TvText">
-        <item name="android:fontFamily">sans-serif</item>
-        <item name="android:shadowColor">@color/black_60</item>
-        <item name="android:shadowDx">0</item>
-        <item name="android:shadowDy">1</item>
-        <item name="android:shadowRadius">3</item>
-    </style>
-
-    <style name="TvText.Title">
-        <item name="android:textColor">@color/white</item>
-        <item name="android:textSize">@dimen/tv_title_text_size</item>
-        <item name="android:textStyle">bold</item>
-    </style>
-
-    <style name="TvText.Section">
-        <item name="android:textColor">@color/white</item>
-        <item name="android:textSize">@dimen/tv_title_text_size</item>
-    </style>
-
-    <style name="TvText.Section.Small">
-        <item name="android:textSize">@dimen/tv_body_text_size</item>
-        <item name="android:textStyle">bold</item>
-    </style>
-
-    <style name="TvText.Metadata">
-        <item name="android:textColor">@color/media_metadata</item>
-        <item name="android:textSize">@dimen/tv_body_text_size</item>
-    </style>
-
-    <style name="TvText.Metadata.Bright">
-        <item name="android:textColor">@color/white_90</item>
-    </style>
-
-    <style name="TvText.Clock">
-        <item name="android:fontFeatureSettings">tnum</item>
-        <item name="android:singleLine">true</item>
-        <item name="android:textColor">@color/media_metadata</item>
-        <item name="android:textSize">@dimen/tv_setting_text_size</item>
-    </style>
-
-    <style name="TvText.Chip">
-        <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:focusable">true</item>
-        <item name="android:focusableInTouchMode">true</item>
-        <item name="android:gravity">center</item>
-        <item name="android:singleLine">true</item>
-        <item name="android:textSize">@dimen/tv_body_text_size</item>
-    </style>
-
-    <style name="TvText.Chip.Action">
-        <item name="android:background">@drawable/detail_action</item>
-        <item name="android:drawablePadding">6dp</item>
-        <item name="android:textColor">@color/white</item>
-    </style>
-
-    <style name="TvText.Chip.Tab">
-        <item name="android:stateListAnimator">@animator/navigation_zoom</item>
-        <item name="android:textColor">@color/navigation_ink</item>
-    </style>
-
-    <style name="TvText.Chip.Pill">
-        <item name="android:background">@drawable/selector_item_round</item>
-        <item name="android:textColor">@color/text</item>
-    </style>
-
-    <style name="TvText.Chip.Episode">
-        <item name="android:background">@drawable/detail_action</item>
-        <item name="android:textColor">@color/text</item>
     </style>
 
 </resources>

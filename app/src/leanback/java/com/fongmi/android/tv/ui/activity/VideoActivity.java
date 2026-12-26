@@ -5,19 +5,15 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.graphics.Outline;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.style.ClickableSpan;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.RelativeSizeSpan;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
@@ -1044,13 +1040,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void setVideoView() {
-        mBinding.video.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), ResUtil.dp2px(8));
-            }
-        });
-        mBinding.video.setClipToOutline(true);
         mPlayers.init(getExo(), getIjk());
         ExoUtil.setSubtitleView(mBinding.exo);
         IjkUtil.setSubtitleView(mBinding.ijk);
@@ -1330,14 +1319,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             map.put(key, m.group(1));
         }
         SpannableStringBuilder span = SpannableStringBuilder.valueOf(text);
-        if (resId > 0) {
-            int colon = text.indexOf('：');
-            if (colon < 0) colon = text.indexOf(':');
-            if (colon > 0 && colon < 12) {
-                span.setSpan(new ForegroundColorSpan(ResUtil.getColor(R.color.media_muted)), 0, colon + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                span.setSpan(new RelativeSizeSpan(0.92f), 0, colon + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-        }
         for (String s : map.keySet()) {
             int index = text.indexOf(s);
             span.setSpan(getClickSpan(s,map.get(s)), index, index + s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
