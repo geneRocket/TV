@@ -1,4 +1,4 @@
-<resources xmlns:xliff="http://schemas.android.com/apk/res-auto">
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
 
     <!-- App -->
     <string name="app_name">OK影视</string>
@@ -16,7 +16,7 @@
     <string name="live_line">线路 <xliff:g name="name">%s</xliff:g></string>
 
     <!-- Detail -->
-    <string name="detail_title"><xliff:g name="name">%s</xliff:g>：<xliff:g name="name">%s</xliff:g></string>
+    <string name="detail_title"><xliff:g id="title">%1$s</xliff:g>：<xliff:g id="episode">%2$s</xliff:g></string>
     <string name="detail_site">站源：<xliff:g name="name">%s</xliff:g></string>
     <string name="detail_year">年份：<xliff:g name="name">%s</xliff:g></string>
     <string name="detail_area">地区：<xliff:g name="name">%s</xliff:g></string>
@@ -397,4 +397,5 @@
     <string name="vod_line_failed">失败 %1$d 次</string>
     <string name="vod_line_cost">加权延迟 %1$d 毫秒</string>
     <string name="vod_line_changed">播放内容已变化，请重新选择线路</string>
+    <string name="vod_line_current">当前线路</string>
 </resources>

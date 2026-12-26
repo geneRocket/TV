@@ -1,4 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools" xmlns:xliff="http://schemas.android.com/apk/res-auto" tools:ignore="MissingTranslation">
+<resources xmlns:tools="http://schemas.android.com/tools" xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2" tools:ignore="MissingTranslation">
 
     <!-- App -->
     <string name="app_name">OKTV</string>
@@ -16,7 +16,7 @@
     <string name="live_line">Line <xliff:g name="name">%s</xliff:g></string>
 
     <!-- Detail -->
-    <string name="detail_title"><xliff:g name="name">%s</xliff:g> : <xliff:g name="name">%s</xliff:g></string>
+    <string name="detail_title"><xliff:g id="title">%1$s</xliff:g> : <xliff:g id="episode">%2$s</xliff:g></string>
     <string name="detail_site">Site: <xliff:g name="name">%s</xliff:g></string>
     <string name="detail_year">Year: <xliff:g name="name">%s</xliff:g></string>
     <string name="detail_area">Area: <xliff:g name="name">%s</xliff:g></string>
@@ -410,4 +410,5 @@
     <string name="vod_line_failed">Failures · %1$d</string>
     <string name="vod_line_cost">Weighted delay · %1$d ms</string>
     <string name="vod_line_changed">Playback changed. Open the list again.</string>
+    <string name="vod_line_current">Current</string>
 </resources>

@@ -1,6 +1,11 @@
 package com.fongmi.android.tv.ui.dialog;
 
 import android.app.Activity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
 
@@ -36,16 +41,27 @@ public final class VodLineDialog {
             if (VodSourceMatcher.isAlternative(flag, current, episode)) choices.add(flag);
         }
         choices.add(0, current);
-        String[] labels = new String[choices.size()];
-        for (int i = 0; i < choices.size(); i++) {
-            Flag flag = choices.get(i);
-            labels[i] = flag.getShow() + " · " + status(activity, health, site, flag.getFlag());
-        }
+        BaseAdapter adapter = new BaseAdapter() {
+            @Override public int getCount() { return choices.size(); }
+            @Override public Flag getItem(int position) { return choices.get(position); }
+            @Override public long getItemId(int position) { return position; }
+
+            @Override
+            public View getView(int position, View row, ViewGroup parent) {
+                if (row == null) row = LayoutInflater.from(parent.getContext()).inflate(R.layout.adapter_vod_line, parent, false);
+                Flag flag = getItem(position);
+                TextView name = row.findViewById(R.id.lineName);
+                TextView detail = row.findViewById(R.id.lineStatus);
+                name.setText(flag.getShow());
+                detail.setText(status(activity, health, site, flag.getFlag()));
+                row.findViewById(R.id.lineCurrent).setVisibility(position == 0 ? View.VISIBLE : View.GONE);
+                return row;
+            }
+        };
         AlertDialog dialog = new MaterialAlertDialogBuilder(activity)
                 .setTitle(choices.size() == 1 ? activity.getString(R.string.vod_line_only)
                         : activity.getString(R.string.vod_line) + " · " + episode)
-                .setSingleChoiceItems(labels, 0, (d, index) -> {
-                    d.dismiss();
+                .setAdapter(adapter, (d, index) -> {
                     if (index > 0 && !activity.isFinishing() && !activity.isDestroyed())
                         select.accept(choices.get(index));
                 })
