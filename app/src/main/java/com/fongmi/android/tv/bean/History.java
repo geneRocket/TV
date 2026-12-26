@@ -219,9 +219,8 @@ public class History {
 
     public String formatProgressLabel(String base, String finishedLabel) {
         int percent = getProgressPercent();
-        if (percent < 1) return base;
-        if (percent >= 95) return base + " · " + finishedLabel;
-        return base + " · " + percent + "%";
+        if (percent >= 95) return base == null || base.isEmpty() ? finishedLabel : base + " · " + finishedLabel;
+        return base == null ? "" : base;
     }
 
     public float getSpeed() {
