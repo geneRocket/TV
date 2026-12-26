@@ -14,6 +14,7 @@
     android:stateListAnimator="@animator/navigation_zoom"
     android:focusable="true"
     android:focusableInTouchMode="true"
+    android:fontFamily="sans-serif-medium"
     android:textColor="@color/navigation_ink"
     android:textSize="16sp"
     tools:text="全部" />

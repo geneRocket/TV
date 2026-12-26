@@ -2,10 +2,23 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape>
-            <corners android:radius="10dp" />
-            <solid android:color="@color/media_paper" />
+            <corners android:radius="8dp" />
+            <solid android:color="@color/media_focus" />
+            <stroke
+                android:width="1.5dp"
+                android:color="@color/media_ring" />
         </shape>
     </item>
-    <item android:state_activated="true" android:drawable="@drawable/active_indicator" />
+    <item android:state_activated="true">
+        <layer-list>
+            <item>
+                <shape>
+                    <corners android:radius="8dp" />
+                    <solid android:color="@color/media_tab" />
+                </shape>
+            </item>
+            <item android:drawable="@drawable/active_indicator" />
+        </layer-list>
+    </item>
     <item android:drawable="@android:color/transparent" />
 </selector>
