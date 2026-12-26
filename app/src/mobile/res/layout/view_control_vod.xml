@@ -65,6 +65,7 @@
                 android:src="@drawable/ic_control_info" />
 
             <ImageView
+                android:contentDescription="@string/keep"
                 android:id="@+id/keep"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -73,6 +74,7 @@
                 android:src="@drawable/ic_control_keep_off" />
 
             <ImageView
+                android:contentDescription="@string/setting_player"
                 android:id="@+id/setting"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -123,6 +125,7 @@
         android:orientation="horizontal">
 
         <FrameLayout
+            android:padding="0dp"
             android:id="@+id/prevRoot"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -131,9 +134,11 @@
             tools:visibility="visible">
 
             <ImageView
+                android:padding="12dp"
+                android:contentDescription="@string/play_prev"
                 android:id="@+id/prev"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/exo_icon_previous" />
 
@@ -142,20 +147,23 @@
         <FrameLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="48dp"
-            android:layout_marginEnd="48dp"
+            android:layout_marginStart="18dp"
+            android:layout_marginEnd="18dp"
             android:background="@drawable/shape_control">
 
             <ImageView
+                android:padding="2dp"
+                android:contentDescription="@string/play"
                 android:id="@+id/play"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/exo_icon_play" />
 
         </FrameLayout>
 
         <FrameLayout
+            android:padding="0dp"
             android:id="@+id/nextRoot"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -164,9 +172,11 @@
             tools:visibility="visible">
 
             <ImageView
+                android:padding="12dp"
+                android:contentDescription="@string/play_next"
                 android:id="@+id/next"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/exo_icon_next" />
 
@@ -183,6 +193,7 @@
         android:orientation="vertical">
 
         <ImageView
+            android:contentDescription="@string/play_danmu"
             android:id="@+id/danmu"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

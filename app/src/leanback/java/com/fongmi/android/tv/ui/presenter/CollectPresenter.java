@@ -7,13 +7,13 @@ import androidx.annotation.NonNull;
 import androidx.leanback.widget.Presenter;
 
 import com.fongmi.android.tv.bean.Collect;
-import com.fongmi.android.tv.databinding.AdapterFilterBinding;
+import com.fongmi.android.tv.databinding.AdapterCollectBinding;
 
 public class CollectPresenter extends Presenter {
 
     @Override
     public Presenter.ViewHolder onCreateViewHolder(ViewGroup parent) {
-        return new ViewHolder(AdapterFilterBinding.inflate(LayoutInflater.from(parent.getContext()), parent, false));
+        return new ViewHolder(AdapterCollectBinding.inflate(LayoutInflater.from(parent.getContext()), parent, false));
     }
 
     @Override
@@ -30,9 +30,9 @@ public class CollectPresenter extends Presenter {
 
     public static class ViewHolder extends Presenter.ViewHolder {
 
-        private final AdapterFilterBinding binding;
+        private final AdapterCollectBinding binding;
 
-        public ViewHolder(@NonNull AdapterFilterBinding binding) {
+        public ViewHolder(@NonNull AdapterCollectBinding binding) {
             super(binding.getRoot());
             this.binding = binding;
         }

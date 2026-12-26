@@ -76,10 +76,13 @@
                 android:orientation="horizontal">
 
                 <TextView
+                    android:foreground="@drawable/dialog_active_indicator"
                     android:id="@+id/scale_0"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
+                    android:minHeight="48dp"
+                    android:gravity="center"
                     android:background="@drawable/shape_accent"
                     android:tag="0"
                     android:textColor="@color/control"
@@ -87,10 +90,13 @@
                     tools:text="預設" />
 
                 <TextView
+                    android:foreground="@drawable/dialog_active_indicator"
                     android:id="@+id/scale_1"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
+                    android:minHeight="48dp"
+                    android:gravity="center"
                     android:background="@drawable/shape_accent"
                     android:tag="1"
                     android:textColor="@color/control"
@@ -98,10 +104,13 @@
                     tools:text="16:9" />
 
                 <TextView
+                    android:foreground="@drawable/dialog_active_indicator"
                     android:id="@+id/scale_2"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
+                    android:minHeight="48dp"
+                    android:gravity="center"
                     android:background="@drawable/shape_accent"
                     android:tag="2"
                     android:textColor="@color/control"
@@ -109,10 +118,13 @@
                     tools:text="4:3" />
 
                 <TextView
+                    android:foreground="@drawable/dialog_active_indicator"
                     android:id="@+id/scale_3"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
+                    android:minHeight="48dp"
+                    android:gravity="center"
                     android:background="@drawable/shape_accent"
                     android:tag="3"
                     android:textColor="@color/control"
@@ -120,9 +132,12 @@
                     tools:text="填充" />
 
                 <TextView
+                    android:foreground="@drawable/dialog_active_indicator"
                     android:id="@+id/scale_4"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:gravity="center"
                     android:background="@drawable/shape_accent"
                     android:tag="4"
                     android:textColor="@color/control"
@@ -159,6 +174,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
+                    android:minHeight="48dp"
+                    android:gravity="center"
                     android:background="@drawable/shape_accent"
                     android:tag="3"
                     android:text="@string/play_track_text"
@@ -172,6 +189,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
+                    android:minHeight="48dp"
+                    android:gravity="center"
                     android:background="@drawable/shape_accent"
                     android:tag="1"
                     android:text="@string/play_track_audio"
@@ -184,6 +203,8 @@
                     android:id="@+id/video"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:gravity="center"
                     android:background="@drawable/shape_accent"
                     android:tag="2"
                     android:text="@string/play_track_video"
@@ -217,10 +238,13 @@
                 android:orientation="horizontal">
 
                 <TextView
+                    android:foreground="@drawable/dialog_active_indicator"
                     android:id="@+id/loop"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
+                    android:minHeight="48dp"
+                    android:gravity="center"
                     android:background="@drawable/shape_accent"
                     android:text="@string/play_loop"
                     android:textColor="@color/control"
@@ -231,6 +255,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
+                    android:minHeight="48dp"
+                    android:gravity="center"
                     android:background="@drawable/shape_accent"
                     android:text="@string/seek_time"
                     android:textColor="@color/control"
@@ -241,15 +267,20 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
+                    android:minHeight="48dp"
+                    android:gravity="center"
                     android:background="@drawable/shape_accent"
                     android:text="@string/vod_line"
                     android:textColor="@color/control"
                     android:textSize="14sp" />
 
                 <TextView
+                    android:foreground="@drawable/dialog_active_indicator"
                     android:id="@+id/timer"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:gravity="center"
                     android:background="@drawable/shape_accent"
                     android:text="@string/play_timer"
                     android:textColor="@color/control"
@@ -303,6 +334,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="8dp"
+                        android:minHeight="48dp"
+                        android:gravity="center"
                         android:background="@drawable/shape_accent"
                         android:textColor="@color/control"
                         android:textSize="14sp"
@@ -313,6 +346,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="8dp"
+                        android:minHeight="48dp"
+                        android:gravity="center"
                         android:background="@drawable/shape_accent"
                         android:textColor="@color/control"
                         android:textSize="14sp"
@@ -323,6 +358,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="8dp"
+                        android:minHeight="48dp"
+                        android:gravity="center"
                         android:background="@drawable/shape_accent"
                         android:textColor="@color/control"
                         android:textSize="14sp"
@@ -333,6 +370,8 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="8dp"
+                        android:minHeight="48dp"
+                        android:gravity="center"
                         android:background="@drawable/shape_accent"
                         android:textColor="@color/control"
                         android:textSize="14sp"
@@ -363,50 +402,65 @@
                     android:orientation="horizontal">
 
                     <TextView
+                        android:foreground="@drawable/dialog_active_indicator"
                         android:id="@+id/dptime"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="8dp"
+                        android:minHeight="48dp"
+                        android:gravity="center"
                         android:background="@drawable/shape_accent"
                         android:text="@string/play_time"
                         android:textColor="@color/control"
                         android:textSize="14sp" />
 
                     <TextView
+                        android:foreground="@drawable/dialog_active_indicator"
                         android:id="@+id/dpspeed"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="8dp"
+                        android:minHeight="48dp"
+                        android:gravity="center"
                         android:background="@drawable/shape_accent"
                         android:text="@string/play_netspeed"
                         android:textColor="@color/control"
                         android:textSize="14sp" />
 
                     <TextView
+                        android:foreground="@drawable/dialog_active_indicator"
                         android:id="@+id/dpduration"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="8dp"
+                        android:minHeight="48dp"
+                        android:gravity="center"
                         android:background="@drawable/shape_accent"
                         android:text="@string/play_duration"
                         android:textColor="@color/control"
                         android:textSize="14sp" />
 
                     <TextView
+                        android:foreground="@drawable/dialog_active_indicator"
                         android:id="@+id/dpminiprogress"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="8dp"
+                        android:minHeight="48dp"
+                        android:gravity="center"
                         android:background="@drawable/shape_accent"
                         android:text="@string/play_mini_progress"
                         android:textColor="@color/control"
                         android:textSize="14sp" />
 
                     <TextView
+                        android:foreground="@drawable/dialog_active_indicator"
                         android:id="@+id/dpvideotitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="8dp"
+                        android:minHeight="48dp"
+                        android:gravity="center"
                         android:background="@drawable/shape_accent"
                         android:text="@string/play_video_title"
                         android:textColor="@color/control"

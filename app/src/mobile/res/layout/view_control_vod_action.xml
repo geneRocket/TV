@@ -98,6 +98,7 @@
                 android:text="@string/play_volume" />
 
             <TextView
+                android:foreground="@drawable/active_indicator"
                 android:id="@+id/loop"
                 style="@style/Control.Action.Vod"
                 android:text="@string/play_loop"

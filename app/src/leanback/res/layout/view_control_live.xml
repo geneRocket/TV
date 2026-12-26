@@ -57,6 +57,7 @@
                     tools:text="首頁" />
 
                 <TextView
+                    android:foreground="@drawable/active_indicator"
                     android:id="@+id/change"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -258,6 +259,7 @@
                     android:textSize="@dimen/tv_button_text_size" />
 
                 <TextView
+                    android:foreground="@drawable/active_indicator"
                     android:id="@+id/invert"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -270,6 +272,7 @@
                     android:textSize="@dimen/tv_button_text_size" />
 
                 <TextView
+                    android:foreground="@drawable/active_indicator"
                     android:id="@+id/across"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"

@@ -1672,6 +1672,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private void checkPlayImg(boolean playing) {
+        mBinding.control.play.setContentDescription(getString(playing ? R.string.actions_pause : R.string.play));
         mBinding.control.play.setImageResource(playing ? androidx.media3.ui.R.drawable.exo_icon_pause : androidx.media3.ui.R.drawable.exo_icon_play);
         mPiP.update(this, playing);
         ActionEvent.update();

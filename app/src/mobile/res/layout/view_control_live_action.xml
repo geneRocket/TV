@@ -32,6 +32,7 @@
                 tools:text="首頁" />
 
             <TextView
+                android:foreground="@drawable/active_indicator"
                 android:id="@+id/change"
                 style="@style/Control.Action.Vod"
                 android:text="@string/play_change"
@@ -134,12 +135,14 @@
                 android:text="@string/play_loudness" />
 
             <TextView
+                android:foreground="@drawable/active_indicator"
                 android:id="@+id/invert"
                 style="@style/Control.Action.Vod"
                 android:text="@string/play_invert"
                 android:textColor="@color/text" />
 
             <TextView
+                android:foreground="@drawable/active_indicator"
                 android:id="@+id/across"
                 style="@style/Control.Action.Vod"
                 android:text="@string/play_across"
