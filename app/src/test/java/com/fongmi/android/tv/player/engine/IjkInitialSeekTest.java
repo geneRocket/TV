@@ -84,6 +84,7 @@ public class IjkInitialSeekTest {
             field(view, IjkVideoView.class, "mCurrentState", IjkVideoView.STATE_PREPARING);
             field(view, IjkVideoView.class, "mTargetState", playWhenReady ? IjkVideoView.STATE_PLAYING : IjkVideoView.STATE_PAUSED);
             field(view, IjkVideoView.class, "mStartPosition", 12_500L);
+            field(engine, IjkPlayerEngine.class, "sessionId", 1L);
             field(engine, IjkPlayerEngine.class, "requestedStartPosition", 12_500L);
             field(engine, IjkPlayerEngine.class, "pendingStartSeek", true);
             field(engine, IjkPlayerEngine.class, "pendingReady", true);

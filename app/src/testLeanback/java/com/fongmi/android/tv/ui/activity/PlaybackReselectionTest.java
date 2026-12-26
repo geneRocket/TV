@@ -112,6 +112,16 @@ public class PlaybackReselectionTest {
             Field recovery = VideoActivity.class.getDeclaredField("mPlaybackFlow");
             recovery.setAccessible(true);
             recovery.set(activity, playback.flow);
+            Field candidates = VideoActivity.class.getDeclaredField("mSourceCandidates");
+            candidates.setAccessible(true);
+            candidates.set(activity, unsafe.getMethod("allocateInstance", Class.class)
+                    .invoke(instance.get(null), com.fongmi.android.tv.ui.player.TvVodSourceCandidates.class));
+            Field broken = com.fongmi.android.tv.ui.player.TvVodSourceCandidates.class.getDeclaredField("broken");
+            broken.setAccessible(true);
+            broken.set(candidates.get(activity), new java.util.HashSet<>());
+            Field lineRecovery = VideoActivity.class.getDeclaredField("mLineRecovery");
+            lineRecovery.setAccessible(true);
+            lineRecovery.set(activity, new com.fongmi.android.tv.player.vod.VodLineRecovery());
         }
     }
 

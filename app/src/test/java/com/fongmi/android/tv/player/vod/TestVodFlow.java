@@ -38,6 +38,12 @@ public final class TestVodFlow implements VodPlaybackFlow.Port {
             @Override public void post(Runnable task, long delay) { tasks.put(task, delay); }
             @Override public void remove(Runnable task) { tasks.remove(task); }
         });
+        VodSourceSearch.Port sourcePort = (VodSourceSearch.Port) Proxy.newProxyInstance(getClass().getClassLoader(), new Class[]{VodSourceSearch.Port.class}, (proxy, method, args) -> {
+            if (method.getReturnType() == boolean.class) return false;
+            if (method.getReturnType() == int.class) return 0;
+            return null;
+        });
+        flow.installSources(sourcePort);
         recovery = flow.recovery();
         flow.onError(ErrorEvent.url(1));
     }

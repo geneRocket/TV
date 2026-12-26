@@ -91,6 +91,8 @@ public class PlaybackReselectionTest {
         Fixture() throws Exception {
             activity = allocate(VideoActivity.class);
             setField(VideoActivity.class, activity, "mPlaybackFlow", playback.flow);
+            setField(VideoActivity.class, activity, "mBroken", new java.util.HashSet<>());
+            setField(VideoActivity.class, activity, "mLineRecovery", new com.fongmi.android.tv.player.vod.VodLineRecovery());
             playback.recovery.onPhase(VodPlaybackPhase.READY);
         }
     }

@@ -30,9 +30,11 @@ public class RulePatternsTest {
     @Test public void failedCompilationDoesNotCacheAPartialRule() {
         for (boolean exclude : new boolean[]{false, true}) {
             Supplier<List<Pattern>> read = reader(Arrays.asList("video", "["), exclude);
-            for (int attempt = 0; attempt < 2; attempt++) {
-                assertThrows(PatternSyntaxException.class, read::get);
-            }
+            List<Pattern> first = read.get();
+            List<Pattern> second = read.get();
+            assertEquals(1, first.size());
+            assertEquals("video", first.get(0).pattern());
+            assertSame(first, second);
         }
     }
 

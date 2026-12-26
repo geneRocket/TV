@@ -31,6 +31,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Run library module unit tests
+        run: ./gradlew :core:test :catvod:testDebugUnitTest :quickjs:testDebugUnitTest :ijkplayer:testDebugUnitTest :thunder:testDebugUnitTest --stacktrace
       - name: Run app unit tests
         run: ./gradlew :app:testMobileJavaArm64_v8aDebugUnitTest --stacktrace
       - name: Run Android TV unit tests
