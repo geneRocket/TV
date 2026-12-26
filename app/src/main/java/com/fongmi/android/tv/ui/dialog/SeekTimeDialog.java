@@ -42,9 +42,16 @@ public final class SeekTimeDialog {
         input.setHint("12345 → 1:23:45");
         String end = " / " + player.stringToTime(duration);
         String current = player.stringToTime(Math.max(0, player.getPosition())) + end;
+        android.widget.FrameLayout container = new android.widget.FrameLayout(builder.getContext());
+        int hPad = com.fongmi.android.tv.utils.ResUtil.dp2px(24);
+        int tPad = com.fongmi.android.tv.utils.ResUtil.dp2px(8);
+        container.setPadding(hPad, tPad, hPad, 0);
+        container.addView(input, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT));
         AlertDialog dialog = builder.setTitle(R.string.seek_time)
                 .setMessage(current)
-                .setView(input)
+                .setView(container)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d, which) -> {
                     if (activity.isFinishing() || activity.isDestroyed()) return;

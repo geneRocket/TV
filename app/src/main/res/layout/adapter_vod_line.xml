@@ -43,7 +43,7 @@
         android:paddingHorizontal="9dp"
         android:paddingVertical="4dp"
         android:text="@string/vod_line_current"
-        android:textColor="#FFFFFF"
+        android:textColor="@color/white"
         android:textSize="12sp"
         android:textStyle="bold" />
 </LinearLayout>

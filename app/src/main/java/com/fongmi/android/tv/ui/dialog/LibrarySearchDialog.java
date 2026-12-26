@@ -48,9 +48,10 @@ public final class LibrarySearchDialog {
         list.setAdapter(adapter);
         AlertDialog dialog = builder.setView(content).setNegativeButton(android.R.string.cancel, null).create();
         list.setOnItemClickListener((parent, view, position, id) -> {
-            T item = adapter.getItem(position).item;
+            LibrarySearch.Row<T> row = adapter.getItem(position);
+            if (row == null) return;
             dialog.dismiss();
-            open.accept(item);
+            open.accept(row.item);
         });
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
