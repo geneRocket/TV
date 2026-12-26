@@ -42,22 +42,16 @@
 
             <com.fongmi.android.tv.ui.custom.CustomTitleView
                 android:id="@+id/title"
+                style="@style/TvText.Title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center|start"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:nextFocusDown="@id/recycler"
-                android:shadowColor="@color/black_60"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="3"
                 android:text="@string/app_name"
-                android:textStyle="bold"
                 android:singleLine="true"
-                android:ellipsize="end"
-                android:textColor="@color/white"
-                android:textSize="@dimen/tv_title_text_size" />
+                android:ellipsize="end" />
 
         </LinearLayout>
 
@@ -69,17 +63,10 @@
 
             <TextView
                 android:id="@+id/clock"
+                style="@style/TvText.Clock"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="end|center_vertical"
-                android:fontFeatureSettings="tnum"
-                android:shadowColor="@color/black_60"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="3"
-                android:textColor="@color/media_metadata"
-                android:textSize="@dimen/tv_setting_text_size"
-                android:singleLine="true"
                 tools:text="07/25 09:20:00" />
         </LinearLayout>
 

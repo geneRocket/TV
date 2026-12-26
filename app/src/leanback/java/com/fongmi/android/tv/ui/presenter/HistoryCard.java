@@ -20,10 +20,14 @@ public final class HistoryCard {
         binding.name.setText(item.getVodName());
         binding.site.setText(item.getSiteName());
         binding.site.setVisibility(item.getSiteVisible());
-        binding.remark.setVisibility(delete ? View.GONE : View.VISIBLE);
+        String remark = item.getVodRemarks();
+        String name = item.getVodName();
+        boolean duplicate = name != null && !name.isEmpty() && remark != null && (remark.equals(name) || remark.startsWith(name));
+        String base = duplicate || remark == null || remark.isEmpty() ? "" : ResUtil.getString(R.string.vod_last, remark);
+        String label = item.formatProgressLabel(base, ResUtil.getString(R.string.vod_finished));
+        binding.remark.setText(label);
+        binding.remark.setVisibility(delete || label.isEmpty() ? View.GONE : View.VISIBLE);
         binding.delete.setVisibility(delete ? View.VISIBLE : View.GONE);
-        binding.remark.setText(item.formatProgressLabel(ResUtil.getString(R.string.vod_last, item.getVodRemarks()),
-                ResUtil.getString(R.string.vod_finished)));
         int percent = item.getProgressPercent();
         boolean visible = !delete && percent > 0;
         binding.watchProgress.getBackground().setLevel(visible ? percent * 100 : 0);

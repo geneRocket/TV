@@ -15,7 +15,7 @@
         android:layout_marginStart="@dimen/tv_page_padding"
         android:layout_marginTop="24dp"
         android:layout_marginBottom="12dp"
-        android:background="@color/black"
+        android:background="@drawable/shape_video_frame"
         android:focusable="true"
         android:focusableInTouchMode="true"
         android:foreground="@drawable/selector_video"
@@ -89,33 +89,22 @@
 
             <TextView
                 android:id="@+id/name"
+                style="@style/TvText.Title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:shadowColor="@color/black_60"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="3"
-                android:textColor="@color/white"
-                android:textSize="@dimen/tv_title_text_size"
-                android:textStyle="bold"
                 tools:text="慶餘年第二季" />
 
             <TextView
                 android:id="@+id/remark"
+                style="@style/TvText.Metadata"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:shadowColor="@color/black_60"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="3"
-                android:textColor="@color/media_metadata"
-                android:textSize="@dimen/tv_body_text_size"
                 tools:text="更新到第二季" />
         </LinearLayout>
 
@@ -129,68 +118,49 @@
 
             <TextView
                 android:id="@+id/site"
+                style="@style/TvText.Metadata.Bright"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="12dp"
                 android:ellipsize="end"
-                android:shadowColor="@color/black_60"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="3"
                 android:singleLine="true"
-                android:textColor="@color/white_90"
-                android:textSize="@dimen/tv_body_text_size"
                 tools:text="站源：泥巴" />
 
             <TextView
                 android:id="@+id/year"
+                style="@style/TvText.Metadata.Bright"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="12dp"
                 android:ellipsize="end"
-                android:shadowColor="@color/black_60"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="3"
                 android:singleLine="true"
-                android:textColor="@color/white_90"
-                android:textSize="@dimen/tv_body_text_size"
                 tools:text="年份：2022" />
 
             <TextView
                 android:id="@+id/area"
+                style="@style/TvText.Metadata.Bright"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="12dp"
                 android:ellipsize="end"
-                android:shadowColor="@color/black_60"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="3"
                 android:singleLine="true"
-                android:textColor="@color/white_90"
-                android:textSize="@dimen/tv_body_text_size"
                 tools:text="地區：台灣" />
 
             <TextView
                 android:id="@+id/type"
+                style="@style/TvText.Metadata.Bright"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:ellipsize="end"
-                android:shadowColor="@color/black_60"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="3"
                 android:singleLine="true"
-                android:textColor="@color/white_90"
-                android:textSize="@dimen/tv_body_text_size"
                 tools:text="類型：科幻" />
 
         </LinearLayout>
 
         <TextView
             android:id="@+id/director"
+            style="@style/TvText.Metadata"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
@@ -198,17 +168,12 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:nextFocusDown="@id/actor"
-            android:shadowColor="@color/black_60"
-            android:shadowDx="0"
-            android:shadowDy="1"
-            android:shadowRadius="3"
-            android:textColor="@color/media_metadata"
-            android:textSize="@dimen/tv_body_text_size"
             tools:text="導演：FongMi" />
 
         <!-- 优化 2：演员列表通常很长，最大行数提升至 2 行，避免只看到两三个人名 -->
         <TextView
             android:id="@+id/actor"
+            style="@style/TvText.Metadata"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
@@ -216,17 +181,12 @@
             android:ellipsize="end"
             android:maxLines="2"
             android:nextFocusDown="@id/content"
-            android:shadowColor="@color/black_60"
-            android:shadowDx="0"
-            android:shadowDy="1"
-            android:shadowRadius="3"
-            android:textColor="@color/media_metadata"
-            android:textSize="@dimen/tv_body_text_size"
             tools:text="演員：张若昀 / 李沁 / 陈道明 / 吴刚 / 郭麒麟 / 田雨 / 辛脂蕾 / 宋轶" />
 
         <!-- 优化 3：利用上面省下的空间，将简介提升到最大 3 行，利用 layout_weight 动态撑满右侧余白 -->
         <TextView
             android:id="@+id/content"
+            style="@style/TvText.Metadata"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -235,12 +195,6 @@
             android:ellipsize="end"
             android:maxLines="3"
             android:nextFocusDown="@id/desc"
-            android:shadowColor="@color/black_60"
-            android:shadowDx="0"
-            android:shadowDy="1"
-            android:shadowRadius="3"
-            android:textColor="@color/media_metadata"
-            android:textSize="@dimen/tv_body_text_size"
             tools:text="簡介：该剧改编自猫腻同名小说，讲述了一个身世神秘的少年范闲，历经家族、江湖、庙堂的种种考验与锤炼，书写出一段不同寻常的人生传奇的故事。" />
 
         <LinearLayout
@@ -252,91 +206,43 @@
 
             <TextView
                 android:id="@+id/desc"
+                style="@style/TvText.Chip.Action"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="12dp"
-                android:background="@drawable/detail_action"
-                android:drawablePadding="6dp"
-                android:focusable="true"
-                android:focusableInTouchMode="true"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
                 android:nextFocusDown="@id/flag"
-                android:shadowColor="@color/black_60"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="3"
-                android:singleLine="true"
                 android:text="@string/detail_desc"
-                android:textColor="@color/white"
-                android:textSize="@dimen/tv_body_text_size"
                 app:drawableStartCompat="@drawable/ic_detail_desc" />
 
             <TextView
                 android:id="@+id/keep"
+                style="@style/TvText.Chip.Action"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="12dp"
-                android:background="@drawable/detail_action"
-                android:drawablePadding="6dp"
-                android:focusable="true"
-                android:focusableInTouchMode="true"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
                 android:nextFocusDown="@id/flag"
-                android:shadowColor="@color/black_60"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="3"
-                android:singleLine="true"
                 android:text="@string/keep"
-                android:textColor="@color/white"
-                android:textSize="@dimen/tv_body_text_size"
                 app:drawableStartCompat="@drawable/ic_detail_keep_off" />
 
             <TextView
                 android:id="@+id/change1"
+                style="@style/TvText.Chip.Action"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="12dp"
-                android:background="@drawable/detail_action"
-                android:drawablePadding="6dp"
-                android:focusable="true"
-                android:focusableInTouchMode="true"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
                 android:nextFocusRight="@id/search1"
                 android:nextFocusDown="@id/flag"
-                android:shadowColor="@color/black_60"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="3"
-                android:singleLine="true"
                 android:text="@string/play_change"
-                android:textColor="@color/white"
-                android:textSize="@dimen/tv_body_text_size"
                 app:drawableStartCompat="@drawable/ic_detail_change" />
 
             <TextView
                 android:id="@+id/search1"
+                style="@style/TvText.Chip.Action"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/detail_action"
-                android:drawablePadding="6dp"
-                android:focusable="true"
-                android:focusableInTouchMode="true"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
                 android:nextFocusRight="@id/desc"
                 android:nextFocusDown="@id/flag"
-                android:shadowColor="@color/black_60"
-                android:shadowDx="0"
-                android:shadowDy="1"
-                android:shadowRadius="3"
-                android:singleLine="true"
                 android:text="@string/home_search"
-                android:textColor="@color/white"
-                android:textSize="@dimen/tv_body_text_size"
                 app:drawableStartCompat="@drawable/ic_site_search" />
 
         </LinearLayout>
@@ -446,18 +352,12 @@
                 android:visibility="gone">
 
                 <TextView
+                    style="@style/TvText.Section.Small"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="24dp"
                     android:layout_marginBottom="8dp"
-                    android:shadowColor="@color/black_60"
-                    android:shadowDx="0"
-                    android:shadowDy="1"
-                    android:shadowRadius="3"
-                    android:text="@string/detail_recommend"
-                    android:textColor="@color/white"
-                    android:textSize="@dimen/tv_body_text_size"
-                    android:textStyle="bold" />
+                    android:text="@string/detail_recommend" />
 
                 <com.fongmi.android.tv.ui.custom.CustomHorizontalGridView
                     android:id="@+id/recommend"
