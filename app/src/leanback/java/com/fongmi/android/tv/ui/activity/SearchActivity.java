@@ -276,8 +276,8 @@ public class SearchActivity extends BaseActivity implements WordAdapter.OnClickL
 
     @Override
     public void onSearch() {
-        App.removeCallbacks(mAutoSearchTask);
         if (isFinishing() || isDestroyed()) return;
+        App.removeCallbacks(mAutoSearchTask);
         String keyword = getKeyword();
         mBinding.keyword.setSelection(mBinding.keyword.length());
         Util.hideKeyboard(mBinding.keyword);

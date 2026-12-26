@@ -97,14 +97,15 @@ public final class EpisodeMatcher {
     private static LocalDate normalizedDate(String normalized) {
         if (normalized.length() < 8) return null;
         Matcher match = AIR_DATE.matcher(normalized);
-        if (!match.find()) return null;
-        int monthGroup = match.group(2) != null ? 2 : match.group(4) != null ? 5 : 7;
-        try {
-            return LocalDate.of(Integer.parseInt(match.group(1)), Integer.parseInt(match.group(monthGroup)),
-                    Integer.parseInt(match.group(monthGroup + 1)));
-        } catch (DateTimeException invalidDate) {
-            return null;
+        while (match.find()) {
+            int monthGroup = match.group(2) != null ? 2 : match.group(4) != null ? 5 : 7;
+            try {
+                return LocalDate.of(Integer.parseInt(match.group(1)), Integer.parseInt(match.group(monthGroup)),
+                        Integer.parseInt(match.group(monthGroup + 1)));
+            } catch (DateTimeException ignored) {
+            }
         }
+        return null;
     }
 
     private static int uniqueNumber(List<String> names, EpisodeNumber target, LocalDate date, boolean preview, int part) {

@@ -340,6 +340,7 @@ public class CollectActivity extends BaseActivity {
     }
 
     private void scheduleSearchTimeout() {
+        App.removeCallbacks(mSearchTimeout);
         if (mResumed && !mSearchFinished && mSearchToken != null) App.post(mSearchTimeout, 2L * Constant.TIMEOUT_VOD);
     }
 

@@ -39,7 +39,7 @@ public class DanmuAlphaDialog {
     }
 
     private void initView() {
-        float clamped = Math.max(binding.slider.getValueFrom(), Math.min(binding.slider.getValueTo(), Setting.getDanmuAlpha()));
+        float clamped = Setting.clampSliderValue(Setting.getDanmuAlpha(), binding.slider.getValueFrom(), binding.slider.getValueTo(), binding.slider.getStepSize());
         binding.slider.setValue(clamped);
     }
 

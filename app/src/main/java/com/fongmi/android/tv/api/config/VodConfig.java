@@ -489,6 +489,7 @@ public class VodConfig {
             for (Depot item : items) sources.add(ConfigRepository.get().find(item, 0));
         });
         String depotUrl = config.getUrl();
+        boolean previousPersistCache = persistCache;
         Throwable error = null;
         for (Config target : sources) {
             try {
@@ -499,6 +500,7 @@ public class VodConfig {
                 checkJson(loaded, callback);
                 return;
             } catch (Throwable e) {
+                setPersistCache(previousPersistCache);
                 depotUrlToDelete = null;
                 ConfigLoadTask.check();
                 error = e;

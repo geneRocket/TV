@@ -32,6 +32,15 @@ public class RecordAdapter extends RecyclerView.Adapter<RecordAdapter.ViewHolder
         void onDataChanged(int size);
     }
 
+    public void reload() {
+        List<String> current = SearchRecords.load();
+        if (mItems.equals(current)) return;
+        mItems.clear();
+        mItems.addAll(current);
+        notifyDataSetChanged();
+        mListener.onDataChanged(mItems.size());
+    }
+
     public void add(String text) {
         if (Setting.isIncognito()) return;
         String item = SearchRecords.trimKeyword(text);
@@ -87,6 +96,7 @@ public class RecordAdapter extends RecyclerView.Adapter<RecordAdapter.ViewHolder
 
         @Override
         public boolean onLongClick(View v) {
+            if (Setting.isIncognito()) return true;
             int index = getBindingAdapterPosition();
             if (index == RecyclerView.NO_POSITION) return false;
             mItems.remove(index);

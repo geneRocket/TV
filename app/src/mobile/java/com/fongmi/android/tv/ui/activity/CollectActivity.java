@@ -304,6 +304,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     }
 
     private void scheduleTimeout() {
+        App.removeCallbacks(mSearchTimeout);
         if (mResumed && mPendingSearchCount > 0) App.post(mSearchTimeout, 2L * Constant.TIMEOUT_VOD);
     }
 
@@ -557,6 +558,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
             mWordAdapter.addAll(Collections.emptyList());
         }
         mResumed = true;
+        mRecordAdapter.reload();
         renderSearch();
         scheduleTimeout();
         if (mExecutor != null) mExecutor.resume();

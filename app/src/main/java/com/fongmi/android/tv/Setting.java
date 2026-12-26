@@ -242,7 +242,18 @@ public class Setting {
     }
 
     public static float getDanmuSize() {
-        return Math.min(Math.max(Prefers.getFloat("danmu_size", 1.0f), 0.6f), 2.0f);
+        float value = Prefers.getFloat("danmu_size", 1.0f);
+        if (!Float.isFinite(value)) return 1.0f;
+        return Math.min(Math.max(value, 0.6f), 2.0f);
+    }
+
+    public static float clampSliderValue(float value, float from, float to, float step) {
+        if (!Float.isFinite(value)) return from;
+        float clamped = Math.max(from, Math.min(to, value));
+        if (!Float.isFinite(step) || step <= 0f) return clamped;
+        double steps = Math.rint((clamped - from) / (double) step);
+        double snapped = from + steps * step;
+        return (float) Math.max(from, Math.min(to, Math.round(snapped * 10000.0) / 10000.0));
     }
 
     public static void putDanmuSize(float size) {

@@ -53,10 +53,10 @@ public class DanmuDialog extends BaseDialog {
         danmuSpeed = ResUtil.getStringArray(R.array.select_danmu_speed);
         speed = Math.max(0, Math.min(danmuSpeed.length - 1, Setting.getDanmuSpeed()));
         binding.list.setVisibility(View.VISIBLE);
-        binding.speed.setValue(speed);
-        binding.size.setValue(Setting.getDanmuSize());
-        binding.line.setValue(Setting.getDanmuLine(2));
-        binding.alpha.setValue(Setting.getDanmuAlpha());
+        binding.speed.setValue(Setting.clampSliderValue(speed, binding.speed.getValueFrom(), binding.speed.getValueTo(), binding.speed.getStepSize()));
+        binding.size.setValue(Setting.clampSliderValue(Setting.getDanmuSize(), binding.size.getValueFrom(), binding.size.getValueTo(), binding.size.getStepSize()));
+        binding.line.setValue(Setting.clampSliderValue(Setting.getDanmuLine(2), binding.line.getValueFrom(), binding.line.getValueTo(), binding.line.getStepSize()));
+        binding.alpha.setValue(Setting.clampSliderValue(Setting.getDanmuAlpha(), binding.alpha.getValueFrom(), binding.alpha.getValueTo(), binding.alpha.getStepSize()));
         binding.speedText.setText(danmuSpeed[speed]);
         binding.lineText.setText(String.valueOf(Setting.getDanmuLine(2)));
         binding.alphaText.setText(Setting.getDanmuAlpha() + "%");

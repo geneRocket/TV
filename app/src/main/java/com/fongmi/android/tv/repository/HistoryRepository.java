@@ -62,7 +62,7 @@ public final class HistoryRepository {
     public History loadDetail(String key, int cid, Vod vod, String mark) {
         PersistenceScope scope = scopes.get();
         History history = storage.find(key, scope.currentId());
-        return storage.prepare(history, key, cid, vod, 1, mark, scope);
+        return storage.prepare(history, key, cid, vod, 1, history == null ? mark : null, scope);
     }
 
     public History prepareBestMatch(String key, int cid, Vod vod, float speed, String mark) {

@@ -39,7 +39,7 @@ public class DanmuSizeDialog {
     }
 
     private void initView() {
-        float clamped = Math.max(binding.slider.getValueFrom(), Math.min(binding.slider.getValueTo(), Setting.getDanmuSize()));
+        float clamped = Setting.clampSliderValue(Setting.getDanmuSize(), binding.slider.getValueFrom(), binding.slider.getValueTo(), binding.slider.getStepSize());
         binding.slider.setValue(clamped);
     }
 
