@@ -378,4 +378,7 @@
     <string name="desc_sync_mode">同步模式</string>
     <string name="backup_empty">暫無備份檔案</string>
     <string name="library_search_hint">輸入片名或來源，可用空格組合</string>
+    <string name="seek_time">跳轉</string>
+    <string name="seek_invalid">時間無效或超出片長</string>
+    <string name="seek_unavailable">播放內容已切換或暫無時長</string>
 </resources>
