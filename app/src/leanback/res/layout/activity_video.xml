@@ -12,7 +12,7 @@
         android:layout_width="@dimen/tv_detail_preview_width"
         android:layout_height="@dimen/tv_detail_preview_height"
         android:layout_marginStart="24dp"
-        android:layout_marginTop="@dimen/tv_page_padding"
+        android:layout_marginTop="24dp"
         android:layout_marginBottom="12dp"
         android:background="@color/black"
         android:focusable="true"
@@ -20,8 +20,7 @@
         android:foreground="@drawable/selector_video"
         android:nextFocusLeft="@id/video"
         android:nextFocusRight="@id/desc"
-        android:nextFocusUp="@id/video"
-        android:nextFocusDown="@id/flag">
+        android:nextFocusUp="@id/video">
 
         <androidx.media3.ui.PlayerView
             android:id="@+id/exo"
@@ -105,7 +104,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="@dimen/tv_body_text_size"
                 tools:text="更新到第二季" />
         </LinearLayout>
@@ -126,7 +125,7 @@
                 android:layout_marginEnd="12dp"
                 android:ellipsize="end"
                 android:singleLine="true"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="@dimen/tv_body_text_size"
                 tools:text="站源：泥巴" />
 
@@ -138,7 +137,7 @@
                 android:layout_marginEnd="12dp"
                 android:ellipsize="end"
                 android:singleLine="true"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="@dimen/tv_body_text_size"
                 tools:text="年份：2022" />
 
@@ -150,7 +149,7 @@
                 android:layout_marginEnd="12dp"
                 android:ellipsize="end"
                 android:singleLine="true"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="@dimen/tv_body_text_size"
                 tools:text="地區：台灣" />
 
@@ -161,7 +160,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:singleLine="true"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="@dimen/tv_body_text_size"
                 tools:text="類型：科幻" />
 
@@ -172,11 +171,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
-            android:background="@drawable/selector_focus_outline"
             android:ellipsize="end"
             android:maxLines="1"
-            android:nextFocusDown="@id/actor"
-            android:textColor="@color/white"
+            android:textColor="@color/media_muted"
             android:textSize="@dimen/tv_body_text_size"
             tools:text="導演：FongMi" />
 
@@ -186,11 +183,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
-            android:background="@drawable/selector_focus_outline"
             android:ellipsize="end"
             android:maxLines="2"
-            android:nextFocusDown="@id/content"
-            android:textColor="@color/white"
+            android:textColor="@color/media_muted"
             android:textSize="@dimen/tv_body_text_size"
             tools:text="演員：张若昀 / 李沁 / 陈道明 / 吴刚 / 郭麒麟 / 田雨 / 辛脂蕾 / 宋轶" />
 
@@ -201,11 +196,9 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:layout_marginTop="4dp"
-            android:background="@drawable/selector_focus_outline"
             android:ellipsize="end"
             android:maxLines="3"
-            android:nextFocusDown="@id/desc"
-            android:textColor="@color/white"
+            android:textColor="@color/media_metadata"
             android:textSize="@dimen/tv_body_text_size"
             tools:text="簡介：该剧改编自猫腻同名小说，讲述了一个身世神秘的少年范闲，历经家族、江湖、庙堂的种种考验与锤炼，书写出一段不同寻常的人生传奇的故事。" />
 
@@ -226,7 +219,7 @@
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:gravity="center"
-                android:nextFocusDown="@id/flag"
+                android:nextFocusLeft="@id/video"
                 android:singleLine="true"
                 android:text="@string/detail_desc"
                 android:textColor="@color/white"
@@ -243,7 +236,6 @@
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:gravity="center"
-                android:nextFocusDown="@id/flag"
                 android:singleLine="true"
                 android:text="@string/keep"
                 android:textColor="@color/white"
@@ -261,7 +253,6 @@
                 android:focusableInTouchMode="true"
                 android:gravity="center"
                 android:nextFocusRight="@id/search1"
-                android:nextFocusDown="@id/flag"
                 android:singleLine="true"
                 android:text="@string/play_change"
                 android:textColor="@color/white"
@@ -277,8 +268,6 @@
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:gravity="center"
-                android:nextFocusRight="@id/desc"
-                android:nextFocusDown="@id/flag"
                 android:singleLine="true"
                 android:text="@string/home_search"
                 android:textColor="@color/white"
@@ -294,7 +283,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_below="@+id/video"
-        android:overScrollMode="never">
+        android:clipToPadding="false"
+        android:overScrollMode="never"
+        android:paddingTop="4dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -375,7 +366,7 @@
                 android:paddingEnd="24dp"
                 android:visibility="gone" />
 
-            <androidx.leanback.widget.HorizontalGridView
+            <com.fongmi.android.tv.ui.custom.CustomHorizontalGridView
                 android:id="@+id/quick"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -384,6 +375,8 @@
                 android:clipToPadding="false"
                 android:paddingStart="24dp"
                 android:paddingEnd="24dp"
+                app:focusOutEnd="true"
+                app:focusOutFront="true"
                 android:visibility="gone" />
 
             <LinearLayout

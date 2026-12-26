@@ -942,7 +942,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         int itemCount = getEpisodeView().getAdapter().getItemCount();
         if (itemCount <= 0) return;
         int columns = mEpisodePresenter.getNumColumns();
-        if ((position + columns >= itemCount) && ((position % columns) + 1 > (itemCount % columns))) {
+        if (itemCount % columns != 0 && (position + columns >= itemCount) && ((position % columns) + 1 > (itemCount % columns))) {
             child.itemView.setOnKeyListener(new View.OnKeyListener() {
                 @Override
                 public boolean onKey(View v, int keyCode, KeyEvent event) {
