@@ -14,7 +14,9 @@
         android:layout_weight="1"
         app:maxHeight="264dp"
         tools:itemCount="5"
-        tools:listitem="@layout/adapter_site" />
+        tools:listitem="@layout/adapter_site"
+        android:clipChildren="false"
+        android:clipToPadding="false" />
 
     <LinearLayout
         android:id="@+id/action"

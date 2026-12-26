@@ -9,4 +9,6 @@
     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
     app:maxHeight="296dp"
     tools:itemCount="5"
-    tools:listitem="@layout/adapter_doh" />
+    tools:listitem="@layout/adapter_doh"
+        android:clipChildren="false"
+        android:clipToPadding="false" />

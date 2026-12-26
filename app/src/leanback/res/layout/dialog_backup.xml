@@ -15,6 +15,8 @@
         android:paddingEnd="16dp"
         android:paddingBottom="20dp"
         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-        app:maxHeight="300dp" />
+        app:maxHeight="300dp"
+        android:clipChildren="false"
+        android:clipToPadding="false" />
 
 </LinearLayout>

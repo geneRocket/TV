@@ -10,7 +10,7 @@
         <item name="colorOnPrimary">@color/white</item>
     </style>
 
-    <style name="SubtitleButton" parent="Widget.Material3.Button">
+    <style name="SubtitleButton" parent="Widget.MaterialComponents.Button">
         <item name="android:minHeight">48dp</item>
         <item name="android:paddingStart">8dp</item>
         <item name="android:paddingEnd">8dp</item>

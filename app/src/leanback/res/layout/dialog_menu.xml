@@ -13,6 +13,8 @@
         android:layout_height="wrap_content"
         app:maxHeight="360dp"
         tools:itemCount="5"
-        tools:listitem="@layout/adapter_menu" />
+        tools:listitem="@layout/adapter_menu"
+        android:clipChildren="false"
+        android:clipToPadding="false" />
 
 </LinearLayout>

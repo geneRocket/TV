@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Translucent surfaces keep wallpaper visible behind the navigation and lists. -->
-    <color name="media_panel">#F0141414</color>
-    <color name="media_tile">#40121212</color>
-    <color name="media_selected">#59383838</color>
-    <color name="media_focus">#66222222</color>
-    <color name="media_ring">#FFFFFF</color>
-    <color name="media_muted">#CDCDCD</color>
-    <color name="media_badge">#D9222222</color>
-    <color name="media_caption">#D9141414</color>
-    <color name="media_wash">#20808080</color>
-    <color name="media_outline">#45FFFFFF</color>
+    <!-- Semantic aliases mapped to the base neutral palette in colors.xml. -->
+    <color name="media_panel">@color/black_90</color>
+    <color name="media_tile">@color/black_20</color>
+    <color name="media_selected">@color/black_30</color>
+    <color name="media_focus">@color/black_40</color>
+    <color name="media_ring">@color/white</color>
+    <color name="media_muted">@color/white_80</color>
+    <color name="media_badge">@color/black_80</color>
+    <color name="media_caption">@color/black_80</color>
+    <color name="media_wash">@color/white_15</color>
+    <color name="media_outline">@color/white_30</color>
     <color name="media_accent_dark">#242424</color>
-    <color name="media_quiet">#26121212</color>
-    <color name="media_row">#33121212</color>
-    <color name="media_tab">#331A1A1A</color>
-    <color name="media_paper">#F5F5F5</color>
-    <color name="media_metadata">#E3E3E3</color>
+    <color name="media_quiet">@color/black_15</color>
+    <color name="media_row">@color/black_20</color>
+    <color name="media_tab">@color/black_20</color>
+    <color name="media_paper">@color/white_90</color>
+    <color name="media_metadata">@color/white_90</color>
 </resources>

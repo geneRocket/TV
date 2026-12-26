@@ -13,6 +13,8 @@
         android:layout_height="wrap_content"
         app:maxHeight="360dp"
         tools:itemCount="5"
-        tools:listitem="@layout/adapter_cache_dir" />
+        tools:listitem="@layout/adapter_cache_dir"
+        android:clipChildren="false"
+        android:clipToPadding="false" />
 
 </LinearLayout>
