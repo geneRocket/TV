@@ -66,7 +66,7 @@
                     android:focusable="true"
                     android:focusableInTouchMode="true"
                     android:text="@string/play_change"
-                    android:textColor="@color/text"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_button_text_size" />
 
                 <TextView

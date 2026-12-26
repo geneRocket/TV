@@ -103,7 +103,7 @@
                     android:focusableInTouchMode="true"
                     android:nextFocusDown="@id/timeBar"
                     android:text="@string/vod_line"
-                    android:textColor="@color/text"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_button_text_size" />
 
                 <TextView
@@ -116,7 +116,7 @@
                     android:focusableInTouchMode="true"
                     android:nextFocusDown="@id/timeBar"
                     android:text="@string/seek_time"
-                    android:textColor="@color/text"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_button_text_size" />
 
                 <TextView

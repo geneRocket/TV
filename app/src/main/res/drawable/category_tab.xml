@@ -3,7 +3,7 @@
     <item android:state_focused="true">
         <shape>
             <solid android:color="@color/media_paper" />
-            <corners android:radius="10dp" />
+            <corners android:radius="8dp" />
         </shape>
     </item>
     <item android:state_activated="true">
@@ -11,7 +11,7 @@
             <item>
                 <shape>
                     <solid android:color="@color/media_tab" />
-                    <corners android:radius="10dp" />
+                    <corners android:radius="8dp" />
                 </shape>
             </item>
             <item android:drawable="@drawable/active_indicator" />

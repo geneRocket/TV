@@ -106,7 +106,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/white"
+                android:textColor="@color/media_muted"
                 android:textSize="@dimen/tv_body_text_size"
                 tools:text="更新到第二季" />
         </LinearLayout>
@@ -203,7 +203,7 @@
             android:ellipsize="end"
             android:maxLines="3"
             android:nextFocusDown="@id/desc"
-            android:textColor="@color/white"
+            android:textColor="@color/media_metadata"
             android:textSize="@dimen/tv_body_text_size"
             tools:text="簡介：该剧改编自猫腻同名小说，讲述了一个身世神秘的少年范闲，历经家族、江湖、庙堂的种种考验与锤炼，书写出一段不同寻常的人生传奇的故事。" />
 

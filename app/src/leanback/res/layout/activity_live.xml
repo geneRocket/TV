@@ -69,7 +69,7 @@
 
         <View
             android:id="@+id/divide"
-            android:layout_width="0.3dp"
+            android:layout_width="1dp"
             android:layout_height="match_parent"
             android:background="@color/media_outline"
             android:visibility="gone" />
