@@ -51,7 +51,6 @@ public final class TvVodPlaybackNavigation {
 
     public void switchEpisode(Episode episode) {
         port.selectEpisode(episode);
-        port.stopSourceSearch();
     }
 
     public void switchParse(Parse parse, boolean notify) {

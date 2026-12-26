@@ -220,7 +220,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
         @Override public void clearPlaybackOverlay() { hideInfoAndCenter(); }
         @Override public void showProgress() { VideoActivity.this.showProgress(); }
-        @Override public void stopContentSearch() { mPlaybackFlow.sources().finish(); }
+        @Override public void stopContentSearch() { if (mSiteSearch != null) mSiteSearch.markSelected(); }
         @Override public void clearPlaybackTimeout() { VideoActivity.this.clearPlaybackTimeout(); }
         @Override public void updateMetadata() { setMetadata(); }
         @Override public void clearBrokenSources() {
@@ -2807,7 +2807,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     @Override
     public void onSeeking(int time) {
         Source.get().cancelPreloads();
-        mPlaybackFlow.sources().stop();
+        mPlaybackFlow.sources().finish();
         mRecommendations.setReady(false);
         setCenterAction(time > 0 ? R.drawable.ic_widget_forward : R.drawable.ic_widget_rewind);
         updateCenterProgress(mSeekGesture.preview(mPlayers.getPosition(), mPlayers.getDuration(), time), mPlayers.getDuration());

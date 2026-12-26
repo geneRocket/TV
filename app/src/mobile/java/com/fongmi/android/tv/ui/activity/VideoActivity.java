@@ -1800,7 +1800,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 mBinding.display.titleLayout.setVisibility(View.GONE);
                 clearPlaybackTimeout();
-                stopSearch();
+                if (mSiteSearch != null) mSiteSearch.markSelected();
                 Flag readyFlag = getFlag();
                 mLineRecovery.reset();
                 mHealthTracker.onReady(getKey(), readyFlag == null ? null : readyFlag.getFlag(), mPlayers.getUrl());
