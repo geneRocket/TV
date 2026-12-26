@@ -1,4 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools" xmlns:xliff="http://schemas.android.com/apk/res-auto" tools:ignore="MissingTranslation">
+<resources xmlns:tools="http://schemas.android.com/tools" xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2" tools:ignore="MissingTranslation">
 
     <!-- Home -->
     <string name="home">Home</string>
@@ -31,6 +31,7 @@
     <string name="tv_action_wall_default">Next built-in wallpaper</string>
     <string name="tv_action_wall_refresh">Refresh wallpaper</string>
     <string name="tv_action_delete">Delete this configuration</string>
+    <string name="tv_action_delete_backup">Delete this backup</string>
     <string name="tv_action_select">Select all sources</string>
     <string name="tv_action_cancel">Deselect all sources</string>
     <string name="tv_action_mode">Switch between list and grid</string>

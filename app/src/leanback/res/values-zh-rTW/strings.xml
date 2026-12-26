@@ -1,4 +1,4 @@
-<resources xmlns:xliff="http://schemas.android.com/apk/res-auto">
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
 
     <!-- Home -->
     <string name="home">首頁</string>
@@ -31,6 +31,7 @@
     <string name="tv_action_wall_default">切換內建桌布</string>
     <string name="tv_action_wall_refresh">重新整理桌布</string>
     <string name="tv_action_delete">刪除這筆接口記錄</string>
+    <string name="tv_action_delete_backup">刪除這份備份</string>
     <string name="tv_action_select">全選來源</string>
     <string name="tv_action_cancel">取消全選</string>
     <string name="tv_action_mode">切換清單或格狀檢視</string>
