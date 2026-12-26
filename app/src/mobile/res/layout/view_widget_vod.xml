@@ -10,6 +10,9 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
+        android:background="@drawable/shape_playback_error"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp"
         android:clickable="true"
         android:focusable="false"
         android:gravity="center"
@@ -18,8 +21,8 @@
         tools:visibility="visible">
 
         <ImageView
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_widget_error" />
 
@@ -27,10 +30,11 @@
             android:id="@+id/text"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="4dp"
             android:gravity="center"
             android:textColor="@color/white"
             android:textSize="14sp"
+            android:maxWidth="360dp"
             android:maxLines="2"
             android:ellipsize="end"
             tools:text="@string/error_play_url" />

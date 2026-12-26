@@ -61,4 +61,9 @@
         <item name="android:color">@color/indicator</item>
     </style>
 
+    <style name="Control.Action.Vod" parent="Control.Action">
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:gravity">center</item>
+    </style>
 </resources>
