@@ -222,7 +222,6 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
         long generation = coordinator.generation();
         enqueueOwned(() -> {
             if (generation == coordinator.generation() && recovery != null) {
-                sourceSwitch.resumeSearch();
                 recovery.recover(error);
             }
         });

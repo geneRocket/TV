@@ -8,13 +8,19 @@ public final class RecoveryWindow {
     public static final long DEFAULT_LIMIT_MS = 45_000;
     private final TaskScheduler scheduler;
     private final Runnable exhausted;
+    private final Runnable recovered;
     private final Runnable timeout = this::expire;
     private Phase phase = Phase.IDLE;
     private final Runnable stable = () -> {
-        if (phase == Phase.STABILIZING) reset();
+        if (phase == Phase.STABILIZING) finishRecovery();
     };
 
     public RecoveryWindow(TaskScheduler scheduler, Runnable exhausted) {
+        this(scheduler, exhausted, () -> {});
+    }
+
+    public RecoveryWindow(TaskScheduler scheduler, Runnable exhausted, Runnable recovered) {
+        this.recovered = recovered;
         this.scheduler = scheduler;
         this.exhausted = exhausted;
     }
@@ -55,10 +61,15 @@ public final class RecoveryWindow {
 
     public void reset() { cancel(); phase = Phase.IDLE; }
 
+    private void finishRecovery() {
+        reset();
+        recovered.run();
+    }
+
     private void expire() {
         if (!isActive()) return;
         if (!isRecovering()) {
-            reset();
+            finishRecovery();
             return;
         }
         cancel();

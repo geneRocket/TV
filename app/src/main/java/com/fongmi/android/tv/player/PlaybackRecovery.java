@@ -4,6 +4,9 @@ import androidx.media3.common.PlaybackException;
 
 import com.fongmi.android.tv.event.ErrorEvent;
 
+import java.util.HashSet;
+import java.util.Set;
+
 public final class PlaybackRecovery {
 
     private static final int MAX_ERRORS = 20;
@@ -21,6 +24,7 @@ public final class PlaybackRecovery {
     private int errors;
     private int retryAttempts;
     private int playerSwitches;
+    private final Set<Integer> attemptedPlayers = new HashSet<>();
     private boolean decodeToggled;
 
     public Action next(ErrorEvent error, PlaybackController players, boolean hasPlayableItem) {
@@ -40,6 +44,7 @@ public final class PlaybackRecovery {
             reset();
             return Action.STOP;
         }
+        attemptedPlayers.add(player);
         if (++retryAttempts <= Math.max(error.getRetry(), 0)) {
             if (error.isDecode() && exo && !decodeToggled) {
                 decodeToggled = true;
@@ -54,7 +59,8 @@ public final class PlaybackRecovery {
                 && error.getRetry() > 0
                 && !isNonSwitchableSourceError(error)
                 && playerSwitches < MAX_PLAYER_SWITCHES
-                && player != PlayerType.SYSTEM) {
+                && player != PlayerType.SYSTEM
+                && !attemptedPlayers.contains(PlayerType.next(player))) {
             playerSwitches++;
             retryAttempts = 0;
             decodeToggled = false;
@@ -63,6 +69,7 @@ public final class PlaybackRecovery {
         retryAttempts = 0;
         decodeToggled = false;
         playerSwitches = 0;
+        attemptedPlayers.clear();
         return Action.ADVANCE;
     }
 
@@ -76,6 +83,7 @@ public final class PlaybackRecovery {
         errors = 0;
         retryAttempts = 0;
         playerSwitches = 0;
+        attemptedPlayers.clear();
         decodeToggled = false;
     }
 }

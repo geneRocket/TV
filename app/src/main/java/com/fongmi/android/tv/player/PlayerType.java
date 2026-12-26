@@ -8,6 +8,8 @@ public final class PlayerType {
 
     private PlayerType() {}
 
+    static int next(int type) { return isExo(type) ? IJK : EXO; }
+
     public static boolean isExo(int type) { return type == EXO; }
     public static boolean isIjk(int type) { return type == SYSTEM || type == IJK; }
 }

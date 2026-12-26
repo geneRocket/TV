@@ -535,7 +535,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     }
 
     public void nextPlayer() {
-        setPlayer(isExo() ? PlayerType.IJK : PlayerType.EXO);
+        setPlayer(PlayerType.next(player));
     }
 
     public void toggleDecode(boolean save) {

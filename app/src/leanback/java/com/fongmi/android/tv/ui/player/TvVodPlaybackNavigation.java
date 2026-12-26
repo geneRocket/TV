@@ -20,7 +20,7 @@ public final class TvVodPlaybackNavigation {
         void refreshPlayback();
         void stopSourceSearch();
         void openDetail(Vod vod, boolean notify);
-        Flag nextPlayableFlag();
+        Flag nextPlayableFlag(String episode);
         Vod nextPlayableSite();
         void beginSourceSwitch();
         void markCurrentSourceBroken();
@@ -63,9 +63,14 @@ public final class TvVodPlaybackNavigation {
         port.openDetail(vod, notify);
     }
 
-    public boolean nextFlag() {
-        Flag next = port.nextPlayableFlag();
-        return next != null && switchFlag(next, true);
+    public boolean nextFlag(String episode) {
+        Flag next;
+        while ((next = port.nextPlayableFlag(episode)) != null) {
+            // The line matcher also accepts single movies with different quality labels.
+            Episode matched = next.getEpisodes().size() == 1 ? next.getEpisodes().get(0) : next.find(episode, true);
+            if (matched != null && switchFlag(next, true, matched)) return true;
+        }
+        return false;
     }
 
     public boolean nextSite() {
