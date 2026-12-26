@@ -190,30 +190,6 @@ public class EpisodeMatcherTest {
     }
 
     @Test
-    public void remoteMonthDayOffersDatedShowsAcrossYearsAndParts() {
-        List<String> names = Arrays.asList("20261225期上", "2026-12-25预告", "２０２５年１２月２５日", "2026.12.25 下", "2026/12/24");
-        assertEquals(Arrays.asList(0, 2, 3), EpisodeMatcher.remoteCandidates(names, "1225"));
-        assertEquals(4, EpisodeMatcher.findByRemoteNumber(names, "1224"));
-        assertEquals(4, EpisodeMatcher.findByRemoteNumber(names, "5"));
-    }
-
-    @Test
-    public void remoteDatesRequireFourDigitsAndRealCalendarDays() {
-        List<String> names = Arrays.asList("2026-1-2", "20260229", "20240229", "1202601023");
-        assertEquals(0, EpisodeMatcher.findByRemoteNumber(names, "0102"));
-        assertEquals(-1, EpisodeMatcher.findByRemoteNumber(names, "102"));
-        assertEquals(2, EpisodeMatcher.findByRemoteNumber(names, "0229"));
-        assertEquals(0, EpisodeMatcher.findByRemoteNumber(names, "1"));
-    }
-
-    @Test
-    public void remoteDatesAlsoKeepExplicitEpisodeNumbersAndShowCollisions() {
-        List<String> names = Arrays.asList("第7期 20261225", "第1225集", "20261225期预告");
-        assertEquals(0, EpisodeMatcher.findByRemoteNumber(names, "7"));
-        assertEquals(Arrays.asList(0, 1), EpisodeMatcher.remoteCandidates(names, "1225"));
-    }
-
-    @Test
     public void switchByFullAirDateRespectsPartsAndPreviews() {
         List<String> names = Arrays.asList("2026年1月2日上", "2026-01-02 下预告", "20260102期下", "20250102期下");
         assertEquals(2, EpisodeMatcher.find(names, "２０２６/０１/０２（下）", true, -1));
@@ -240,19 +216,6 @@ public class EpisodeMatcherTest {
         assertEquals(5, EpisodeMatcher.findByRemoteNumber(names, "6"));
         assertEquals(-1, EpisodeMatcher.findByRemoteNumber(Arrays.asList(null, "　"), "1"));
         assertEquals(-1, EpisodeMatcher.findByRemoteNumber(Arrays.asList(null, "　"), "2"));
-    }
-
-    @Test
-    public void fourDigitDateNeverFallsThroughToAnUnrelatedRowInLongCatalogs() {
-        List<String> names = new java.util.ArrayList<>(Collections.nCopies(120, "往期回顾"));
-        names.set(5, "20260102");
-        names.set(6, "20260103预告");
-        assertEquals(Collections.singletonList(5), EpisodeMatcher.remoteCandidates(names, "0102"));
-        assertEquals(Collections.emptyList(), EpisodeMatcher.remoteCandidates(names, "0103"));
-        assertEquals(Collections.emptyList(), EpisodeMatcher.remoteCandidates(names, "0104"));
-        assertEquals(101, EpisodeMatcher.findByRemoteNumber(names, "102"));
-        assertEquals(0, EpisodeMatcher.findByRemoteNumber(names, "0001"));
-        assertEquals(101, EpisodeMatcher.findByRemoteNumber(Collections.nCopies(120, "正片"), "0102"));
     }
 
     @Test

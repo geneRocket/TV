@@ -117,7 +117,8 @@
                     android:textColor="@color/white"
                     android:textSize="@dimen/tv_button_text_size"
                     android:nextFocusDown="@id/timeBar"
-                    android:text="@string/actions_media" />
+                    android:text="@string/actions_media" 
+                    android:visibility="gone" />
 
             </LinearLayout>
 
@@ -127,7 +128,7 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:visibility="gone">
+                android:visibility="visible">
 
                 <TextView
                     android:id="@+id/closeMedia"
@@ -140,7 +141,8 @@
                     android:textColor="@color/white"
                     android:textSize="@dimen/tv_button_text_size"
                     android:nextFocusDown="@id/timeBar"
-                    android:text="@string/desc_back" />
+                    android:text="@string/desc_back" 
+                    android:visibility="gone" />
 
                 <com.fongmi.android.tv.ui.custom.CustomUpDownView
                     android:id="@+id/speed"
@@ -270,7 +272,8 @@
                     android:textColor="@color/white"
                     android:textSize="@dimen/tv_button_text_size"
                     android:nextFocusDown="@id/timeBar"
-                    android:text="@string/actions_advanced" />
+                    android:text="@string/actions_advanced" 
+                    android:visibility="gone" />
 
             </LinearLayout>
 
@@ -280,7 +283,7 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:visibility="gone">
+                android:visibility="visible">
 
                 <TextView
                     android:id="@+id/closeAdvanced"
@@ -293,7 +296,8 @@
                     android:textColor="@color/white"
                     android:textSize="@dimen/tv_button_text_size"
                     android:nextFocusDown="@id/timeBar"
-                    android:text="@string/desc_back" />
+                    android:text="@string/desc_back" 
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/player"

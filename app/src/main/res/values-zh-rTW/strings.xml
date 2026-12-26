@@ -361,11 +361,6 @@
     <string name="live_history_empty">%1$s 暫無節目表</string>
     <string name="error_config_exists">此設定網址已存在。</string>
     <string name="dialog_reset">重設</string>
-    <string name="player_health">線路健康 / 清除熔斷</string>
-    <string name="player_health_empty">無記錄</string>
-    <string name="player_health_ok">正常 (%1$d)</string>
-    <string name="player_health_open">已熔斷 %1$d / %2$d</string>
-    <string name="player_health_cleared">已清除線路健康與熔斷記錄</string>
     <string name="skip_opening_notice">已跳過片頭</string>
     <string name="skip_opening_tv_notice">已跳過片頭，按左鍵可回看</string>
     <string name="skip_ending_notice">已跳過片尾</string>
@@ -378,7 +373,6 @@
     <string name="desc_scan">掃碼</string>
     <string name="desc_sync_mode">同步模式</string>
     <string name="backup_empty">暫無備份檔案</string>
-    <string name="library_search_hint">輸入片名或來源，可用空格組合</string>
     <string name="vod_line">換線</string>
     <string name="vod_line_only">本集暫無其他匹配線路</string>
     <string name="vod_line_cooldown">冷卻約 %1$d 分鐘</string>
@@ -386,4 +380,5 @@
     <string name="vod_line_cost">加權延遲 %1$d 毫秒</string>
     <string name="vod_line_changed">播放內容已變化，請重新選擇線路</string>
     <string name="vod_line_current">目前線路</string>
+    <string name="player_health_empty">無記錄</string>
 </resources>

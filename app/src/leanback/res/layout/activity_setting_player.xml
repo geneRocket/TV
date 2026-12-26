@@ -336,36 +336,5 @@
                 tools:text="okhttp/4.11.0" />
 
         </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/health"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:layout_marginTop="6dp"
-            android:background="@drawable/settings_row"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="@dimen/tv_page_gap"
-                android:text="@string/player_health"
-                android:textColor="@color/white"
-                android:textSize="@dimen/tv_setting_text_size" />
-
-            <TextView
-                android:id="@+id/healthText"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="end"
-                android:textColor="@color/media_muted"
-                android:textSize="@dimen/tv_setting_text_size"
-                tools:text="正常" />
-
-        </LinearLayout>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

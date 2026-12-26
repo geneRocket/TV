@@ -384,11 +384,6 @@
     <string name="live_history_empty">No programme guide for %1$s</string>
     <string name="error_config_exists">This configuration URL already exists.</string>
     <string name="dialog_reset">Reset</string>
-    <string name="player_health">Source health / Clear circuit</string>
-    <string name="player_health_empty">No records</string>
-    <string name="player_health_ok">Healthy (%1$d)</string>
-    <string name="player_health_open">Tripped %1$d / %2$d</string>
-    <string name="player_health_cleared">Source health and circuit state cleared</string>
     <string name="skip_opening_notice">Skipped opening</string>
     <string name="skip_opening_tv_notice">Skipped opening — press Left to rewind</string>
     <string name="skip_ending_notice">Skipped ending</string>
@@ -401,7 +396,6 @@
     <string name="desc_scan">Scan QR code</string>
     <string name="desc_sync_mode">Sync mode</string>
     <string name="backup_empty">No backup files found</string>
-    <string name="library_search_hint">Title or source</string>
     <string name="vod_line">Switch line</string>
     <string name="vod_line_only">No other match for this episode</string>
     <string name="vod_line_cooldown">Cooling down · %1$d min</string>
@@ -409,4 +403,5 @@
     <string name="vod_line_cost">Weighted delay · %1$d ms</string>
     <string name="vod_line_changed">Playback changed. Open the list again.</string>
     <string name="vod_line_current">Current</string>
+    <string name="player_health_empty">No records</string>
 </resources>

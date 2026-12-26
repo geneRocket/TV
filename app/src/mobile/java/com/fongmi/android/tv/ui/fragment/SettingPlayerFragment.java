@@ -66,7 +66,6 @@ public class SettingPlayerFragment extends BaseFragment implements UaCallback, B
         mBinding.renderText.setText((render = ResUtil.getStringArray(R.array.select_render))[Setting.getRender()]);
         mBinding.captionText.setText((caption = ResUtil.getStringArray(R.array.select_caption))[Setting.isCaption() ? 1 : 0]);
         mBinding.backgroundText.setText((background = ResUtil.getStringArray(R.array.select_background))[Setting.getBackground()]);
-        updateHealthText();
     }
 
     @Override
@@ -86,24 +85,8 @@ public class SettingPlayerFragment extends BaseFragment implements UaCallback, B
         mBinding.playWithOthers.setOnClickListener(this::setPlayWithOthers);
         mBinding.danmuLoad.setOnClickListener(this::setDanmuLoad);
         mBinding.background.setOnClickListener(this::onBackground);
-        mBinding.health.setOnClickListener(this::onClearHealth);
     }
 
-    private void updateHealthText() {
-        com.fongmi.android.tv.player.SourceHealthRegistry registry = com.fongmi.android.tv.player.SourceHealthRegistry.get();
-        int open = registry.circuitOpenCount();
-        int tracked = registry.trackedCount();
-        if (tracked == 0) mBinding.healthText.setText(R.string.player_health_empty);
-        else if (open > 0) mBinding.healthText.setText(getString(R.string.player_health_open, open, tracked));
-        else mBinding.healthText.setText(getString(R.string.player_health_ok, tracked));
-    }
-
-    private void onClearHealth(View view) {
-        com.fongmi.android.tv.player.SourceHealthRegistry.get().clear();
-        Setting.putSourceHealthJson("");
-        updateHealthText();
-        com.fongmi.android.tv.utils.Notify.show(R.string.player_health_cleared);
-    }
 
     private void setVisible() {
         mBinding.caption.setVisibility(Setting.hasCaption() ? View.VISIBLE : View.GONE);

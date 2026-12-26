@@ -423,6 +423,17 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         return false;
     }
 
+    public boolean haveMultipleTracks(int type) {
+        if (isExo() && exo() != null) return ExoUtil.trackCount(exo().getCurrentTracks(), type) > 1;
+        if (isIjk() && engines.ijk() != null) {
+            int count = 0;
+            for (tv.danmaku.ijk.media.player.misc.ITrackInfo info : engines.ijk().getTrackInfo()) if (info.getTrackType() == type) count++;
+            return count > 1;
+        }
+        if (isMpv() && engines.mpv() != null) return engines.mpv().getTracks(type).size() > 1;
+        return false;
+    }
+
     public List<Track> getMpvTracks(int type) {
         return engines.mpv() != null ? engines.mpv().getTracks(type) : Collections.emptyList();
     }

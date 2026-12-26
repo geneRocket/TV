@@ -80,9 +80,13 @@ public class ExoUtil {
     }
 
     public static boolean haveTrack(Tracks tracks, int type) {
+        return trackCount(tracks, type) > 0;
+    }
+
+    public static int trackCount(Tracks tracks, int type) {
         int count = 0;
         for (Tracks.Group trackGroup : tracks.getGroups()) if (trackGroup.getType() == type) count += trackGroup.length;
-        return count > 0;
+        return count;
     }
 
     public static void selectTrack(ExoPlayer player, int group, int track) {

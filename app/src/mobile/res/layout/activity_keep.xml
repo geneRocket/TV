@@ -27,14 +27,6 @@
 
         <ImageView
             style="@style/MediaToolbarAction"
-            android:contentDescription="@string/search"
-            android:id="@+id/librarySearch"
-            android:focusable="true"
-            android:src="@drawable/ic_action_search"
-            android:visibility="gone" />
-
-        <ImageView
-            style="@style/MediaToolbarAction"
             android:contentDescription="@string/toolbar_sync"
             android:id="@+id/sync"
             android:src="@drawable/ic_action_sync" />

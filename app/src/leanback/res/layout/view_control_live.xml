@@ -79,7 +79,8 @@
                     android:focusableInTouchMode="true"
                     android:textColor="@color/white"
                     android:textSize="@dimen/tv_button_text_size"
-                    android:text="@string/actions_media" />
+                    android:text="@string/actions_media" 
+                    android:visibility="gone" />
 
             </LinearLayout>
 
@@ -89,7 +90,7 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:visibility="gone">
+                android:visibility="visible">
 
                 <TextView
                     android:id="@+id/closeMedia"
@@ -101,7 +102,8 @@
                     android:focusableInTouchMode="true"
                     android:textColor="@color/white"
                     android:textSize="@dimen/tv_button_text_size"
-                    android:text="@string/desc_back" />
+                    android:text="@string/desc_back" 
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/scale"
@@ -198,7 +200,8 @@
                     android:focusableInTouchMode="true"
                     android:textColor="@color/white"
                     android:textSize="@dimen/tv_button_text_size"
-                    android:text="@string/actions_advanced" />
+                    android:text="@string/actions_advanced" 
+                    android:visibility="gone" />
 
             </LinearLayout>
 
@@ -208,7 +211,7 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:visibility="gone">
+                android:visibility="visible">
 
                 <TextView
                     android:id="@+id/closeAdvanced"
@@ -220,7 +223,8 @@
                     android:focusableInTouchMode="true"
                     android:textColor="@color/white"
                     android:textSize="@dimen/tv_button_text_size"
-                    android:text="@string/desc_back" />
+                    android:text="@string/desc_back" 
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/player"
