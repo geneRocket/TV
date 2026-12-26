@@ -39,6 +39,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:singleLine="true"
+            android:textStyle="bold"
             android:textColor="@color/white"
             android:textSize="@dimen/tv_body_text_size"
             tools:text="蜘蛛人" />
@@ -50,7 +51,7 @@
             android:layout_marginTop="4dp"
             android:ellipsize="end"
             android:singleLine="true"
-            android:textColor="@color/white"
+            android:textColor="@color/media_muted"
             android:textSize="@dimen/tv_button_text_size"
             tools:text="1080p" />
 
