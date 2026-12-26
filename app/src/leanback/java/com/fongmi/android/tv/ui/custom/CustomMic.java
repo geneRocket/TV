@@ -3,7 +3,6 @@ package com.fongmi.android.tv.ui.custom;
 import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.PorterDuff;
 import android.graphics.Rect;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -19,7 +18,6 @@ import androidx.fragment.app.FragmentActivity;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.utils.KeyUtil;
 import com.fongmi.android.tv.utils.ResUtil;
-import com.github.bassaer.library.MDColor;
 import com.permissionx.guolindev.PermissionX;
 
 public class CustomMic extends AppCompatImageView {
@@ -74,7 +72,7 @@ public class CustomMic extends AppCompatImageView {
 
     public void start() {
         if (recognizer == null) return;
-        setColorFilter(MDColor.RED_500, PorterDuff.Mode.SRC_IN);
+        setBackgroundResource(R.drawable.shape_keyboard_focused);
         startAnimation(flicker);
         startListening();
         setListen(true);
@@ -82,7 +80,7 @@ public class CustomMic extends AppCompatImageView {
     }
 
     public boolean stop() {
-        setColorFilter(MDColor.WHITE, PorterDuff.Mode.SRC_IN);
+        setBackgroundResource(0);
         if (recognizer != null) recognizer.stopListening();
         clearAnimation();
         setListen(false);

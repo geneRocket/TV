@@ -20,6 +20,7 @@ import com.bumptech.glide.request.target.CustomTarget;
 import com.bumptech.glide.request.target.Target;
 import com.bumptech.glide.signature.ObjectKey;
 import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.BuildConfig;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.Setting;
 import com.fongmi.android.tv.bean.Site;
@@ -34,6 +35,7 @@ import okhttp3.Headers;
 
 public class ImgUtil {
 
+    private static final boolean IS_TV = "leanback".equals(BuildConfig.FLAVOR_mode);
     private static final String TAG_HEADERS = "@Headers=";
     private static final String TAG_COOKIE = "@Cookie=";
     private static final String TAG_REFERER = "@Referer=";
@@ -102,12 +104,13 @@ public class ImgUtil {
     }
 
     public static void loadLive(String url, ImageView view) {
+        int fallback = IS_TV ? R.drawable.ic_img_error : R.drawable.ic_img_empty;
         view.setVisibility(TextUtils.isEmpty(url) ? View.GONE : View.VISIBLE);
         if (TextUtils.isEmpty(url)) {
             Glide.with(view).clear(view);
-            view.setImageResource(R.drawable.ic_img_empty);
+            view.setImageResource(fallback);
         }
-        else Glide.with(view).asBitmap().load(getUrl(url)).error(R.drawable.ic_img_empty).dontAnimate().signature(getSignature(url)).into(view);
+        else Glide.with(view).asBitmap().load(getUrl(url)).error(fallback).dontAnimate().signature(getSignature(url)).into(view);
     }
 
     public static void clear(ImageView view) {
@@ -121,9 +124,11 @@ public class ImgUtil {
     }
 
     private static Drawable getTextDrawable(String text, boolean rect) {
-        TextDrawable.Builder builder = new TextDrawable.Builder().withBorder(ResUtil.dp2px(2), ColorGenerator.get700(text));
-        if (rect) return builder.buildRoundRect(text, ColorGenerator.get500(text), ResUtil.dp2px(8));
-        return builder.buildRound(text, ColorGenerator.get500(text));
+        int fill = IS_TV ? ResUtil.getColor(R.color.media_accent_dark) : ColorGenerator.get500(text);
+        int border = IS_TV ? ResUtil.getColor(R.color.media_outline) : ColorGenerator.get700(text);
+        TextDrawable.Builder builder = new TextDrawable.Builder().withBorder(ResUtil.dp2px(2), border);
+        if (rect) return builder.buildRoundRect(text, fill, ResUtil.dp2px(8));
+        return builder.buildRound(text, fill);
     }
 
     public static Object getUrl(String url) {

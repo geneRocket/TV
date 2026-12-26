@@ -138,7 +138,6 @@ import com.fongmi.android.tv.utils.Sniffer;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.fongmi.android.tv.utils.Traffic;
 import com.fongmi.android.tv.utils.Util;
-import com.github.bassaer.library.MDColor;
 import com.github.catvod.net.OkHttp;
 import com.github.catvod.utils.Json;
 import com.github.catvod.utils.Trans;
@@ -1278,7 +1277,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void setText(TextView view, SpannableStringBuilder span) {
         view.setText(span, TextView.BufferType.SPANNABLE);
         view.setVisibility(span.length() > 0 ? View.VISIBLE : View.GONE);
-        view.setLinkTextColor(MDColor.YELLOW_500);
         CustomMovement.bind(view);
         view.setTag(span.toString());
     }
@@ -1286,7 +1284,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void setText(TextView view, int resId, String text) {
         view.setText(getSpan(resId, text), TextView.BufferType.SPANNABLE);
         view.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
-        view.setLinkTextColor(MDColor.YELLOW_500);
         CustomMovement.bind(view);
         view.setTag(text);
     }
