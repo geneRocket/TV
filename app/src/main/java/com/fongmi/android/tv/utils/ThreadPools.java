@@ -25,6 +25,7 @@ public final class ThreadPools {
     private static final ExecutorService LIVE_CONFIG_LOAD = createQueued("config-load", 1);
     private static final ExecutorService LOADER = createQueued("loader", BUDGET.loader);
     private static final ExecutorService RECOMMEND = createQueued("recommend", 1);
+    private static final ProbeScheduler PROBES = new ProbeScheduler(threadFactory("live-probe"));
     private static final ExecutorService SEARCH = createQueued("search", BUDGET.search);
     private static final ExecutorService SITE_SEARCH = createQueued("site-search", BUDGET.search);
     private static final ExecutorService PARSE = createQueued("parse", BUDGET.parse);
@@ -93,6 +94,8 @@ public final class ThreadPools {
     public static ExecutorService loader() {
         return LOADER;
     }
+
+    public static ProbeScheduler probes() { return PROBES; }
 
     public static ExecutorService search() {
         return SEARCH;

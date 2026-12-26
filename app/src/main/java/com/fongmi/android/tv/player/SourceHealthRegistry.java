@@ -319,7 +319,7 @@ public final class SourceHealthRegistry {
     }
 
     public void probeAll(List<String> urls, Map<String, String> headers, long timeoutMs) {
-        probeAll(urls, headers, timeoutMs, ThreadPools.search());
+        probeAll(urls, headers, timeoutMs, ThreadPools.probes());
     }
 
     public void probeAll(List<String> urls, Map<String, String> headers, long timeoutMs, Executor executor) {

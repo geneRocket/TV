@@ -57,6 +57,8 @@ import com.fongmi.android.tv.player.DirectPlaybackFlow;
 import com.fongmi.android.tv.player.DirectPlaybackLifecycle;
 import com.fongmi.android.tv.player.PlaybackInput;
 import com.fongmi.android.tv.utils.MainThreadExecutor;
+import com.fongmi.android.tv.utils.ProbeScheduler;
+import com.fongmi.android.tv.utils.ThreadPools;
 import com.fongmi.android.tv.utils.CallbackScope;
 import com.fongmi.android.tv.utils.AppTaskScheduler;
 import com.fongmi.android.tv.server.Server;
@@ -111,6 +113,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
     private PlaybackController mPlayers;
     private Channel mChannel;
     private final java.util.Set<Channel> mFailedChannels = new java.util.HashSet<>();
+    private final ProbeScheduler.Group mProbes = ThreadPools.probes().newGroup();
     private boolean mKeepSelectedLine;
     private boolean historicalReplay;
     private long mLiveStartMs;
@@ -754,6 +757,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
 
 
     private void fetch() {
+        java.util.concurrent.Executor probes = mProbes.replace();
         if (mChannel == null) return;
         historicalReplay = false;
         mLiveStartMs = 0L;
@@ -764,7 +768,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
                 int best = com.fongmi.android.tv.player.SourceHealthRegistry.get().bestIndex(mChannel.getUrls(), mChannel.getLine());
                 if (best != mChannel.getLine()) mChannel.setLine(best);
             }
-            com.fongmi.android.tv.player.SourceHealthRegistry.get().probeAll(mChannel.getUrls(), mChannel.getHeaders(), 3000);
+            com.fongmi.android.tv.player.SourceHealthRegistry.get().probeAll(mChannel.getUrls(), mChannel.getHeaders(), 3000, probes);
         }
         LiveConfig.get().setKeep(mChannel);
         mLiveData.loadChannel();
@@ -785,6 +789,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
     }
 
     private void resetAdapter() {
+        mProbes.clear();
         mListLayout.reset();
         mEpgDataAdapter.clear();
         mChannelAdapter.clear();
@@ -1344,6 +1349,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
 
     @Override
     protected void onDestroy() {
+        mProbes.close();
         if (mLiveData != null) mLiveData.close();
         mUiCallbacks.close();
         mArtwork.close();
