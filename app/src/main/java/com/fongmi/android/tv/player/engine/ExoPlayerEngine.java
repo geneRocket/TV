@@ -102,6 +102,8 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         requireActive();
         requestedStartPosition = Math.max(position, 0);
         pendingStartSeek = pendingReady && requestedStartPosition > 0;
+        // Seeking back after the end replays the item, so listen to the player again.
+        if (phase == EnginePhase.ENDED) phase = EnginePhase.BUFFERING;
         player.seekTo(requestedStartPosition);
     }
 

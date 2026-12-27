@@ -1,7 +1,9 @@
 package com.fongmi.android.tv.player.exo;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import androidx.media3.common.C;
 
@@ -10,8 +12,14 @@ import org.junit.Test;
 public class MyOkhttpDataSourceTest {
 
     @Test
-    public void wholeResourceRequestHasNoRange() {
-        assertNull(MyOkhttpDataSource.buildRangeRequestHeader(0, C.LENGTH_UNSET));
+    public void onlyFilteredPlaylistsDropTheRange() {
+        assertEquals("bytes=0-", MyOkhttpDataSource.buildRangeRequestHeader(0, C.LENGTH_UNSET));
+        String segment = "https://cdn.test/1.ts";
+        assertFalse(MyOkhttpDataSource.needsWholePlaylist(0, C.LENGTH_UNSET, true, false, segment));
+        assertTrue(MyOkhttpDataSource.needsWholePlaylist(0, C.LENGTH_UNSET, true, true, "https://cdn.test/play?id=1"));
+        assertTrue(MyOkhttpDataSource.needsWholePlaylist(0, C.LENGTH_UNSET, true, false, "https://cdn.test/a.m3u8"));
+        assertFalse(MyOkhttpDataSource.needsWholePlaylist(0, C.LENGTH_UNSET, false, true, "https://cdn.test/a.m3u8"));
+        assertFalse(MyOkhttpDataSource.needsWholePlaylist(10, C.LENGTH_UNSET, true, true, "https://cdn.test/a.m3u8"));
     }
 
     @Test

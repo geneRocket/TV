@@ -132,8 +132,7 @@ public class ExoUtil {
 
     public static int getRetry(int errorCode) {
         if (errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED
-                || errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED
-                || errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) return 0;
+                || errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED) return 0;
         if (errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED) return 2;
         if (errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED) return 2;
         if (errorCode >= PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED && errorCode <= PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED) return 2;
@@ -160,11 +159,14 @@ public class ExoUtil {
     }
 
     private static String guessLiveMimeType(Uri uri) {
-        String path = uri.getPath();
-        if (path == null) return null;
-        String value = path.toLowerCase(Locale.US);
-        if (value.endsWith(".m3u8")) return MimeTypes.APPLICATION_M3U8;
-        if (value.endsWith(".mpd")) return MimeTypes.APPLICATION_MPD;
+        String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.US);
+        // A named media file is what it says, whatever its parameters mention.
+        if (path.matches(".*\\.(flv|mp4|mkv|ts)")) return null;
+        // Live relays often name the real playlist only in the query.
+        String value = uri.toString().toLowerCase(Locale.US);
+        if (path.endsWith(".mpd")) return MimeTypes.APPLICATION_MPD;
+        if (value.contains(".m3u8")) return MimeTypes.APPLICATION_M3U8;
+        if (value.contains(".mpd")) return MimeTypes.APPLICATION_MPD;
         return null;
     }
 

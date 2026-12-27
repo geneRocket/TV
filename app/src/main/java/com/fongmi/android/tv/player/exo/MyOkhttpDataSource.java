@@ -449,12 +449,15 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
     }
 
     /**
-     * Returns null for a whole-resource request. Sending "bytes=0-" makes range-capable servers
-     * answer 206, which would skip M3U8 ad filtering.
+     * Ad filtering needs the whole playlist, and "bytes=0-" makes range-capable servers answer 206.
+     * Every other request keeps the range: some CDNs refuse media requests that have none.
      */
-    @Nullable
+    static boolean needsWholePlaylist(long position, long length, boolean removeAd, boolean allowGzip, String url) {
+        if (!removeAd || position != 0 || length != C.LENGTH_UNSET) return false;
+        return allowGzip || M3u8AdFilter.isLikelyM3u8("", url);
+    }
+
     public static String buildRangeRequestHeader(long position, long length) {
-        if (position == 0 && length == C.LENGTH_UNSET) return null;
         StringBuilder rangeValue = new StringBuilder();
         rangeValue.append("bytes=");
         rangeValue.append(position);
@@ -517,9 +520,12 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
             builder.cacheControl(cacheControl);
         }
 
+        boolean allowGzip = dataSpec.isFlagSet(DataSpec.FLAG_ALLOW_GZIP);
+        String range = needsWholePlaylist(position, length, Setting.isRemoveAd(), allowGzip, url.toString())
+                ? null : buildRangeRequestHeader(position, length);
         applyHeaders(builder, defaultRequestProperties == null ? Collections.emptyMap() : defaultRequestProperties.getSnapshot(),
                 requestProperties.getSnapshot(), dataSpec.httpRequestHeaders, userAgent,
-                buildRangeRequestHeader(position, length), dataSpec.isFlagSet(DataSpec.FLAG_ALLOW_GZIP));
+                range, allowGzip);
 
         @Nullable RequestBody requestBody = null;
         if (dataSpec.httpBody != null) {
