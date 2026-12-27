@@ -110,7 +110,7 @@ public final class EpisodeMatcher {
 
     private static int uniqueNumber(List<String> names, EpisodeNumber target, LocalDate date, boolean preview, int part) {
         int match = -1;
-        int sameSeason = -1;
+        int bestScore = -1;
         for (int i = 0; i < names.size(); i++) {
             String label = names.get(i);
             if (date != null && !date.equals(airDate(label))) continue;
@@ -119,15 +119,17 @@ public final class EpisodeMatcher {
             if (target != null && candidate != null && !target.matches(candidate)) continue;
             if (isPreview(label) != preview) continue;
             if (segmentOf(normalize(names.get(i))) != part) continue;
-            // Unlabelled episodes are a fallback. A later explicit season can resolve a tie.
-            if (target != null && target.season != null && candidate != null && candidate.season != null) {
-                if (sameSeason != -1) return AMBIGUOUS;
-                sameSeason = i;
-            } else {
-                match = match == -1 ? i : AMBIGUOUS;
+            // Prefer an explicit season and episode, then an episode, then just the date.
+            int score = target == null || candidate == null ? 0
+                    : target.season != null && candidate.season != null ? 2 : 1;
+            if (score > bestScore) {
+                bestScore = score;
+                match = i;
+            } else if (score == bestScore) {
+                match = AMBIGUOUS;
             }
         }
-        return sameSeason != -1 ? sameSeason : match;
+        return match;
     }
 
     private static int uniquePart(List<String> names, int target) {
@@ -217,7 +219,7 @@ public final class EpisodeMatcher {
     }
 
     public static boolean isPreview(String label) {
-        return label != null && PREVIEW.matcher(label).find();
+        return label != null && PREVIEW.matcher(Normalizer.normalize(label, Normalizer.Form.NFKC)).find();
     }
 
     public static boolean hasEpisodeNumber(String label) {

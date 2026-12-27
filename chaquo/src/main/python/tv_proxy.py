@@ -34,20 +34,36 @@ def wrap(send, current_selector, should_retry):
         # Never mutate the session's mapping: redirects may point to a local service.
         route = {url.scheme: "socks5h://" + str(endpoint).split("://", 1)[1]}
         if not selector.canLearn(url.hostname):
-            return execute(route)
+            try:
+                return execute(route)
+            except (ConnectionError, Timeout):
+                if selector.isLearned(url.hostname):
+                    selector.forget(url.hostname)
+                raise
         if request.method not in ("GET", "HEAD") or request.body is not None:
             return execute(proxies)
 
         try:
-            response = execute(proxies)
+            direct = execute(proxies)
         except (ConnectionError, Timeout):
-            pass
+            direct = None
         else:
-            if not should_retry(response.status_code):
-                return response
-            response.close()
+            if not should_retry(direct.status_code):
+                return direct
 
-        response = execute(route)
+        # Keep the direct stream readable if the proxy cannot connect.
+        try:
+            response = execute(route)
+        except (ConnectionError, Timeout):
+            if direct is None:
+                raise
+            return direct
+        except Exception:
+            if direct is not None:
+                direct.close()
+            raise
+        if direct is not None:
+            direct.close()
         if 200 <= response.status_code < 300:
             selector.learn(url.hostname)
         return response

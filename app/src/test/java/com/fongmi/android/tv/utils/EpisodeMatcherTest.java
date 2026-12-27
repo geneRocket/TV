@@ -140,6 +140,20 @@ public class EpisodeMatcherTest {
     }
 
     @Test
+    public void fullWidthPreviewIsNotAPlayableEpisode() {
+        assertEquals(-1, EpisodeMatcher.find(Collections.singletonList("第3集 Ｔｒａｉｌｅｒ"), "第3集", true, -1));
+    }
+
+    @Test
+    public void explicitEpisodeOnSameDateBeatsDateOnlyFallback() {
+        List<String> names = Arrays.asList("20261225", "20261225 第2期");
+        assertEquals(1, EpisodeMatcher.find(names, "2026-12-25 第二期", true, -1));
+        assertEquals(-1, EpisodeMatcher.find(Arrays.asList("20261225 第2期", "第2期 20261225", "20261225"),
+                "2026-12-25 第二期", true, -1));
+        assertEquals(0, EpisodeMatcher.find(Collections.singletonList("20261225"), "2026-12-25 第二期", true, -1));
+    }
+
+    @Test
     public void remoteDigitsPreferFullEpisodesAndRejectPreviewOnlyNumbers() {
         assertEquals(1, EpisodeMatcher.findByRemoteNumber(Arrays.asList("第3集预告", "EP03"), "3"));
         assertEquals(-1, EpisodeMatcher.findByRemoteNumber(Arrays.asList("第1集预告", "正片"), "1"));

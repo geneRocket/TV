@@ -38,6 +38,28 @@ class ProxyTest(unittest.TestCase):
         self.assertEqual({"https": "socks5h://user:pass@127.0.0.1:1080"},
                          self.send.call_args.kwargs["proxies"])
 
+    def test_unreachable_proxy_preserves_direct_response_and_body(self):
+        first = Mock(status_code=404)
+        self.send.side_effect = [first, requests.Timeout()]
+        self.assertIs(first, self.wrap(self.send)(None, self.get, stream=True))
+        first.close.assert_not_called()
+        self.selector.learn.assert_not_called()
+
+    def test_failed_learned_route_is_forgotten_without_replaying_post(self):
+        self.selector.canLearn.return_value = False
+        self.selector.isLearned.return_value = True
+        self.send.side_effect = requests.ConnectionError()
+        with self.assertRaises(requests.ConnectionError):
+            self.wrap(self.send)(None, self.post)
+        self.selector.forget.assert_called_once_with("media.test")
+        self.send.assert_called_once()
+
+    def test_no_direct_response_propagates_proxy_error(self):
+        self.send.side_effect = [requests.ConnectionError(), requests.Timeout()]
+        with self.assertRaises(requests.Timeout):
+            self.wrap(self.send)(None, self.get)
+        self.selector.learn.assert_not_called()
+
     def test_no_replay(self):
         for request in (self.get, self.post, requests.Request("GET", self.get.url, data="x").prepare()):
             self.send.reset_mock()
