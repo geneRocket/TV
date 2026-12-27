@@ -153,6 +153,16 @@ public class VodRecoveryFlowTest {
         assertEquals(java.util.Arrays.asList("started", "retry"), f.calls);
     }
 
+    @Test public void disabledSourceChangeStillTriesParsersAndLinesOnly() {
+        Fixture f = new Fixture();
+        f.allowSourceChange = false;
+        f.work = true;
+        f.recovery.recover(ErrorEvent.url(0));
+        assertEquals(java.util.Arrays.asList("started", "stopWithError", "selectNextParse", "resetParse",
+                "selectNextFlag", "isSourceSwitching", "showError"), f.calls);
+        assertEquals(RecoveryWindow.Phase.CANCELLED, f.recovery.phase());
+    }
+
     @Test public void disallowedPlayerSwitchSkipsSwitchAndAdvances() {
         Fixture f = new Fixture();
         f.allowPlayerSwitch = false;
@@ -171,6 +181,7 @@ public class VodRecoveryFlowTest {
         final List<String> calls = new ArrayList<>();
         boolean work;
         boolean allowPlayerSwitch = true;
+        boolean allowSourceChange = true;
         final VodRecoveryFlow recovery;
 
         Fixture() {
@@ -183,7 +194,8 @@ public class VodRecoveryFlowTest {
                         if (method.getName().equals("playerType")) return 2;
                         if (method.getReturnType() == boolean.class) {
                             switch (method.getName()) {
-                                case "mayRecover": case "mayChangeSource": case "usesParse": return true;
+                                case "mayRecover": case "usesParse": return true;
+                                case "mayChangeSource": return allowSourceChange;
                                 case "allowPlayerSwitch": return allowPlayerSwitch;
                                 case "hasRecoveryWork": return work;
                                 default: calls.add(method.getName()); return false;

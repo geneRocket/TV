@@ -133,16 +133,17 @@ public final class VodRecoveryFlow implements AutoCloseable {
     }
 
     private boolean advance() {
-        if (!port.mayChangeSource()) {
-            if (port.isSourceSwitching()) port.cancelSourceWork();
-            return false;
-        }
+        // Parsers and lines stay within the current site, so the source setting does not gate them.
         if (port.usesParse()) {
             if (port.selectNextParse()) return true;
             port.resetParse();
         }
         parallelParseAttempted = false;
         if (port.selectNextFlag()) return true;
+        if (!port.mayChangeSource()) {
+            if (port.isSourceSwitching()) port.cancelSourceWork();
+            return false;
+        }
         port.recoverSource();
         if (port.hasRecoveryWork()) return true;
         if (port.isSourceSwitching()) {
