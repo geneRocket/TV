@@ -254,7 +254,7 @@ public class VodConfig {
             setLoadUrls(Collections.singletonList(config.getUrl()));
             JsonObject object = config.isUrlEdit() ? loadObject(config.getUrl(), 0)
                     : Json.parse(Decoder.getJson(config.getUrl())).getAsJsonObject();
-            if (!object.has("urls")) ConfigPayloadValidator.vod(object);
+            ConfigPayloadValidator.cachedVod(object);
             checkJson(object, callback);
         } catch (Throwable e) {
             depotUrlToDelete = null;

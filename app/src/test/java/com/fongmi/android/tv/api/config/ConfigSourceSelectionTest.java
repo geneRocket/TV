@@ -76,4 +76,34 @@ public class ConfigSourceSelectionTest {
         assertEquals("TV (2)", lives.get(1).getAsJsonObject().get("name").getAsString());
         assertEquals("second", lives.get(1).getAsJsonObject().get("url").getAsString());
     }
+
+    @Test public void invalidInheritedDefaultsFallBackBeforePublishingWrappedConfig() {
+        Config item = source(1, "one").json("{\"sites\":[{\"key\":\"cached\"}]}");
+        VodConfigLoader loader = new VodConfigLoader(url -> "{\"headers\":{},\"video\":{\"sites\":[]}}");
+        VodConfigLoader.Result result = loader.loadResult(item);
+        assertFalse(result.cacheable);
+        assertEquals("cached", result.object.getAsJsonArray("sites").get(0).getAsJsonObject().get("key").getAsString());
+        ConfigPayloadValidator.vod(com.google.gson.JsonParser.parseString(
+                "{\"headers\":{},\"video\":{\"sites\":[],\"headers\":[]}}").getAsJsonObject());
+    }
+
+    @Test public void nestedLiveInheritsItsOwnSubscriptionsSpider() {
+        JsonObject merged = new JsonObject();
+        for (int i = 1; i <= 2; i++) {
+            Config item = source(i, "source" + i);
+            VodConfigLoader loader = new VodConfigLoader(url -> "{\"spider\":\"" + url
+                    + "\",\"video\":{\"lives\":[{\"name\":\"TV\",\"api\":\"csp_Test\"}]}}");
+            ConfigMerger.vod(merged, loader.loadResult(item).object, item);
+        }
+        assertEquals(2, merged.getAsJsonArray("lives").size());
+        assertEquals("source2", merged.getAsJsonArray("lives").get(1).getAsJsonObject().get("jar").getAsString());
+    }
+
+    @Test public void mixedPlaylistAndJsonSourcesCannotOverwriteEachOther() {
+        JsonObject merged = com.google.gson.JsonParser.parseString(
+                "{\"lives\":[{\"name\":\"tv.m3u\"},{\"name\":\"tv.m3u (2)\"}]}").getAsJsonObject();
+        ConfigMerger.reservePlaylistNames(merged, java.util.Collections.singleton("tv.m3u"));
+        assertEquals("tv.m3u (3)", merged.getAsJsonArray("lives").get(0).getAsJsonObject().get("name").getAsString());
+        assertEquals("tv.m3u (2)", merged.getAsJsonArray("lives").get(1).getAsJsonObject().get("name").getAsString());
+    }
 }

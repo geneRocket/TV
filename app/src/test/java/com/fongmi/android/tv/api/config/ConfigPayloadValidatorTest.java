@@ -130,4 +130,16 @@ public class ConfigPayloadValidatorTest {
         rejectVod("{\"video\":{\"sites\":[{\"key\":false}]}}");
         ConfigPayloadValidator.vod(json("{\"sites\":[{}, {\"key\":\"working\"}]}"));
     }
+
+    @Test public void malformedLiveNamesCannotReplaceTheLastUsablePlaylist() {
+        JsonObject bad = json("{\"lives\":[{\"name\":{},\"url\":\"tv.m3u\"}]}");
+        try {
+            ConfigPayloadValidator.live(bad);
+            fail("Invalid live name accepted");
+        } catch (IllegalStateException expected) { }
+        try {
+            ConfigPayloadValidator.vod(bad);
+            fail("Invalid embedded live name accepted");
+        } catch (IllegalStateException expected) { }
+    }
 }

@@ -108,6 +108,24 @@ final class ConfigMerger {
             if (existing.putIfAbsent(candidate, item) == null) targetLives.add(item);
         }
     }
+    // Text playlists are installed independently of the merged JSON document.
+    // Reserve declared names as well so a generated suffix cannot hide another entry.
+    static void reservePlaylistNames(JsonObject object, Set<String> playlists) {
+        if (playlists.isEmpty() || !object.has("lives") || object.get("lives").isJsonNull()) return;
+        Set<String> used = new HashSet<>(playlists);
+        JsonArray lives = object.getAsJsonArray("lives");
+        for (JsonElement entry : lives) used.add(Json.safeString(entry.getAsJsonObject(), "name"));
+        for (JsonElement entry : lives) {
+            JsonObject live = entry.getAsJsonObject();
+            String name = Json.safeString(live, "name");
+            if (!playlists.contains(name)) continue;
+            int index = 2;
+            String candidate;
+            do candidate = name + " (" + index++ + ")"; while (!used.add(candidate));
+            live.addProperty("name", candidate);
+        }
+    }
+
     static void live(JsonObject target, JsonObject source) {
         lives(target, source);
         for (String key : new String[]{"rules","headers","proxy","hosts","ads"}) appendArray(target,source,key);

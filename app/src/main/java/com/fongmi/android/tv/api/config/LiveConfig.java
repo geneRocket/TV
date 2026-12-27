@@ -52,6 +52,7 @@ public class LiveConfig {
 
     private final List<Live> lives = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final Map<String, Live> liveMap = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Set<String> playlistNames = new HashSet<>();
     private List<Rule> rules = new ArrayList<>();
     private List<String> ads = new ArrayList<>();
     private List<Header> headers = new ArrayList<>();
@@ -209,6 +210,7 @@ public class LiveConfig {
         this.ruleHosts.clear();
         this.lives.clear();
         this.liveMap.clear();
+        this.playlistNames.clear();
         return this;
     }
 
@@ -283,18 +285,26 @@ public class LiveConfig {
     private synchronized void addLive(Live live, Config origin) {
         String name = live.getName();
         // A pair of /tv.m3u subscriptions can finish in either order.
+        boolean collision = liveMap.containsKey(name);
         for (Config selected : selectedConfigs) {
             if (selected.getUrl().equals(origin.getUrl())) break;
             if (parseName(selected.getUrl()).equals(name)) {
-                live.setName(name + " (" + origin.getId() + ")");
-                live.setKeep("");
-                live.setPass(false);
-                live.setBoot(false);
-                live.sync();
+                collision = true;
                 break;
             }
         }
-        if (liveMap.containsKey(live.getName())) return;
+        if (collision) {
+            String base = name + " (" + origin.getId() + ")";
+            String candidate = base;
+            int index = 2;
+            while (liveMap.containsKey(candidate)) candidate = base + " (" + index++ + ")";
+            live.setName(candidate);
+            live.setKeep("");
+            live.setPass(false);
+            live.setBoot(false);
+            live.sync();
+        }
+        playlistNames.add(live.getName());
         lives.add(live);
         liveMap.put(live.getName(), live);
         if (home == null) restoreHome(live);
@@ -363,6 +373,7 @@ public class LiveConfig {
     private synchronized LiveConfig forkForAppend() {
         LiveConfig copy = new LiveConfig();
         copy.config = config.copy(); copy.home = home; copy.persistCache = false;
+        copy.playlistNames.addAll(playlistNames);
         copy.selectedConfigs = new ArrayList<>(selectedConfigs);
         for (Map.Entry<Integer, JsonObject> entry : loadedObjects.entrySet()) copy.loadedObjects.put(entry.getKey(), entry.getValue().deepCopy());
         copy.rules = new ArrayList<>(rules);
@@ -580,6 +591,7 @@ public class LiveConfig {
     private void parseConfigOrThrow(JsonObject object) throws Throwable {
         ConfigLoadTask.check();
         ConfigPayloadValidator.live(object);
+        ConfigMerger.reservePlaylistNames(object, playlistNames);
         initLive(object);
         initOther(object);
         document = new ConfigDocument(object, Collections.singletonList(config.getUrl()));

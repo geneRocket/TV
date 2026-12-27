@@ -42,6 +42,14 @@ final class ConfigPayloadValidator {
             if (!object.get("video").isJsonObject()) throw invalid();
             root = object.getAsJsonObject("video");
             rejectMessage(root);
+            // Validate inherited defaults before accepting a download or cache hit.
+            // Only lives is additive. Other inner fields replace the outer ones.
+            JsonObject effective = new JsonObject();
+            for (String key : VOD_ARRAYS) {
+                JsonElement value = root.has(key) ? root.get(key) : object.get(key);
+                if (value != null) effective.add(key, value);
+            }
+            root = effective;
         }
         boolean found = arrays(root, VOD_ARRAYS);
         // A non-empty list of unaddressable sites cannot replace working cached sites.
@@ -97,6 +105,10 @@ final class ConfigPayloadValidator {
                     || key.equals("rules") || key.equals("doh") || key.equals("headers") || key.equals("proxy");
             for (JsonElement entry : value.getAsJsonArray()) {
                 if (objects ? !entry.isJsonObject() : !entry.isJsonPrimitive()) throw invalid();
+                if (key.equals("lives")) {
+                    JsonElement name = entry.getAsJsonObject().get("name");
+                    if (name != null && !name.isJsonNull() && !name.isJsonPrimitive()) throw invalid();
+                }
                 if (key.equals("proxy")) validateProxy(entry.getAsJsonObject());
             }
             found = true;
