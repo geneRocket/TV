@@ -33,6 +33,8 @@ public class ProxyRequestInterceptor extends EventListener implements Intercepto
         if (call.tag(Retry.class) != null) pool.evictAll();
     }
 
+    private static final long MAX_DIRECT_BODY_BYTES = 64 * 1024;
+
     private final ThreadLocal<Boolean> retrying = new ThreadLocal<>();
 
     private final OkProxySelector selector;
@@ -51,15 +53,27 @@ public class ProxyRequestInterceptor extends EventListener implements Intercepto
         // Never replay a submission or override an explicit routing rule.
         if (retrying.get() != null || !selector.canLearn(host) || !canReplay(request)
                 || !canReplay(chain.call().request())) return chain.proceed(request);
+        Response direct = null;
         try {
             Response response = chain.proceed(request);
             if (!shouldRetryWithProxy(response.code()) || chain.call().isCanceled()) return response;
-            response.close();
+            // Keep the status, not the connection, in case the proxy cannot be reached.
+            try {
+                direct = response.newBuilder().body(response.peekBody(MAX_DIRECT_BODY_BYTES)).build();
+            } finally {
+                response.close();
+            }
         } catch (IOException e) {
             // A cancelled call says nothing about the route.
             if (chain.call().isCanceled()) throw e;
         }
-        return retryWithProxy(chain.call(), host);
+        try {
+            return retryWithProxy(chain.call(), host);
+        } catch (IOException e) {
+            // An unreachable proxy must not turn a missing file into a dead server.
+            if (direct == null || chain.call().isCanceled()) throw e;
+            return direct;
+        }
     }
 
     private static boolean canReplay(Request request) {

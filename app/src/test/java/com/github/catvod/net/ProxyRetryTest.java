@@ -66,6 +66,18 @@ public class ProxyRetryTest {
         }
     }
 
+    @Test public void unreachableProxyKeepsTheDirectStatus() throws Exception {
+        int closed;
+        try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            closed = probe.getLocalPort();
+        }
+        try (Server direct = new Server(404)) {
+            OkProxySelector selector = selector(closed);
+            assertEquals(404, get(selector, direct.port()));
+            assertFalse(selector.contains("media.test"));
+        }
+    }
+
     @Test public void authenticationChallengeAndBadRequestStayDirect() throws Exception {
         for (int status : new int[]{400, 401}) {
             try (Server direct = new Server(status); Server proxy = new Server(200)) {
