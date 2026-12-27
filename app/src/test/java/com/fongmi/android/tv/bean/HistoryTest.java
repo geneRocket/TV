@@ -6,6 +6,22 @@ import static org.junit.Assert.assertEquals;
 
 public class HistoryTest {
 
+    @Test public void posterRemarkKeepsEpisodeAndDistinctTitles() {
+        History item = new History();
+        assertEquals("", item.progressRemark());
+        item.setVodName("星空");
+        item.setVodRemarks(" 星空 ");
+        assertEquals("", item.progressRemark());
+        item.setVodRemarks("星空 第12集");
+        assertEquals("第12集", item.progressRemark());
+        item.setVodRemarks("星空第13集");
+        assertEquals("第13集", item.progressRemark());
+        item.setVodRemarks("星空2");
+        assertEquals("星空2", item.progressRemark());
+        item.setVodRemarks("高清");
+        assertEquals("高清", item.progressRemark());
+    }
+
     @Test
     public void importedKeysUseLocalConfigIdWithoutChangingSiteOrVodIdentity() {
         assertEquals("site@@@video@@@9", History.keyForConfig("site@@@video@@@42", 9));

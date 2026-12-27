@@ -5,6 +5,10 @@
     <string name="app_history">最近觀看</string>
     <string name="empty_keep">暫無收藏</string>
     <string name="empty_history">暫無觀看紀錄</string>
+    <string name="action_cast">投放至裝置</string>
+    <string name="action_playback_info">播放資訊</string>
+    <string name="action_fullscreen">進入全螢幕</string>
+    <string name="action_delete_config">刪除此介面</string>
 
     <!-- Nav -->
     <string name="nav_vod">點播</string>

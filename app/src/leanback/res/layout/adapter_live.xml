@@ -40,7 +40,7 @@
         android:id="@+id/boot"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:contentDescription="@string/setting_live"
+        android:contentDescription="@string/live_auto_start"
         android:layout_marginStart="12dp"
         android:background="@drawable/selector_text"
         android:focusable="true"

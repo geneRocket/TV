@@ -12,6 +12,8 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:textColor="@color/white"
+        android:fontFeatureSettings="tnum"
+        android:singleLine="true"
         android:textSize="14sp"
         tools:text="00:00:00" />
 
@@ -23,6 +25,7 @@
         android:layout_marginEnd="8dp"
         android:layout_weight="1"
         app:bar_height="3dp"
+        app:touch_target_height="48dp"
         app:buffered_color="@color/white_60"
         app:played_color="@color/white"
         app:scrubber_color="@color/white"
@@ -33,6 +36,8 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:textColor="@color/white"
+        android:fontFeatureSettings="tnum"
+        android:singleLine="true"
         android:textSize="14sp"
         tools:text="00:00:00" />
 

@@ -50,6 +50,7 @@
 
             <ImageView
                 android:id="@+id/cast"
+                android:contentDescription="@string/action_cast"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="?attr/selectableItemBackgroundBorderless"
@@ -58,6 +59,7 @@
 
             <ImageView
                 android:id="@+id/info"
+                android:contentDescription="@string/action_playback_info"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="?attr/selectableItemBackgroundBorderless"
@@ -252,7 +254,7 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="16dp"
-            android:paddingEnd="16dp">
+            android:paddingEnd="4dp">
 
             <com.fongmi.android.tv.ui.custom.CustomSeekView
                 android:id="@+id/seek"
@@ -262,9 +264,10 @@
 
             <ImageView
                 android:id="@+id/full"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:padding="12dp"
+                android:contentDescription="@string/action_fullscreen"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_control_full" />
 

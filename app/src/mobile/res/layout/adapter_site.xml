@@ -20,20 +20,14 @@
 
     <ImageView
         android:id="@+id/search"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:scaleType="fitCenter"
+        style="@style/SourceActionIcon"
+        android:contentDescription="@string/setting_site_search"
         android:src="@drawable/ic_site_search" />
 
     <ImageView
         android:id="@+id/change"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:scaleType="fitCenter"
+        style="@style/SourceActionIcon"
+        android:contentDescription="@string/play_change"
         android:src="@drawable/ic_site_change" />
 
 </LinearLayout>

@@ -49,6 +49,7 @@
 
             <ImageView
                 android:id="@+id/cast"
+                android:contentDescription="@string/action_cast"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="?attr/selectableItemBackgroundBorderless"
@@ -57,6 +58,7 @@
 
             <ImageView
                 android:id="@+id/info"
+                android:contentDescription="@string/action_playback_info"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="?attr/selectableItemBackgroundBorderless"

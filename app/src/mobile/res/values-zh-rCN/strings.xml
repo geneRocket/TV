@@ -5,6 +5,10 @@
     <string name="app_history">最近观看</string>
     <string name="empty_keep">暂无收藏</string>
     <string name="empty_history">暂无观看记录</string>
+    <string name="action_cast">投屏</string>
+    <string name="action_playback_info">播放信息</string>
+    <string name="action_fullscreen">进入全屏</string>
+    <string name="action_delete_config">删除此接口</string>
 
     <!-- Nav -->
     <string name="nav_vod">点播</string>

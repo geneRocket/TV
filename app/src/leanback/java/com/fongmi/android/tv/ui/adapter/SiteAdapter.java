@@ -66,7 +66,7 @@ public class SiteAdapter extends RecyclerView.Adapter<SiteAdapter.ViewHolder> {
         Site item = mItems.get(position);
         holder.binding.text.setText(item.getName());
         holder.binding.check.setChecked(getChecked(item));
-        holder.binding.text.setSelected(item.isActivated());
+        holder.binding.text.setSelected(holder.itemView.hasFocus() || item.isActivated());
         holder.binding.text.setActivated(item.isActivated());
         holder.binding.check.setVisibility(type == 0 ? View.GONE : View.VISIBLE);
         holder.binding.text.setGravity(Setting.getSiteMode() == 0 ? Gravity.CENTER : Gravity.START);
@@ -124,6 +124,8 @@ public class SiteAdapter extends RecyclerView.Adapter<SiteAdapter.ViewHolder> {
         ViewHolder(@NonNull AdapterSiteBinding binding) {
             super(binding.getRoot());
             this.binding = binding;
+            itemView.setOnFocusChangeListener((view, focused) ->
+                    binding.text.setSelected(focused || binding.text.isActivated()));
             itemView.setOnClickListener(this);
             itemView.setOnLongClickListener(this);
         }

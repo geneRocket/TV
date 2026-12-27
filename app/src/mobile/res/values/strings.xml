@@ -5,6 +5,10 @@
     <string name="app_history">History</string>
     <string name="empty_keep">No favorites yet</string>
     <string name="empty_history">No watch history yet</string>
+    <string name="action_cast">Cast to device</string>
+    <string name="action_playback_info">Playback information</string>
+    <string name="action_fullscreen">Enter fullscreen</string>
+    <string name="action_delete_config">Delete this configuration</string>
 
     <!-- Nav -->
     <string name="nav_vod">Vod</string>

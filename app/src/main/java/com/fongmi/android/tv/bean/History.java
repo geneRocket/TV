@@ -218,6 +218,17 @@ public class History {
         return Math.min(100, Math.max(0, (int) Math.round(pos * 100.0 / dur)));
     }
 
+    /** Omit the repeated poster title, but keep episode and version details. */
+    public String progressRemark() {
+        String title = getVodName() == null ? "" : getVodName().trim();
+        String remark = getVodRemarks().trim();
+        if (title.isEmpty() || !remark.startsWith(title)) return remark;
+        String suffix = remark.substring(title.length());
+        if (suffix.isEmpty()) return "";
+        if (Character.isWhitespace(suffix.charAt(0)) || suffix.startsWith("第")) return suffix.trim();
+        return remark;
+    }
+
     public String formatProgressLabel(String base, String finishedLabel) {
         if (VodHistoryPolicy.isFinished(getPosition(), getDuration(), getEnding())) {
             return base == null || base.isEmpty() ? finishedLabel : base + " · " + finishedLabel;
