@@ -26,6 +26,8 @@ public class OkProxySelector extends ProxySelector {
     private static final ThreadLocal<OkProxySelector> AUTHENTICATION_SCOPE = new ThreadLocal<>();
 
     private final Set<String> hosts;
+    // Hosts that failed on a direct connection. Matched exactly, unlike the configured patterns.
+    private final Set<String> learned;
     private final List<Proxy> proxyRules;
     private java.net.Proxy proxy;
     private String proxyUserInfo;
@@ -37,6 +39,7 @@ public class OkProxySelector extends ProxySelector {
 
     OkProxySelector(ProxySelector system) {
         this.hosts = new ConcurrentSkipListSet<>();
+        this.learned = new ConcurrentSkipListSet<>();
         this.proxyRules = new CopyOnWriteArrayList<>();
         this.system = system;
     }
@@ -59,15 +62,24 @@ public class OkProxySelector extends ProxySelector {
         this.hosts.remove(host);
     }
 
+    public void learn(String host) {
+        this.learned.add(host);
+    }
+
+    public void forget(String host) {
+        this.learned.remove(host);
+    }
+
     public boolean contains(String host) {
         if (host == null) return false;
-        if (hosts.contains(host)) return true;
+        if (hosts.contains(host) || learned.contains(host)) return true;
         for (String h : hosts) if (Util.containOrMatch(host, h)) return true;
         return false;
     }
 
     public void clear() {
         this.hosts.clear();
+        this.learned.clear();
         this.proxyRules.clear();
         this.proxy = null;
         this.proxyUserInfo = null;
@@ -98,6 +110,7 @@ public class OkProxySelector extends ProxySelector {
     OkProxySelector withProxy(String url) {
         OkProxySelector next = new OkProxySelector(system);
         next.hosts.addAll(hosts);
+        next.learned.addAll(learned);
         next.proxyRules.addAll(proxyRules);
         next.configureProxy(url);
         return next;
@@ -132,10 +145,16 @@ public class OkProxySelector extends ProxySelector {
 
     @Override
     public List<java.net.Proxy> select(URI uri) {
-        if (uri.getHost() == null || "127.0.0.1".equals(uri.getHost())) return fallback(uri);
+        // The app's own local server must stay reachable even under a catch-all rule.
+        if (uri.getHost() == null || isLoopback(uri.getHost())) return fallback(uri);
         for (Proxy item : proxyRules) for (String host : item.getHosts()) if (Util.containOrMatch(uri.getHost(), host)) return !item.getProxies().isEmpty() ? item.getProxies() : fallback(uri);
-        if (hasProxy() && !hosts.isEmpty() && contains(uri.getHost())) return Collections.singletonList(proxy);
+        if (hasProxy() && contains(uri.getHost())) return Collections.singletonList(proxy);
         return fallback(uri);
+    }
+
+    public static boolean isLoopback(String host) {
+        return "localhost".equalsIgnoreCase(host) || "::1".equals(host) || "[::1]".equals(host)
+                || host != null && host.matches("127(\\.\\d{1,3}){3}");
     }
 
     @Override

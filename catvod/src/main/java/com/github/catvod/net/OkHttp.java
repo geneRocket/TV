@@ -246,16 +246,17 @@ public class OkHttp {
         okhttp3.Dispatcher dispatcher = new okhttp3.Dispatcher();
         dispatcher.setMaxRequests(BUDGET.network);
         dispatcher.setMaxRequestsPerHost(BUDGET.networkPerHost);
+        ConnectionPool pool = new ConnectionPool(BUDGET.idleConnections, 5, TimeUnit.MINUTES);
         OkHttpClient.Builder builder = new OkHttpClient.Builder()
                 .addInterceptor(policy.selector.scopeSystemAuthentication())
                 .addInterceptor(policy.requestInterceptor)
                 .addInterceptor(new AuthInterceptor())
                 .addNetworkInterceptor(policy.responseInterceptor)
-                .addInterceptor(new ProxyRequestInterceptor(policy.selector))
+                .addInterceptor(new ProxyRequestInterceptor(policy.selector, pool))
                 .connectTimeout(TIMEOUT, TimeUnit.MILLISECONDS)
                 .readTimeout(TIMEOUT, TimeUnit.MILLISECONDS)
                 .writeTimeout(TIMEOUT, TimeUnit.MILLISECONDS)
-                .connectionPool(new ConnectionPool(BUDGET.idleConnections, 5, TimeUnit.MINUTES))
+                .connectionPool(pool)
                 .dispatcher(dispatcher)
                 .dns(policy.dns)
                 .hostnameVerifier((hostname, session) -> true)
