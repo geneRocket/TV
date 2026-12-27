@@ -20,7 +20,8 @@ public final class VodEpisodeCatalog {
     public static void bind(VodPlaybackCoordinator coordinator, String site, String flag, List<Episode> items, History history) {
         coordinator.setEpisodes(episodes(site, flag, items));
         String identity = history == null ? "" : VodEpisode.resumeIdentity(site, history.getVodFlag(), history.getVodRemarks());
-        coordinator.setResumePosition(identity, history == null ? 0 : history.getPosition());
+        coordinator.setResumePosition(identity, history == null ? 0
+                : VodHistoryPolicy.resumePosition(history.getPosition(), history.getDuration(), history.getEnding()));
         coordinator.setOpening(history == null ? 0 : history.getOpening());
     }
 }

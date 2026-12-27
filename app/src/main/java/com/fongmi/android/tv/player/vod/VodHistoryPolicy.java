@@ -2,7 +2,16 @@ package com.fongmi.android.tv.player.vod;
 
 /** The sole policy deciding when playback may replace a persisted resume point. */
 public final class VodHistoryPolicy {
+    private static final long FINISHED_TAIL_MS = 5_000L;
+
     private VodHistoryPolicy() {}
+
+    /** A finished video starts over; resuming at its end would end or skip it immediately. */
+    public static long resumePosition(long position, long duration, long ending) {
+        if (duration <= 0) return position;
+        long tail = ending > 0 && ending <= duration / 2 ? Math.max(ending, FINISHED_TAIL_MS) : FINISHED_TAIL_MS;
+        return position >= duration - tail ? 0 : position;
+    }
     public static boolean acceptsPhase(VodPlaybackPhase phase) {
         return phase == VodPlaybackPhase.READY || phase == VodPlaybackPhase.PAUSED
                 || phase == VodPlaybackPhase.BUFFERING || phase == VodPlaybackPhase.ENDED
