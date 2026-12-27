@@ -440,7 +440,13 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         dataSpec = null;
     }
 
+    /**
+     * Returns null for a whole-resource request. Sending "bytes=0-" makes range-capable servers
+     * answer 206, which would skip M3U8 ad filtering.
+     */
+    @Nullable
     public static String buildRangeRequestHeader(long position, long length) {
+        if (position == 0 && length == C.LENGTH_UNSET) return null;
         StringBuilder rangeValue = new StringBuilder();
         rangeValue.append("bytes=");
         rangeValue.append(position);
