@@ -44,6 +44,8 @@ public final class VodHistoryController {
 
     public void beginLoad() {
         mutatedDuringLoad = false;
+        lastSaveAt = 0;
+        lastSavedPosition = lastSavedDuration = -1;
     }
 
     public History applyLoaded(History current, History loaded) {
@@ -89,9 +91,8 @@ public final class VodHistoryController {
     public boolean saveTick(History history, boolean canCommit, long position, long duration, long now) {
         if (!persistence.enabled()) return false;
         if (!updateProgress(history, canCommit, position, duration)) return false;
-        if (now - lastSaveAt < SAVE_INTERVAL_MS) return false;
-        lastSaveAt = now;
-        if (position == lastSavedPosition && duration == lastSavedDuration) return false;
+        if (history.getPosition() == lastSavedPosition && history.getDuration() == lastSavedDuration) return false;
+        if (now >= lastSaveAt && now - lastSaveAt < SAVE_INTERVAL_MS) return false;
         markChanged(history, now);
         saveSnapshot(history);
         return true;
@@ -105,7 +106,7 @@ public final class VodHistoryController {
         history.setVodRemarks(episode.getName());
         history.setVodFlag(flag);
         history.setPosition(state.getPosition());
-        history.setDuration(0);
+        history.setDuration(state.getDuration());
         markChanged(history, clock.getAsLong());
         saveSnapshot(history);
         return true;

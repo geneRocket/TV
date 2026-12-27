@@ -297,7 +297,7 @@ public class VodPlaybackFlowTest {
         f.start();
         f.current = false;
         f.flow.onPosition(1000, 100000, 10000, 0);
-        f.flow.undoOpeningSkip();
+        f.flow.undoOpeningSkip(f.flow.requestGeneration());
         assertEquals(40000, f.coordinator.state().getPosition());
         f.flow.onPosition(99000, 100000, 0, 5000);
         f.engine.emit(EnginePhase.ENDED, 100000);
@@ -433,5 +433,40 @@ public class VodPlaybackFlowTest {
             snapshot = new EngineSnapshot(request.getSessionId(), phase, position, 100_000, position, phase == EnginePhase.READY, 1.75f, 0, 0);
             listener.onEngineEvent(EngineEvent.state(request.getSessionId(), phase, position, 100_000));
         }
+    }
+
+    @Test public void waitForTimelineBeforeApplyingSeriesMarkers() {
+        Fixture f = new Fixture();
+        f.start();
+        f.engine.emit(EnginePhase.READY, 1000);
+        f.flow.onPosition(1000, -1, 60_000, 0);
+        f.flow.onPosition(1000, 80_000, 60_000, 0);
+        assertEquals(1000, f.coordinator.state().getPosition());
+        f.flow.onPosition(30_000, 80_000, 0, 60_000);
+        assertTrue(f.order.isEmpty());
+    }
+
+    @Test public void outroHonorsSingleEpisodeLoop() {
+        Fixture f = new Fixture();
+        f.flow.setLoop(true);
+        f.start();
+        f.flow.onPosition(99_000, 100_000, 0, 5_000);
+        assertTrue(f.order.isEmpty());
+        assertEquals(VodPlaybackPhase.RESOLVING, f.flow.state().getPhase());
+        f.resolve();
+        assertEquals(0, f.engine.request.getStartPosition());
+    }
+
+    @Test public void expiredUndoDoesNotRewindTheNewPlayback() {
+        Fixture f = new Fixture();
+        f.start();
+        long previous = f.flow.requestGeneration();
+        f.coordinator.replay();
+        f.resolve();
+        f.engine.emit(EnginePhase.READY, 12_000);
+        f.flow.undoOpeningSkip(previous);
+        assertFalse(f.coordinator.isOpeningSuppressed());
+        f.flow.undoOpeningSkip(f.flow.requestGeneration());
+        assertTrue(f.coordinator.isOpeningSuppressed());
     }
 }

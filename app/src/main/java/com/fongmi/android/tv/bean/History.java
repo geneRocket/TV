@@ -10,6 +10,7 @@ import androidx.room.PrimaryKey;
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.api.config.VodConfig;
+import com.fongmi.android.tv.player.vod.VodHistoryPolicy;
 import com.fongmi.android.tv.repository.HistoryStore;
 import com.fongmi.android.tv.utils.PersistedEntryKey;
 import com.google.gson.annotations.SerializedName;
@@ -218,8 +219,9 @@ public class History {
     }
 
     public String formatProgressLabel(String base, String finishedLabel) {
-        int percent = getProgressPercent();
-        if (percent >= 95) return base == null || base.isEmpty() ? finishedLabel : base + " · " + finishedLabel;
+        if (VodHistoryPolicy.isFinished(getPosition(), getDuration(), getEnding())) {
+            return base == null || base.isEmpty() ? finishedLabel : base + " · " + finishedLabel;
+        }
         return base == null ? "" : base;
     }
 

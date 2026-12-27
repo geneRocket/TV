@@ -13,7 +13,7 @@ public final class PlaybackMarkers {
     }
 
     public static long endingAt(long position, long duration) {
-        if (!hasTimeline(position, duration) || position < duration / 2) return INVALID;
+        if (!hasTimeline(position, duration) || duration - position > duration / 2) return INVALID;
         return Math.max(duration - position, 0);
     }
 

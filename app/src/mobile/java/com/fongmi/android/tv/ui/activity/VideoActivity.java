@@ -236,8 +236,9 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             @Override public void saveBeforeStop() { saveHistoryNow(); }
             @Override public void onAutoSkip(boolean opening, long positionMs) {
                 if (opening) {
+                    long generation = mPlaybackFlow.requestGeneration();
                     com.google.android.material.snackbar.Snackbar.make(mBinding.getRoot(), R.string.skip_opening_notice, com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
-                            .setAction(R.string.skip_undo, v -> mPlaybackFlow.undoOpeningSkip())
+                            .setAction(R.string.skip_undo, v -> mPlaybackFlow.undoOpeningSkip(generation))
                             .show();
                 } else {
                     Notify.show(R.string.skip_ending_notice);
@@ -1400,6 +1401,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         long ending = PlaybackMarkers.endingAt(mPlayers.getPosition(), mPlayers.getDuration());
         if (ending == PlaybackMarkers.INVALID) return;
         mPage.history().setEnding(ending);
+        saveHistoryNow();
         mBinding.control.action.ending.setText(mPlayers.stringToTime(mPage.history().getEnding()));
         setR1Callback();
     }
@@ -1407,6 +1409,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private boolean onEndingReset() {
         if (mPage.history() == null) return false;
         mPage.history().setEnding(0);
+        saveHistoryNow();
         mBinding.control.action.ending.setText(R.string.play_ed);
         setR1Callback();
         return true;
@@ -1417,7 +1420,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         long opening = PlaybackMarkers.openingAt(mPlayers.getPosition(), mPlayers.getDuration());
         if (opening == PlaybackMarkers.INVALID) return;
         mPage.history().setOpening(opening);
-        mPlaybackCoordinator.setOpening(opening);
+        saveHistoryNow();
         mBinding.control.action.opening.setText(mPlayers.stringToTime(mPage.history().getOpening()));
         setR1Callback();
     }
@@ -1425,7 +1428,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private boolean onOpeningReset() {
         if (mPage.history() == null) return false;
         mPage.history().setOpening(0);
-        mPlaybackCoordinator.setOpening(0);
+        saveHistoryNow();
         mBinding.control.action.opening.setText(R.string.play_op);
         setR1Callback();
         return true;

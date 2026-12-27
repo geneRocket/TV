@@ -21,4 +21,10 @@ public class VodHistoryPolicyTest {
         assertEquals(50_000, VodHistoryPolicy.resumePosition(50_000, 100_000, 90_000));
         assertEquals(1_000, VodHistoryPolicy.resumePosition(1_000, 0, 90_000));
     }
+
+    @Test public void shortClipsKeepRealProgressAndNegativeOffsetsNeverReachThePlayer() {
+        assertEquals(2_000, VodHistoryPolicy.resumePosition(2_000, 4_000, 0));
+        assertEquals(0, VodHistoryPolicy.resumePosition(3_900, 4_000, 0));
+        assertEquals(0, VodHistoryPolicy.resumePosition(-1, 0, 0));
+    }
 }

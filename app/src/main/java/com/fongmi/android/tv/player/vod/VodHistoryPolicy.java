@@ -8,9 +8,15 @@ public final class VodHistoryPolicy {
 
     /** A finished video starts over; resuming at its end would end or skip it immediately. */
     public static long resumePosition(long position, long duration, long ending) {
-        if (duration <= 0) return position;
-        long tail = ending > 0 && ending <= duration / 2 ? Math.max(ending, FINISHED_TAIL_MS) : FINISHED_TAIL_MS;
-        return position >= duration - tail ? 0 : position;
+        return isFinished(position, duration, ending) ? 0 : Math.max(0, position);
+    }
+
+    public static boolean isFinished(long position, long duration, long ending) {
+        if (duration <= 0 || position <= 0) return false;
+        // Keep the five-second grace period from swallowing most of a short clip.
+        long grace = Math.min(FINISHED_TAIL_MS, duration / 20);
+        long tail = ending > 0 && ending <= duration / 2 ? Math.max(ending, grace) : grace;
+        return position >= duration - tail;
     }
     public static boolean acceptsPhase(VodPlaybackPhase phase) {
         return phase == VodPlaybackPhase.READY || phase == VodPlaybackPhase.PAUSED

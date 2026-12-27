@@ -52,4 +52,17 @@ public class VodHistoryPersistenceTest {
         @Override public boolean enabled() { return enabled; }
         @Override public void save(History snapshot, boolean async) { saved.add(snapshot); }
     }
+
+    @Test public void unchangedSamplesDoNotDelayTheNextRealChangeOrRefreshRecents() {
+        Writer writer = new Writer();
+        VodHistoryController controller = new VodHistoryController(writer, () -> 10_000);
+        History current = history();
+        assertTrue(controller.saveTick(current, true, 120_000, 900_000, 10_000));
+        assertFalse(controller.saveTick(current, true, 120_000, -1, 13_000));
+        assertEquals(10_000, current.getCreateTime());
+        assertTrue(controller.saveTick(current, true, 121_000, -1, 13_100));
+        assertEquals(900_000, current.getDuration());
+        controller.beginLoad();
+        assertTrue(controller.saveTick(history(), true, 121_000, 900_000, 13_200));
+    }
 }

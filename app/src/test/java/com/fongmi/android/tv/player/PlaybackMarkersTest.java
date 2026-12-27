@@ -19,4 +19,9 @@ public class PlaybackMarkersTest {
         assertEquals(PlaybackMarkers.INVALID, PlaybackMarkers.endingAt(40, 100));
         assertEquals(PlaybackMarkers.INVALID, PlaybackMarkers.endingAt(120, 100));
     }
+
+    @Test public void oddDurationNeverCreatesAnEndingLongerThanHalf() {
+        assertEquals(PlaybackMarkers.INVALID, PlaybackMarkers.endingAt(50, 101));
+        assertEquals(50, PlaybackMarkers.endingAt(51, 101));
+    }
 }

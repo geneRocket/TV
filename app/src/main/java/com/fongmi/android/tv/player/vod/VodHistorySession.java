@@ -43,10 +43,9 @@ public final class VodHistorySession {
             // Saved values belong to the series. Ignore out-of-range markers for
             // this short episode only, without changing the user's settings.
             long duration = snapshot.getDuration();
-            if (duration > 0) {
-                if (opening > duration / 2) opening = 0;
-                if (ending > duration / 2) ending = 0;
-            }
+            if (duration <= 0) return;
+            if (opening > duration / 2) opening = 0;
+            if (ending > duration / 2) ending = 0;
             if (opening == 0 || ending == 0) {
                 List<MediaChapter> items = chapters.get();
                 if (opening == 0) opening = ChapterDetector.openingAtPosition(items, snapshot.getPosition(), duration);

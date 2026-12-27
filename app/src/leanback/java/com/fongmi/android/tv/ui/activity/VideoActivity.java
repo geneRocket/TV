@@ -1852,7 +1852,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void setOpening(long opening) {
         if (mPage.history() == null) return;
         mPage.history().setOpening(opening);
-        mPlaybackCoordinator.setOpening(opening);
+        saveHistoryNow();
         setPlainTextIfChanged(mBinding.control.opening, opening == 0 ? getString(R.string.play_op) : mPlayers.stringToTime(mPage.history().getOpening()));
     }
 
@@ -1883,6 +1883,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void setEnding(long ending) {
         if (mPage.history() == null) return;
         mPage.history().setEnding(ending);
+        saveHistoryNow();
         setPlainTextIfChanged(mBinding.control.ending, ending == 0 ? getString(R.string.play_ed) : mPlayers.stringToTime(mPage.history().getEnding()));
     }
 

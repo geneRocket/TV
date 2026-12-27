@@ -142,4 +142,16 @@ public class HistoryTest {
         metadata.setCreateTime(501);
         assertEquals(true, History.isNewerOrBetterSameVersion(metadata, progress));
     }
+
+    @Test public void recentLabelAgreesWithResumeAndConfiguredEnding() {
+        History item = new History();
+        item.setDuration(3_600_000);
+        item.setPosition(3_500_000);
+        assertEquals("第1集", item.formatProgressLabel("第1集", "已看完"));
+        item.setEnding(120_000);
+        assertEquals("第1集 · 已看完", item.formatProgressLabel("第1集", "已看完"));
+        item.setDuration(4_000);
+        item.setPosition(2_000);
+        assertEquals("第1集", item.formatProgressLabel("第1集", "已看完"));
+    }
 }

@@ -85,12 +85,8 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
                     endedGeneration = generation;
                     enqueueOwned(() -> {
                         if (generation != coordinator.generation() || coordinator.state().getPhase() != VodPlaybackPhase.ENDED
-                                || !coordinator.wantsPlayback() || (!loop && markerGeneration == generation)) return;
-                        if (loop) {
-                            if (recovery != null) recovery.takeControl();
-                            coordinator.replay();
-                        }
-                        else navigate(true);
+                                || !coordinator.wantsPlayback() || markerGeneration == generation) return;
+                        finishEpisode();
                     });
                 }
             });
@@ -142,20 +138,20 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
             if (generation != coordinator.generation() || !canCommitHistory()
                     || state.getPhase() != VodPlaybackPhase.READY || coordinator.state().getPhase() != VodPlaybackPhase.READY
                     || !coordinator.wantsPlayback()) return;
-            if (opening > 0 && (duration <= 0 || opening < duration) && position > 0 && position < opening && !coordinator.isOpeningSuppressed()) {
+            if (duration <= 0) return;
+            if (opening > 0 && opening <= duration / 2 && position > 0 && position < opening && !coordinator.isOpeningSuppressed()) {
                 port.seekPresentation(opening);
                 coordinator.seekTo(opening);
                 port.onAutoSkip(true, opening);
-            } else if (ending > 0 && ending < duration && position >= duration - ending && generation != markerGeneration) {
+            } else if (ending > 0 && ending <= duration / 2 && position >= duration - ending && generation != markerGeneration) {
                 markerGeneration = generation;
                 port.onAutoSkip(false, duration - ending);
-                navigate(true);
+                finishEpisode();
             }
         });
     }
 
-    public void undoOpeningSkip() {
-        long generation = coordinator.generation();
+    public void undoOpeningSkip(long generation) {
         enqueueOwned(() -> {
             if (generation != coordinator.generation()) return;
             port.seekPresentation(0);
@@ -311,6 +307,15 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
                 coordinator.reload();
                 break;
         }
+    }
+
+    private void finishEpisode() {
+        if (!loop) {
+            navigate(true);
+            return;
+        }
+        if (recovery != null) recovery.takeControl();
+        coordinator.replay();
     }
 
     private void navigate(boolean next) {
