@@ -58,6 +58,23 @@ public class ScopedPersistenceTest {
         try { scope.ids().clear(); fail(); } catch(UnsupportedOperationException expected) { }
     }
 
+    @Test public void aRowStampedByAWrongClockDoesNotBlockLaterProgress() {
+        MemoryPersistence db = new MemoryPersistence();
+        List<Runnable> work = new ArrayList<>();
+        HistoryStorage storage = storage(db, work, new AtomicInteger());
+        History future = MemoryPersistence.entry(12, "movie", 1000);
+        future.setCreateTime(System.currentTimeMillis() + 86_400_000L);
+        storage.save(future);
+
+        History now = MemoryPersistence.entry(12, "movie", 2000);
+        now.setCreateTime(System.currentTimeMillis());
+        storage.saveAsync(now);
+        work.remove(0).run();
+
+        assertEquals(2000, db.history.find(12, now.getKey()).getPosition());
+        assertEquals(2000, storage.find(now.getKey(), 12).getPosition());
+    }
+
     @Test public void deletingATitleRemovesTheRowsLeftByOtherSources() {
         MemoryPersistence db = new MemoryPersistence();
         HistoryStorage storage = storage(db, new ArrayList<>(), new AtomicInteger());

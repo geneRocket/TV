@@ -33,6 +33,7 @@ public final class HistoryStorage {
         this.WRITE_EXECUTOR = writer; this.syncExecutor = syncExecutor; this.clock = clock; this.translate = translate;
     }
 
+    private static final long CLOCK_SKEW_MS = 10 * 60_000L;
     private final Map<String, History> CACHE = new ConcurrentHashMap<>();
     private static final int MAX_CACHE_SIZE = 512;
     private final Map<String, PendingWrite> PENDING_WRITES = new ConcurrentHashMap<>();
@@ -97,11 +98,18 @@ public final class HistoryStorage {
         return cid + "@" + key;
     }
 
+    // A stamp from the future means the clock was wrong when it was written (common on
+    // TV boxes). Honoring it would silently drop every later save of that title.
+    private static boolean supersedes(History held, History incoming) {
+        return held.getCreateTime() > incoming.getCreateTime()
+                && held.getCreateTime() <= System.currentTimeMillis() + CLOCK_SKEW_MS;
+    }
+
     private History cache(History item) {
         if (item == null) return null;
         String key = cacheKey(item.getCid(), item.getKey());
         History chosen = CACHE.compute(key, (ignored, old) -> {
-            if (old != null && old.getCreateTime() > item.getCreateTime()) return old;
+            if (old != null && supersedes(old, item)) return old;
             if (old != null && old.getCreateTime() == item.getCreateTime()
                     && old.getPosition() > 0 && item.getPosition() <= 0 && sameEpisode(old, item)) return old;
             return copy(item);
@@ -296,7 +304,7 @@ public final class HistoryStorage {
         if (TextValues.isEmpty(subject.getKey())) return subject;
         synchronized (WRITE_LOCK) {
             History latest = latestBeforeWrite(subject);
-            if (latest != null && latest.getCreateTime() > subject.getCreateTime()) return copy(latest);
+            if (latest != null && supersedes(latest, subject)) return copy(latest);
             if (cancelPending) cancelWrite(subject.getCid(), subject.getKey());
             preserveCurrentProgressIfNeeded(subject, latest);
             dao.get().insertOrUpdate(subject);
@@ -325,8 +333,8 @@ public final class HistoryStorage {
         String key = cacheKey(snapshot.getCid(), snapshot.getKey());
         synchronized (QUEUE_LOCK) {
             PendingWrite pending = PENDING_WRITES.get(key);
-            if (pending != null && pending.item.getCreateTime() > snapshot.getCreateTime()) return;
-            if (cache(snapshot).getCreateTime() > snapshot.getCreateTime()) return;
+            if (pending != null && supersedes(pending.item, snapshot)) return;
+            if (supersedes(cache(snapshot), snapshot)) return;
             long version = WRITE_VERSIONS.merge(key, 1L, Long::sum);
             PENDING_WRITES.put(key, new PendingWrite(snapshot, version));
             scheduleWrite(key);
@@ -349,7 +357,7 @@ public final class HistoryStorage {
                     // Never hold the enqueue lock during disk I/O: lifecycle saves
                     // must not wait for a slow database transaction on the UI thread.
                     History latest = latestBeforeWrite(pending.item);
-                    if (latest != null && latest.getCreateTime() > pending.item.getCreateTime()) continue;
+                    if (latest != null && supersedes(latest, pending.item)) continue;
                     preserveCurrentProgressIfNeeded(pending.item, latest);
                     dao.get().insertOrUpdate(pending.item);
                     synchronized (QUEUE_LOCK) {
