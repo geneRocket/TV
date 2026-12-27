@@ -247,11 +247,7 @@ public final class HistoryStorage {
 
     private void merge(History subject, List<History> items, boolean force) {
         for (History item : items) {
-            if (subject.getDuration() > 0 && item.getDuration() > 0) {
-                long diff = Math.abs(subject.getDuration() - item.getDuration());
-                long threshold = Math.min(subject.getDuration() / 10, 10 * 60 * 1000);
-                if (diff > threshold) continue;
-            }
+            if (!sameWork(subject, item)) continue;
             if (!force && subject.getKey().equals(item.getKey())) continue;
             boolean same = sameEpisode(subject, item);
             if (!same && item.getCreateTime() >= subject.getCreateTime() && !subject.getKey().equals(item.getKey())) continue;
@@ -355,8 +351,26 @@ public final class HistoryStorage {
         changed.run();
     }
 
+    /**
+     * The history list shows one card per title, so deleting it must also remove the rows other
+     * sources left for the same work. Otherwise an older row takes the card's place.
+     */
     public History delete(History subject, PersistenceScope scope) {
-        return deleteSelf(subject, true);
+        synchronized (WRITE_LOCK) {
+            if (!TextValues.isEmpty(normalizedName(subject.getVodName()))) {
+                for (History item : find(subject, scope)) if (sameWork(subject, item)) deleteSelf(item, false);
+            }
+            deleteSelf(subject, false);
+        }
+        changed.run();
+        return subject;
+    }
+
+    /** Same-titled works with clearly different lengths, such as remakes, are kept apart. */
+    private static boolean sameWork(History a, History b) {
+        if (a.getDuration() <= 0 || b.getDuration() <= 0) return true;
+        long threshold = Math.min(a.getDuration() / 10, 10 * 60 * 1000);
+        return Math.abs(a.getDuration() - b.getDuration()) <= threshold;
     }
 
     private History deleteSelf(History subject) {

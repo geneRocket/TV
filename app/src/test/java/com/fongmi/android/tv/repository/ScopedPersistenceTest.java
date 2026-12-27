@@ -58,6 +58,22 @@ public class ScopedPersistenceTest {
         try { scope.ids().clear(); fail(); } catch(UnsupportedOperationException expected) { }
     }
 
+    @Test public void deletingATitleRemovesTheRowsLeftByOtherSources() {
+        MemoryPersistence db = new MemoryPersistence();
+        HistoryStorage storage = storage(db, new ArrayList<>(), new AtomicInteger());
+        History older = MemoryPersistence.entry(10, "siteA", 120000);
+        History newer = MemoryPersistence.entry(10, "siteB", 180000);
+        older.setVodName("Movie");
+        newer.setVodName("Movie");
+        newer.setCreateTime(200);
+        storage.save(older);
+        storage.save(newer);
+
+        storage.delete(newer, PersistenceScope.single(10));
+
+        assertTrue(storage.get(10).isEmpty());
+    }
+
     @Test public void deletingHistoryKeepsADifferentWorkWithTheSameTitle() {
         MemoryPersistence db = new MemoryPersistence();
         HistoryStorage storage = storage(db, new ArrayList<>(), new AtomicInteger());
