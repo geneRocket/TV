@@ -247,12 +247,14 @@ public class OkHttp {
         dispatcher.setMaxRequests(BUDGET.network);
         dispatcher.setMaxRequestsPerHost(BUDGET.networkPerHost);
         ConnectionPool pool = new ConnectionPool(BUDGET.idleConnections, 5, TimeUnit.MINUTES);
+        ProxyRequestInterceptor proxyRetry = new ProxyRequestInterceptor(policy.selector, pool);
         OkHttpClient.Builder builder = new OkHttpClient.Builder()
+                .eventListener(proxyRetry)
                 .addInterceptor(policy.selector.scopeSystemAuthentication())
                 .addInterceptor(policy.requestInterceptor)
                 .addInterceptor(new AuthInterceptor())
                 .addNetworkInterceptor(policy.responseInterceptor)
-                .addInterceptor(new ProxyRequestInterceptor(policy.selector, pool))
+                .addInterceptor(proxyRetry)
                 .connectTimeout(TIMEOUT, TimeUnit.MILLISECONDS)
                 .readTimeout(TIMEOUT, TimeUnit.MILLISECONDS)
                 .writeTimeout(TIMEOUT, TimeUnit.MILLISECONDS)

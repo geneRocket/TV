@@ -123,8 +123,12 @@ public class OkProxySelector extends ProxySelector {
     static Authenticator systemAuthenticator(Supplier<OkProxySelector> current) {
         return new Authenticator() {
             @Override protected PasswordAuthentication getPasswordAuthentication() {
+                // This callback is process-wide, including unrelated HTTP authentication.
+                if (!"SOCKS5".equalsIgnoreCase(getRequestingProtocol())) return null;
                 OkProxySelector scoped = AUTHENTICATION_SCOPE.get();
-                return (scoped == null ? current.get() : scoped).getSystemCredentials();
+                String host = getRequestingHost();
+                if (host == null && getRequestingSite() != null) host = getRequestingSite().getHostAddress();
+                return (scoped == null ? current.get() : scoped).getSystemCredentials(host, getRequestingPort());
             }
         };
     }
@@ -146,15 +150,31 @@ public class OkProxySelector extends ProxySelector {
     @Override
     public List<java.net.Proxy> select(URI uri) {
         // The app's own local server must stay reachable even under a catch-all rule.
-        if (uri.getHost() == null || isLoopback(uri.getHost())) return fallback(uri);
-        for (Proxy item : proxyRules) for (String host : item.getHosts()) if (Util.containOrMatch(uri.getHost(), host)) return !item.getProxies().isEmpty() ? item.getProxies() : fallback(uri);
+        if (uri.getHost() == null) return fallback(uri);
+        if (isLoopback(uri.getHost())) return Collections.singletonList(java.net.Proxy.NO_PROXY);
+        Proxy rule = matchingRule(uri.getHost());
+        if (rule != null) return rule.getProxies().isEmpty() ? fallback(uri) : rule.getProxies();
         if (hasProxy() && contains(uri.getHost())) return Collections.singletonList(proxy);
         return fallback(uri);
     }
 
+    private Proxy matchingRule(String host) {
+        for (Proxy item : proxyRules) {
+            for (String pattern : item.getHosts()) if (Util.containOrMatch(host, pattern)) return item;
+        }
+        return null;
+    }
+
+    public boolean canLearn(String host) {
+        return hasProxy() && !isLoopback(host) && !contains(host) && matchingRule(host) == null;
+    }
+
     public static boolean isLoopback(String host) {
+        if (host == null) return false;
+        if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
         return "localhost".equalsIgnoreCase(host) || "::1".equals(host) || "[::1]".equals(host)
-                || host != null && host.matches("127(\\.\\d{1,3}){3}");
+                || "[0:0:0:0:0:0:0:1]".equals(host) || "0:0:0:0:0:0:0:1".equals(host)
+                || host.matches("127(\\.\\d{1,3}){3}");
     }
 
     @Override
@@ -167,14 +187,16 @@ public class OkProxySelector extends ProxySelector {
     }
 
     private java.net.Proxy getProxy(Uri uri) {
-        if (uri.getScheme() == null || uri.getHost() == null || uri.getPort() <= 0) return java.net.Proxy.NO_PROXY;
+        if (uri.getScheme() == null || uri.getHost() == null || uri.getPort() <= 0 || uri.getPort() > 65535) return java.net.Proxy.NO_PROXY;
         if (uri.getScheme().startsWith("http")) return new java.net.Proxy(java.net.Proxy.Type.HTTP, InetSocketAddress.createUnresolved(uri.getHost(), uri.getPort()));
         if (uri.getScheme().startsWith("socks")) return new java.net.Proxy(java.net.Proxy.Type.SOCKS, InetSocketAddress.createUnresolved(uri.getHost(), uri.getPort()));
         return java.net.Proxy.NO_PROXY;
     }
 
-    private PasswordAuthentication getSystemCredentials() {
-        if (proxyUserInfo == null) return null;
+    private PasswordAuthentication getSystemCredentials(String host, int port) {
+        if (proxyUserInfo == null || proxy == null || proxy.type() != java.net.Proxy.Type.SOCKS) return null;
+        InetSocketAddress endpoint = (InetSocketAddress) proxy.address();
+        if (endpoint.getPort() != port || !endpoint.getHostString().equalsIgnoreCase(host)) return null;
         String[] auth = proxyUserInfo.split(":", 2);
         return auth.length < 2 ? null : new PasswordAuthentication(auth[0], auth[1].toCharArray());
     }

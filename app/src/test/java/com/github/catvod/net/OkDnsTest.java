@@ -104,6 +104,12 @@ public class OkDnsTest {
         // The test runs on the JVM without Android's Uri parser.
         Field userInfo = OkProxySelector.class.getDeclaredField("proxyUserInfo");
         userInfo.setAccessible(true);
+        Field route = OkProxySelector.class.getDeclaredField("proxy");
+        route.setAccessible(true);
+        java.net.Proxy socks = new java.net.Proxy(java.net.Proxy.Type.SOCKS,
+                java.net.InetSocketAddress.createUnresolved(InetAddress.getLoopbackAddress().getHostAddress(), 1080));
+        route.set(previous, socks);
+        route.set(current, socks);
         userInfo.set(previous, "old:secret");
         userInfo.set(current, "new:secret");
         Authenticator.setDefault(OkProxySelector.systemAuthenticator(() -> current));
@@ -119,6 +125,12 @@ public class OkDnsTest {
                 assertEquals("old", response.message());
             }
             assertEquals("new", systemProxyUser());
+            org.junit.Assert.assertNull(Authenticator.requestPasswordAuthentication(
+                    InetAddress.getLoopbackAddress(), 1080, "http", "origin", "basic"));
+            org.junit.Assert.assertNull(Authenticator.requestPasswordAuthentication(
+                    InetAddress.getLoopbackAddress(), 1081, "SOCKS5", "different port", null));
+            org.junit.Assert.assertNull(Authenticator.requestPasswordAuthentication(
+                    "other.invalid", null, 1080, "SOCKS5", "different server", null));
         } finally {
             Authenticator.setDefault(null);
         }

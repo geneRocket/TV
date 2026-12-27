@@ -60,18 +60,28 @@ public class ProxyRetryTest {
     }
 
     private static int get(OkProxySelector selector, int port) throws IOException {
+        return send(selector, port, new Request.Builder());
+    }
+
+    private static int send(OkProxySelector selector, int port, Request.Builder request) throws IOException {
         ConnectionPool pool = new ConnectionPool(5, 1, TimeUnit.MINUTES);
-        OkHttpClient client = new OkHttpClient.Builder()
-                .addInterceptor(new ProxyRequestInterceptor(selector, pool))
-                .connectionPool(pool)
-                .proxySelector(selector)
-                .dns(host -> java.util.Collections.singletonList(InetAddress.getByName("127.0.0.1")))
-                .build();
-        try (Response response = client.newCall(new Request.Builder().url("http://media.test:" + port + "/").build()).execute()) {
+        OkHttpClient client = client(selector, pool);
+        try (Response response = client.newCall(request.url("http://media.test:" + port + "/").build()).execute()) {
             return response.code();
         } finally {
             pool.evictAll();
         }
+    }
+
+    private static OkHttpClient client(OkProxySelector selector, ConnectionPool pool) {
+        ProxyRequestInterceptor interceptor = new ProxyRequestInterceptor(selector, pool);
+        return new OkHttpClient.Builder()
+                .eventListener(interceptor)
+                .addInterceptor(interceptor)
+                .connectionPool(pool)
+                .proxySelector(selector)
+                .dns(host -> java.util.Collections.singletonList(InetAddress.getByName("127.0.0.1")))
+                .build();
     }
 
     private static OkProxySelector selector(int proxyPort) throws Exception {
@@ -126,6 +136,67 @@ public class ProxyRetryTest {
         @Override
         public void close() throws IOException {
             socket.close();
+        }
+    }
+
+    @Test public void gatewayFailureDoesNotReplayPostThroughProxy() throws Exception {
+        try (Server direct = new Server(503); Server proxy = new Server(200)) {
+            OkProxySelector selector = selector(proxy.port());
+            assertEquals(503, send(selector, direct.port(),
+                    new Request.Builder().post(okhttp3.RequestBody.create(new byte[0]))));
+            assertFalse(selector.contains("media.test"));
+        }
+    }
+
+    @Test public void systemProxyCannotCaptureLocalPlayback() {
+        OkProxySelector selector = new OkProxySelector(new java.net.ProxySelector() {
+            @Override public java.util.List<java.net.Proxy> select(URI uri) {
+                return java.util.Collections.singletonList(new java.net.Proxy(java.net.Proxy.Type.HTTP,
+                        InetSocketAddress.createUnresolved("proxy.invalid", 8080)));
+            }
+            @Override public void connectFailed(URI uri, java.net.SocketAddress address, IOException e) {}
+        });
+        for (String host : new String[]{"localhost", "localhost.", "127.0.0.1", "[::1]", "[0:0:0:0:0:0:0:1]"}) {
+            assertEquals(java.util.Collections.singletonList(java.net.Proxy.NO_PROXY),
+                    selector.select(URI.create("http://" + host + ":9978/")));
+        }
+        assertEquals(java.net.Proxy.Type.HTTP, selector.select(URI.create("https://example.org/")).get(0).type());
+    }
+
+    @Test public void cancellingOriginalCallCancelsItsProxyRetry() throws Exception {
+        OkProxySelector selector = selector(8080);
+        ProxyRequestInterceptor interceptor = new ProxyRequestInterceptor(selector, new ConnectionPool());
+        java.util.concurrent.atomic.AtomicReference<okhttp3.Call> original = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicInteger attempts = new java.util.concurrent.atomic.AtomicInteger();
+        OkHttpClient client = new OkHttpClient.Builder().eventListener(interceptor)
+                .addInterceptor(interceptor)
+                .addInterceptor(chain -> {
+                    if (attempts.incrementAndGet() == 1) throw new IOException("direct route failed");
+                    original.get().cancel();
+                    assertTrue(chain.call().isCanceled());
+                    throw new IOException("cancelled");
+                }).build();
+        original.set(client.newCall(new Request.Builder().url("https://media.test/movie").build()));
+        org.junit.Assert.assertThrows(IOException.class, () -> original.get().execute());
+        assertEquals(2, attempts.get());
+        assertFalse(selector.contains("media.test"));
+    }
+
+    @Test public void learnedRouteSurvivesTheNextCallOnTheSameClient() throws Exception {
+        try (Server direct = new Server(502); Server proxy = new Server(200)) {
+            OkProxySelector selector = selector(proxy.port());
+            ConnectionPool pool = new ConnectionPool();
+            OkHttpClient client = client(selector, pool);
+            Request request = new Request.Builder().url("http://media.test:" + direct.port() + "/").build();
+            try {
+                for (int i = 0; i < 3; i++) {
+                    try (Response response = client.newCall(request).execute()) {
+                        assertEquals("call " + i, 200, response.code());
+                    }
+                }
+            } finally {
+                pool.evictAll();
+            }
         }
     }
 }
