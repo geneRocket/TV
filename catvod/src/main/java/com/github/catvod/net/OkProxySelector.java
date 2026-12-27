@@ -71,6 +71,10 @@ public class OkProxySelector extends ProxySelector {
         this.learned.remove(host);
     }
 
+    public boolean isLearned(String host) {
+        return hasProxy() && host != null && learned.contains(host);
+    }
+
     public boolean contains(String host) {
         if (host == null) return false;
         if (hosts.contains(host) || learned.contains(host)) return true;

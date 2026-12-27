@@ -119,6 +119,21 @@ public class ProxyRetryTest {
         }
     }
 
+    @Test public void blockedRedirectTargetIsReachedThroughTheProxy() throws Exception {
+        int closed;
+        try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            closed = probe.getLocalPort();
+        }
+        // The requested host answers both ways; only its redirect target needs the proxy.
+        String location = "http://cdn.test:" + closed + "/movie";
+        try (Server direct = new Server(200, location); Server proxy = new Server(200, location)) {
+            OkProxySelector selector = selector(proxy.port());
+            assertEquals(200, get(selector, direct.port()));
+            assertTrue(selector.contains("cdn.test"));
+            assertTrue(selector.contains("media.test"));
+        }
+    }
+
     private static int get(OkProxySelector selector, int port) throws IOException {
         return send(selector, port, new Request.Builder());
     }
@@ -158,11 +173,16 @@ public class ProxyRetryTest {
         private final ServerSocket socket = new ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"));
 
         Server(int code) throws IOException {
+            this(code, null);
+        }
+
+        /** Requests for media.test are redirected when a location is given. */
+        Server(int code, String location) throws IOException {
             start(() -> {
                 while (!socket.isClosed()) {
                     try {
                         Socket client = socket.accept();
-                        start(() -> serve(client, code));
+                        start(() -> serve(client, code, location));
                     } catch (IOException ignored) {
                     }
                 }
@@ -179,14 +199,18 @@ public class ProxyRetryTest {
             thread.start();
         }
 
-        private static void serve(Socket client, int code) {
+        private static void serve(Socket client, int code, String location) {
             try (Socket connection = client) {
                 BufferedReader in = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.US_ASCII));
                 OutputStream out = connection.getOutputStream();
                 String line;
+                boolean redirect = false;
                 while ((line = in.readLine()) != null) {
+                    if (location != null && line.startsWith("Host: media.test")) redirect = true;
                     if (!line.isEmpty()) continue;
-                    out.write(("HTTP/1.1 " + code + " Test\r\nContent-Length: 0\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+                    String status = redirect ? "302 Found\r\nLocation: " + location : code + " Test";
+                    redirect = false;
+                    out.write(("HTTP/1.1 " + status + "\r\nContent-Length: 0\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
                     out.flush();
                 }
             } catch (IOException ignored) {

@@ -35,10 +35,16 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
+import okhttp3.Call;
 import okhttp3.HttpUrl;
+import okhttp3.OkHttpClient;
 
 public class MediaSourceFactory implements MediaSource.Factory {
+
+    private static final int PROXY_FALLBACK_TIMEOUT_MS = 8_000;
+    private static final Call.Factory PLAYER_CALLS = OkHttp.callFactory(MediaSourceFactory::playerClient);
 
     private final DefaultMediaSourceFactory defaultMediaSourceFactory;
     private final int initialHttpSetting;
@@ -187,6 +193,18 @@ public class MediaSourceFactory implements MediaSource.Factory {
         return new DefaultDataSource.Factory(App.get(), httpFactory);
     }
 
+    /**
+     * A blocked host usually hangs instead of refusing. With a proxy configured, give up on the
+     * direct route while there is still time to retry through the proxy before playback times out.
+     */
+    private static OkHttpClient playerClient(OkHttpClient base) {
+        if (!OkHttp.selector().hasProxy()) return base;
+        return base.newBuilder()
+                .connectTimeout(PROXY_FALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .readTimeout(PROXY_FALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .build();
+    }
+
     static HttpDataSource.Factory buildHttpDataSourceFactory(int httpSetting, HttpUrl mediaUrl) {
         return buildHttpDataSourceFactory(httpSetting, mediaUrl, false);
     }
@@ -199,7 +217,7 @@ public class MediaSourceFactory implements MediaSource.Factory {
             return new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true);
         }
         return new MyOkhttpDataSource.Factory(request ->
-                OkHttp.client().newCall(mediaUrl == null ? request : AuthInterceptor.apply(request, mediaUrl)));
+                PLAYER_CALLS.newCall(mediaUrl == null ? request : AuthInterceptor.apply(request, mediaUrl)));
     }
 
     private static boolean isRtsp(MediaItem item) {

@@ -398,7 +398,11 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         if (!Setting.isRemoveAd()) return false;
         if (dataSpec.position != 0) return false;
         if (dataSpec.length != C.LENGTH_UNSET) return false;
-        return M3u8AdFilter.isLikelyM3u8(contentType, finalUrl);
+        if (M3u8AdFilter.isLikelyM3u8(contentType, finalUrl)) return true;
+        // Playlist loads allow gzip and media segments do not. This catches extensionless
+        // playlists served with a generic type; the filter leaves non-playlists untouched.
+        String type = contentType.toLowerCase(java.util.Locale.US);
+        return dataSpec.isFlagSet(DataSpec.FLAG_ALLOW_GZIP) && !type.startsWith("video/") && !type.startsWith("audio/");
     }
 
     @Nullable
