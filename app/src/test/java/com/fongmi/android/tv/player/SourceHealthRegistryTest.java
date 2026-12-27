@@ -128,10 +128,11 @@ public class SourceHealthRegistryTest {
     }
 
     @Test
-    public void flagHealthTracksIndependentlyAndFallsBackToSiteScore() {
+    public void flagHealthTracksIndependentlyOfSiteSearchScore() {
         SourceHealthRegistry registry = SourceHealthRegistry.get();
         registry.recordSuccess("siteA", 80);
-        assertEquals(registry.scoreRank("siteA"), registry.flagScoreRank("siteA", "untestedFlag"));
+        registry.recordFlagSuccess("siteA", "playedFlag", 2_500);
+        assertTrue(registry.flagScoreRank("siteA", "playedFlag") < registry.flagScoreRank("siteA", "untestedFlag"));
 
         registry.recordFlagFailure("siteA", "badFlag");
         assertTrue(registry.flagScoreRank("siteA", "badFlag") > registry.flagScoreRank("siteA", "goodFlag"));
@@ -343,6 +344,16 @@ public class SourceHealthRegistryTest {
         health.probe("slow", false, () -> 10L);
         assertEquals(3000, health.latencyMs("slow"));
         assertEquals(1, health.bestIndex(Arrays.asList("slow", "fast"), 0));
+    }
+
+    @Test
+    public void probeOnlyLinesRankBetweenPlayedAndUnknownOnes() {
+        SourceHealthRegistry health = new SourceHealthRegistry();
+        health.probe("probed", false, () -> 10L);
+        health.recordSuccess("played", 3000);
+        assertTrue(health.scoreRank("played") < health.scoreRank("probed"));
+        assertTrue(health.scoreRank("probed") < health.scoreRank("untested"));
+        assertEquals(1, health.bestIndex(Arrays.asList("probed", "played"), 0));
     }
 
     @Test

@@ -298,7 +298,19 @@ public class SiteSearchSessionTest {
         }
     }
 
+    @Test public void deadlineReportsOnlyFirstBatchSitesThatNeverAnswered() {
+        session.start(Arrays.asList(site("fast"), site("hanging")), "film", false, null);
+        backend.duringSearch = key -> {
+            if (key.equals("hanging")) scheduler.delayed().run();
+        };
+        executors.get(0).runAll();
+        assertEquals(Collections.singletonList("hanging"), backend.timedOut);
+    }
+
     private static final class Backend implements SiteSearchSession.Backend {
+        final List<String> timedOut = new ArrayList<>();
+        java.util.function.Consumer<String> duringSearch;
+        @Override public void timedOut(Site site) { timedOut.add(site.getKey()); }
         final List<String> searches = new ArrayList<>();
         final List<String> cancelled = new ArrayList<>();
         String failingSite;
@@ -307,6 +319,7 @@ public class SiteSearchSessionTest {
         public void search(Site site, String keyword, String token) {
             searches.add(site.getKey() + ":" + keyword);
             if (onSearch != null) onSearch.run();
+            if (duringSearch != null) duringSearch.accept(site.getKey());
             if (site.getKey().equals(interruptingSite)) Thread.currentThread().interrupt();
             if (site.getKey().equals(failingSite)) throw new IllegalStateException("Source unavailable");
         }

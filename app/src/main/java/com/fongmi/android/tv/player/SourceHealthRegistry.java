@@ -26,13 +26,17 @@ import okhttp3.Response;
 public final class SourceHealthRegistry {
 
     private static final long INCONCLUSIVE = -2L;
-    private static final long UNKNOWN_LATENCY_MS = 5_000L;
+    // Ranks form separate bands: played < probed only < never measured < failed < circuit open.
+    // A probe times one tiny response, so it cannot be compared with playback startup time.
+    private static final long PROBE_ONLY_RANK = 10_000L;
+    private static final long UNKNOWN_RANK = 20_000L;
+    private static final long BUFFER_BASE_MS = 5_000L;
     private static final long LATENCY_BUCKET_MS = 250L;
     private static final long BUFFER_PENALTY_MS = 1_500L;
     private static final double EMA_OLD_WEIGHT = 0.7d;
     private static final double EMA_NEW_WEIGHT = 0.3d;
-    private static final long FAILURE_PENALTY = 10_000L;
-    private static final long CIRCUIT_OPEN_PENALTY = 1_000_000L;
+    private static final long FAILURE_PENALTY = 30_000L;
+    private static final long CIRCUIT_OPEN_PENALTY = 10_000_000L;
     private static final int CIRCUIT_FAILURE_THRESHOLD = 3;
     private static final long CIRCUIT_COOLDOWN_MS = 10 * 60_000L;
     private static final long PROBE_COOLDOWN_MS = 60_000L;
@@ -102,7 +106,7 @@ public final class SourceHealthRegistry {
         entries.compute(key, (k, existing) -> {
             probing.remove(k);
             Entry next = isFresh(existing, now) ? existing : new Entry();
-            long base = next.latencyMs < 0 ? UNKNOWN_LATENCY_MS : next.latencyMs;
+            long base = next.latencyMs < 0 ? BUFFER_BASE_MS : next.latencyMs;
             next.latencyMs = Math.min(9_999L, base + BUFFER_PENALTY_MS);
             next.measuredAt = now;
             next.probedAt = now;
@@ -269,7 +273,8 @@ public final class SourceHealthRegistry {
     public long flagScoreRank(String siteKey, String flag) {
         String key = flagKey(siteKey, flag);
         Entry entry = currentEntry(key);
-        if (entry == null) return scoreRank(siteKey);
+        // Lines are only compared with their siblings; the site's search time says nothing about them.
+        if (entry == null) return UNKNOWN_RANK;
         String host = entry.lastHost;
         Entry hostEntry = host == null ? null : currentEntry(host);
         long rank = scoreRank(entry);
@@ -289,21 +294,25 @@ public final class SourceHealthRegistry {
             if (a == null && b == null) return 0;
             if (a == null) return 1;
             if (b == null) return -1;
-            return Long.compare(ranks.getOrDefault(a.getFlag(), UNKNOWN_LATENCY_MS),
-                    ranks.getOrDefault(b.getFlag(), UNKNOWN_LATENCY_MS));
+            return Long.compare(ranks.getOrDefault(a.getFlag(), UNKNOWN_RANK),
+                    ranks.getOrDefault(b.getFlag(), UNKNOWN_RANK));
         });
         return sorted;
     }
 
     public long scoreRank(String key) {
-        if (key == null || key.isEmpty()) return UNKNOWN_LATENCY_MS;
+        if (key == null || key.isEmpty()) return UNKNOWN_RANK;
         Entry entry = currentEntry(key);
-        return entry == null ? UNKNOWN_LATENCY_MS : scoreRank(entry);
+        return entry == null ? UNKNOWN_RANK : scoreRank(entry);
     }
 
     private static long scoreRank(Entry entry) {
-        long base = entry.latencyMs < 0 ? UNKNOWN_LATENCY_MS : (entry.latencyMs / LATENCY_BUCKET_MS) * LATENCY_BUCKET_MS;
         long now = System.currentTimeMillis();
+        long base = UNKNOWN_RANK;
+        if (entry.latencyMs >= 0) {
+            base = (entry.latencyMs / LATENCY_BUCKET_MS) * LATENCY_BUCKET_MS;
+            if (!hasMeasuredLatency(entry, now)) base += PROBE_ONLY_RANK;
+        }
         long penalty = failureCount(entry, now) * FAILURE_PENALTY;
         if (isCircuitOpen(entry, now)) penalty += CIRCUIT_OPEN_PENALTY;
         return penalty + base;

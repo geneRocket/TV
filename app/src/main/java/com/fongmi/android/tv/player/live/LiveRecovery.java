@@ -79,7 +79,8 @@ public final class LiveRecovery {
         for (int i = 0; i < channel.getUrls().size(); i++) {
             String line = channel.getLineUrl(i);
             String key = key(line);
-            if (key.isEmpty() || !scheduled.add(key)) continue;
+            // Playback measures the current line; a second connection could also be refused.
+            if (key.isEmpty() || key.equals(current) || !scheduled.add(key)) continue;
             health.probeLine(key, UrlUtil.stripTag(line), channel.headersFor(line), 3000, probes);
         }
     }

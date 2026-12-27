@@ -30,6 +30,8 @@ public final class SiteSearchSession implements AutoCloseable {
         void search(Site site, String keyword, String token) throws Throwable;
         void cancel(String token);
         void finish(String token);
+        /** The site used up the whole search window without answering. */
+        default void timedOut(Site site) {}
     }
 
     private final Backend backend;
@@ -38,6 +40,8 @@ public final class SiteSearchSession implements AutoCloseable {
     private final boolean ownsExecutor;
     private final int concurrency;
     private final List<Future<?>> workers = new ArrayList<>();
+    // Sites that started with the session and are still running.
+    private final List<Site> firstBatch = new ArrayList<>();
     private ExecutorService executor;
     private String token;
     private Runnable completion;
@@ -54,6 +58,7 @@ public final class SiteSearchSession implements AutoCloseable {
             @Override public void search(Site site, String keyword, String token) throws Throwable { viewModel.searchContent(site, keyword, false, token); }
             @Override public void cancel(String token) { viewModel.cancelSearch(token); }
             @Override public void finish(String token) { viewModel.finishSearch(token); }
+            @Override public void timedOut(Site site) { SourceHealthRegistry.get().recordFailure(site.getKey()); }
         }, ThreadPools::siteSearch, AppTaskScheduler.get(), false, concurrency);
     }
 
@@ -137,11 +142,12 @@ public final class SiteSearchSession implements AutoCloseable {
         scheduler.post(deadline, SEARCH_TIMEOUT_MS);
         executor = executorFactory.get();
         AtomicInteger next = new AtomicInteger();
-        for (int i = 0; i < Math.min(concurrency, requests.size()); i++) {
+        int parallel = Math.min(concurrency, requests.size());
+        for (int i = 0; i < parallel; i++) {
             workers.add(executor.submit(() -> {
                 int index;
                 while (isCurrent(currentGeneration, currentToken) && (index = next.getAndIncrement()) < requests.size())
-                    search(requests.get(index), query, currentToken, currentGeneration, onComplete);
+                    search(requests.get(index), index < parallel, query, currentToken, currentGeneration, onComplete);
             }));
         }
     }
@@ -185,6 +191,7 @@ public final class SiteSearchSession implements AutoCloseable {
         if (completion != null) scheduler.remove(completion);
         completion = null;
         clearDeadline();
+        firstBatch.clear();
         if (token != null) backend.cancel(token);
         token = null;
         cancelWorkers();
@@ -195,14 +202,17 @@ public final class SiteSearchSession implements AutoCloseable {
         cancel();
     }
 
-    private void search(Site site, String keyword, String token, int generation, Runnable onComplete) {
+    private void search(Site site, boolean first, String keyword, String token, int generation, Runnable onComplete) {
         try {
-            if (!isCurrent(generation, token)) return;
+            synchronized (this) {
+                if (!isCurrent(generation, token)) return;
+                if (first) firstBatch.add(site);
+            }
             backend.search(site, keyword, token);
         } catch (Throwable error) {
             ThreadPools.log(error, "Video search failed for " + site.getName());
         } finally {
-            if (finish(generation)) scheduleComplete(generation, onComplete);
+            if (finish(generation, site)) scheduleComplete(generation, onComplete);
         }
     }
 
@@ -223,8 +233,9 @@ public final class SiteSearchSession implements AutoCloseable {
                 && !Thread.currentThread().isInterrupted();
     }
 
-    private synchronized boolean finish(int generation) {
+    private synchronized boolean finish(int generation, Site site) {
         if (!active || timedOut || this.generation != generation || pending <= 0) return false;
+        firstBatch.remove(site);
         pending--;
         // A Spider may restore its own interrupt after a timeout. Only reset it
         // between sites while this generation still owns a running worker.
@@ -241,6 +252,8 @@ public final class SiteSearchSession implements AutoCloseable {
         if (!active || settled || this.generation != generation || pending <= 0) return;
         timedOut = true;
         pending = 0;
+        for (Site site : firstBatch) backend.timedOut(site);
+        firstBatch.clear();
         backend.cancel(token);
         cancelWorkers();
         complete(generation, callback);
