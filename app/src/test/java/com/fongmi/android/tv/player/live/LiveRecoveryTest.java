@@ -80,4 +80,12 @@ public class LiveRecoveryTest {
         assertEquals(0, health.failures(url));
         assertEquals(0, health.failures(SourceHealthRegistry.hostKey(url)));
     }
+
+    @Test public void lineLabelBeforeHeadersDoesNotTruncateDollarInsideCookie() {
+        Channel channel = new Channel();
+        String url = "https://live.example/playlist.m3u8";
+        channel.setUrls(Arrays.asList(url + "$HD@Cookie=session=abc$xyz", url + "@User-Agent=TV$SD"));
+        assertEquals(url + "@Cookie=session=abc$xyz", channel.getLineUrl(0));
+        assertEquals(url + "@User-Agent=TV", channel.getLineUrl(1));
+    }
 }

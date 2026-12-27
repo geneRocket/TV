@@ -111,10 +111,11 @@ public class ConfigPayloadValidatorTest {
         } catch (IllegalStateException expected) { }
     }
 
-    @Test(expected = IllegalStateException.class)
-    public void proxyWithOutOfRangePortCannotPublish() {
-        ConfigPayloadValidator.vod(com.google.gson.JsonParser.parseString(
-                "{\"sites\":[],\"proxy\":[{\"hosts\":[\"example.com\"],\"urls\":[\"http://localhost:65536\"]}]}").getAsJsonObject());
+    @Test public void proxyWithOutOfRangePortCannotPublish() {
+        for (String port : new String[]{"0", "000", "65536", "999999999999999999999"}) {
+            rejectVod("{'sites':[],'proxy':[{'hosts':['example.com'],'urls':['http://localhost:" + port + "']}]}");
+        }
+        ConfigPayloadValidator.vod(json("{'sites':[],'proxy':[{'urls':['http://localhost:1','socks5://[::1]:65535']}]}"));
     }
 
     @Test public void depotUsesOnlyNonBlankStringAddressesEvenWhenCached() {

@@ -35,7 +35,7 @@
             <TextView
                 android:id="@+id/openMedia"
                 style="@style/Control.Action.Vod"
-                android:text="@string/actions_media" 
+                android:text="@string/actions_media"
                     android:visibility="gone" />
 
         </LinearLayout>
@@ -51,7 +51,7 @@
             <TextView
                 android:id="@+id/closeMedia"
                 style="@style/Control.Action.Vod"
-                android:text="@string/desc_back" 
+                android:text="@string/desc_back"
                     android:visibility="gone" />
 
             <TextView
@@ -103,7 +103,7 @@
             <TextView
                 android:id="@+id/openAdvanced"
                 style="@style/Control.Action.Vod"
-                android:text="@string/actions_advanced" 
+                android:text="@string/actions_advanced"
                     android:visibility="gone" />
 
         </LinearLayout>
@@ -119,7 +119,7 @@
             <TextView
                 android:id="@+id/closeAdvanced"
                 style="@style/Control.Action.Vod"
-                android:text="@string/desc_back" 
+                android:text="@string/desc_back"
                     android:visibility="gone" />
 
             <TextView

@@ -215,7 +215,8 @@ public class History {
         long dur = getDuration();
         long pos = getPosition();
         if (dur <= 0 || pos <= 0) return -1;
-        return Math.min(100, Math.max(0, (int) Math.round(pos * 100.0 / dur)));
+        if (pos >= dur) return 100;
+        return (int) Math.round(pos * 100.0 / dur);
     }
 
     /** Omit the repeated poster title, but keep episode and version details. */

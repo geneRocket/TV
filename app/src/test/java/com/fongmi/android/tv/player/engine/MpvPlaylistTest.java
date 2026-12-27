@@ -11,4 +11,15 @@ public class MpvPlaylistTest {
         assertTrue(output.contains("local/https://example.com/live/child.m3u8"));
         assertTrue(output.contains("local/https://example.com/live/seg.ts"));
     }
+
+    @Test public void queryOnlySegmentsKeepThePlaylistPathInBothModes() throws Exception {
+        String input = "#EXTM3U\n?segment=1&sig=a%2Fb\n";
+        String base = "https://example.com/dir%20name/list.m3u8?old=1#fragment";
+        String expected = "#EXTM3U\nlocal/https://example.com/dir%20name/list.m3u8?segment=1&sig=a%2Fb\n";
+        assertEquals(expected, MpvPlaylist.rewrite(input, base, url -> "local/" + url));
+        try (java.io.InputStream stream = MpvPlaylist.rewriteStream(new java.io.ByteArrayInputStream(
+                input.getBytes(java.nio.charset.StandardCharsets.UTF_8)), base, url -> "local/" + url)) {
+            assertEquals(expected, new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
 }

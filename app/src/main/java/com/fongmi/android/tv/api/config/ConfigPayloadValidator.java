@@ -132,7 +132,9 @@ final class ConfigPayloadValidator {
                         int colon = authority.lastIndexOf(':');
                         if (colon > Math.max(authority.lastIndexOf('@'), authority.lastIndexOf(']'))) {
                             String port = authority.substring(colon + 1);
-                            if (!port.matches("[0-9]+") || Long.parseLong(port) > 65535) throw invalid();
+                            if (!port.matches("[0-9]+")) throw invalid();
+                            int number = Integer.parseInt(port);
+                            if (number < 1 || number > 65535) throw invalid();
                         }
                     } catch (IllegalArgumentException error) {
                         throw invalid();

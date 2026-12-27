@@ -117,7 +117,7 @@
                     android:textColor="@color/white"
                     android:textSize="@dimen/tv_button_text_size"
                     android:nextFocusDown="@id/timeBar"
-                    android:text="@string/actions_media" 
+                    android:text="@string/actions_media"
                     android:visibility="gone" />
 
             </LinearLayout>
@@ -141,7 +141,7 @@
                     android:textColor="@color/white"
                     android:textSize="@dimen/tv_button_text_size"
                     android:nextFocusDown="@id/timeBar"
-                    android:text="@string/desc_back" 
+                    android:text="@string/desc_back"
                     android:visibility="gone" />
 
                 <com.fongmi.android.tv.ui.custom.CustomUpDownView
@@ -272,7 +272,7 @@
                     android:textColor="@color/white"
                     android:textSize="@dimen/tv_button_text_size"
                     android:nextFocusDown="@id/timeBar"
-                    android:text="@string/actions_advanced" 
+                    android:text="@string/actions_advanced"
                     android:visibility="gone" />
 
             </LinearLayout>
@@ -296,7 +296,7 @@
                     android:textColor="@color/white"
                     android:textSize="@dimen/tv_button_text_size"
                     android:nextFocusDown="@id/timeBar"
-                    android:text="@string/desc_back" 
+                    android:text="@string/desc_back"
                     android:visibility="gone" />
 
                 <TextView

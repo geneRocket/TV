@@ -11,6 +11,22 @@ import static org.junit.Assert.assertTrue;
 
 public class SourceHealthRegistryTest {
 
+    @Test public void cooldownExpiresBeforeTheFailureHistory() {
+        long[] now = {1};
+        SourceHealthRegistry health = new SourceHealthRegistry(() -> now[0]);
+        String key = SourceHealthRegistry.flagKey("site", "line");
+        for (int i = 0; i < 3; i++) health.recordFailure(key);
+        assertEquals(600_000L, health.flagCooldownMs("site", "line"));
+        now[0] += 599_999L;
+        assertEquals(1L, health.flagCooldownMs("site", "line"));
+        now[0]++;
+        assertEquals(0L, health.flagCooldownMs("site", "line"));
+        assertEquals(3, health.failures(key));
+        now[0] += 3_000_001L;
+        assertEquals(0, health.failures(key));
+        assertEquals(0, health.trackedCount());
+    }
+
     @Test
     public void probesFollowNetworkPolicyAndBoundTheWholeCall() {
         SourceHealthRegistry health = new SourceHealthRegistry();

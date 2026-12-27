@@ -5,6 +5,7 @@ let current_file = '';
 let current_parent = '';
 
 let statusTimer = null;
+let statusRequest = null;
 let lastDurationMs = 0;
 let isSeeking = false;
 
@@ -42,49 +43,61 @@ function onSeekCommit(val) {
 }
 
 function fetchStatus() {
-    $.post('/action', { 'do': 'status' }, function (data) {
-        try {
-            let s = typeof data === 'string' ? JSON.parse(data) : data;
-            let stateText = !s.active ? '閒置' : (s.playing ? '播放中' : '已暫停');
-            let pos = Math.max(0, s.position || 0);
-            let dur = Math.max(0, s.duration || 0);
-            lastDurationMs = dur;
-            let sliderVal = dur > 0 ? Math.min(1000, Math.round(pos * 1000 / dur)) : 0;
-            let speed = (s.speed || 1).toFixed(2).replace(/\.?0+$/, '');
-            let delayMs = s.subtitleDelay || 0;
-            let delay = delayMs === 0 ? '0.0s' : (delayMs > 0 ? '+' : '') + (delayMs / 1000).toFixed(1) + 's';
-            let title = (s.title || '').trim();
-            if (title) $('#status_title').text(title).show();
-            else $('#status_title').text('').hide();
-            $('#status_state').text(stateText);
-            if (!isSeeking) {
-                $('#status_time').text(formatMs(pos) + ' / ' + formatMs(dur));
-                $('#status_seek').val(sliderVal);
-            }
-            $('#status_meta').text('倍速 ' + speed + 'x · 字幕 ' + delay);
-            if ($('#status_feedback').text() === '連接已斷開') $('#status_feedback').text('');
-        } catch (e) {
-            console.log(e);
+    // Delayed refreshes from control buttons may fire after leaving the panel.
+    if (statusTimer === null || document.hidden || statusRequest) return;
+    statusRequest = $.ajax({
+        url: '/action',
+        method: 'POST',
+        data: { 'do': 'status' },
+        timeout: 5000,
+        dataType: 'json'
+    });
+    statusRequest.done(function (s) {
+        let stateText = !s.active ? '閒置' : (s.playing ? '播放中' : '已暫停');
+        let pos = Math.max(0, s.position || 0);
+        let dur = Math.max(0, s.duration || 0);
+        lastDurationMs = dur;
+        let sliderVal = dur > 0 ? Math.min(1000, Math.round(pos * 1000 / dur)) : 0;
+        let speed = (s.speed || 1).toFixed(2).replace(/\.?0+$/, '');
+        let delayMs = s.subtitleDelay || 0;
+        let delay = delayMs === 0 ? '0.0s' : (delayMs > 0 ? '+' : '') + (delayMs / 1000).toFixed(1) + 's';
+        let title = (s.title || '').trim();
+        if (title) $('#status_title').text(title).show();
+        else $('#status_title').text('').hide();
+        $('#status_state').text(stateText);
+        if (!isSeeking) {
+            $('#status_time').text(formatMs(pos) + ' / ' + formatMs(dur));
+            $('#status_seek').val(sliderVal);
         }
-    }).fail(function () {
+        $('#status_meta').text('倍速 ' + speed + 'x · 字幕 ' + delay);
+        if ($('#status_feedback').text() === '連接已斷開') $('#status_feedback').text('');
+    }).fail(function (_, reason) {
+        if (reason === 'abort') return;
+        isSeeking = false;
         lastDurationMs = 0;
+        $('#status_seek').val(0);
+        $('#status_time').text('00:00 / 00:00');
         $('#status_title').text('').hide();
+        $('#status_meta').text('');
         $('#status_state').text('未連接');
         $('#status_feedback').text('連接已斷開');
+    }).always(function () {
+        statusRequest = null;
     });
 }
 
 function startStatusPolling() {
     stopStatusPolling();
-    fetchStatus();
     statusTimer = setInterval(fetchStatus, 2000);
+    fetchStatus();
 }
 
 function stopStatusPolling() {
-    if (statusTimer !== null) {
-        clearInterval(statusTimer);
-        statusTimer = null;
-    }
+    if (statusTimer !== null) clearInterval(statusTimer);
+    statusTimer = null;
+    isSeeking = false;
+    lastDurationMs = 0;
+    if (statusRequest) statusRequest.abort();
 }
 
 function search() {

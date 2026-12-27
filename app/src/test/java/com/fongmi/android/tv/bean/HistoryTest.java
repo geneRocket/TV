@@ -170,4 +170,11 @@ public class HistoryTest {
         item.setPosition(2_000);
         assertEquals("第1集", item.formatProgressLabel("第1集", "已看完"));
     }
+
+    @Test public void excessiveImportedPositionStillShowsCompletedProgress() {
+        History item = new History();
+        item.setDuration(1);
+        item.setPosition(Long.MAX_VALUE);
+        assertEquals(100, item.getProgressPercent());
+    }
 }

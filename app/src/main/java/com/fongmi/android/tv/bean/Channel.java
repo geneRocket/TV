@@ -383,20 +383,20 @@ public class Channel {
     }
 
     private String getPlayUrl(String url) {
-        int index = getLineIndex(url);
-        if (index >= 0) return url.substring(0, index);
-        // Some playlists put the line label before the inline request headers.
+        // A label before the headers takes precedence over '$' in a cookie or user agent.
         String address = UrlUtil.stripTag(url);
-        index = getLineIndex(address);
-        return index < 0 ? url : address.substring(0, index) + url.substring(address.length());
+        int index = getLineIndex(address);
+        if (index >= 0) return address.substring(0, index) + url.substring(address.length());
+        index = getLineIndex(url);
+        return index < 0 ? url : url.substring(0, index);
     }
 
     private String getLineName(String url) {
-        int index = getLineIndex(url);
-        if (index >= 0) return url.substring(index + 1);
         String address = UrlUtil.stripTag(url);
-        index = getLineIndex(address);
-        return index < 0 ? "" : address.substring(index + 1);
+        int index = getLineIndex(address);
+        if (index >= 0) return address.substring(index + 1);
+        index = getLineIndex(url);
+        return index < 0 ? "" : url.substring(index + 1);
     }
 
     private int getLineIndex(String url) {

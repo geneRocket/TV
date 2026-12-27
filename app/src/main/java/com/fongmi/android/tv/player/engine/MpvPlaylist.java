@@ -67,7 +67,9 @@ final class MpvPlaylist {
 
     private static String resolve(String base, String value, Function<String, String> proxy) {
         try {
-            URI target = URI.create(base).resolve(value);
+            // URI.resolve("?…") drops the last path segment on the JVM.
+            URI target = value.startsWith("?") ? URI.create(base.split("[?#]", 2)[0] + value)
+                    : URI.create(base).resolve(value);
             if ("http".equalsIgnoreCase(target.getScheme()) || "https".equalsIgnoreCase(target.getScheme())) return proxy.apply(target.toString());
         } catch (IllegalArgumentException ignored) { }
         return value;

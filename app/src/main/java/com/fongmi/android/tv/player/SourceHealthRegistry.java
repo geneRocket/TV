@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -49,8 +50,19 @@ public final class SourceHealthRegistry {
 
     private final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Object> probing = new ConcurrentHashMap<>();
+    private final LongSupplier clock;
     private OkHttpClient probeBase;
     private OkHttpClient probeVariant;
+
+    public SourceHealthRegistry() {
+        // TV boxes can correct their wall clock after boot. Zero means never sampled.
+        long start = System.nanoTime();
+        clock = () -> 1L + TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+    }
+
+    SourceHealthRegistry(LongSupplier clock) {
+        this.clock = clock;
+    }
 
     // The base client changes when DNS, proxy or header policy is replaced.
     synchronized OkHttpClient probeClient(OkHttpClient base, long timeoutMs) {
@@ -71,7 +83,7 @@ public final class SourceHealthRegistry {
 
     private void recordSuccess(String key, long latencyMs, String host) {
         if (key == null || key.isEmpty()) return;
-        long now = System.currentTimeMillis();
+        long now = clock.getAsLong();
         entries.compute(key, (k, existing) -> {
             probing.remove(k);
             Entry next = isFresh(existing, now) ? existing : new Entry();
@@ -101,7 +113,7 @@ public final class SourceHealthRegistry {
 
     public void recordBufferPenalty(String key) {
         if (key == null || key.isEmpty()) return;
-        long now = System.currentTimeMillis();
+        long now = clock.getAsLong();
         entries.compute(key, (k, existing) -> {
             probing.remove(k);
             Entry next = isFresh(existing, now) ? existing : new Entry();
@@ -123,7 +135,7 @@ public final class SourceHealthRegistry {
 
     private void recordFailure(String key, String host) {
         if (key == null || key.isEmpty()) return;
-        long now = System.currentTimeMillis();
+        long now = clock.getAsLong();
         entries.compute(key, (k, existing) -> {
             probing.remove(k);
             Entry next = isFresh(existing, now) ? existing : new Entry();
@@ -154,7 +166,7 @@ public final class SourceHealthRegistry {
 
     private Entry currentEntry(String key) {
         Entry entry = entries.get(key);
-        return isFresh(entry, System.currentTimeMillis()) ? entry : null;
+        return isFresh(entry, clock.getAsLong()) ? entry : null;
     }
 
     public long latencyMs(String key) {
@@ -166,7 +178,7 @@ public final class SourceHealthRegistry {
     public int failures(String key) {
         if (key == null || key.isEmpty()) return 0;
         Entry entry = currentEntry(key);
-        return entry == null ? 0 : failureCount(entry, System.currentTimeMillis());
+        return entry == null ? 0 : failureCount(entry, clock.getAsLong());
     }
 
     // A failed reachability check is a ranking hint, never a playback strike.
@@ -178,7 +190,7 @@ public final class SourceHealthRegistry {
     public boolean isCircuitOpen(String key) {
         if (key == null || key.isEmpty()) return false;
         Entry entry = currentEntry(key);
-        return entry != null && isCircuitOpen(entry, System.currentTimeMillis());
+        return entry != null && isCircuitOpen(entry, clock.getAsLong());
     }
 
     private static boolean isCircuitOpen(Entry entry, long now) {
@@ -251,7 +263,7 @@ public final class SourceHealthRegistry {
     public long flagCooldownMs(String siteKey, String flag) {
         String key = flagKey(siteKey, flag);
         if (key.isEmpty()) return 0;
-        long now = System.currentTimeMillis();
+        long now = clock.getAsLong();
         Entry line = entries.get(key);
         if (!isFresh(line, now)) return 0;
         String host = line.lastHost;
@@ -308,8 +320,8 @@ public final class SourceHealthRegistry {
         return entry == null ? UNKNOWN_RANK : scoreRank(entry);
     }
 
-    private static long scoreRank(Entry entry) {
-        long now = System.currentTimeMillis();
+    private long scoreRank(Entry entry) {
+        long now = clock.getAsLong();
         long base = UNKNOWN_RANK;
         if (entry.latencyMs >= 0) {
             base = (entry.latencyMs / LATENCY_BUCKET_MS) * LATENCY_BUCKET_MS;
@@ -383,7 +395,7 @@ public final class SourceHealthRegistry {
             if (respectCooldown && recentlyProbed(key)) return -1L;
             long elapsed = measure.getAsLong();
             if (elapsed == INCONCLUSIVE) return -1L;
-            long now = System.currentTimeMillis();
+            long now = clock.getAsLong();
             entries.compute(key, (k, existing) -> {
                 if (probing.get(k) != token) return existing;
                 Entry next = isFresh(existing, now) ? existing : new Entry();
@@ -406,7 +418,7 @@ public final class SourceHealthRegistry {
     private boolean recentlyProbed(String url) {
         Entry existing = entries.get(url);
         if (existing == null) return false;
-        long age = System.currentTimeMillis() - existing.probedAt;
+        long age = clock.getAsLong() - existing.probedAt;
         return age >= 0 && age < PROBE_COOLDOWN_MS;
     }
 
@@ -485,14 +497,14 @@ public final class SourceHealthRegistry {
     }
 
     public int trackedCount() {
-        long now = System.currentTimeMillis();
+        long now = clock.getAsLong();
         int count = 0;
         for (Entry entry : entries.values()) if (isFresh(entry, now)) count++;
         return count;
     }
 
     public int circuitOpenCount() {
-        long now = System.currentTimeMillis();
+        long now = clock.getAsLong();
         int count = 0;
         for (Entry entry : entries.values()) {
             if (isFresh(entry, now) && isCircuitOpen(entry, now)) count++;
