@@ -19,7 +19,9 @@ jobs:
           python-version: '3.12'
       - name: Run MPV native isolation tests
         run: python3 -m unittest discover -s tools/mpv -p 'test_*.py'
-      - name: Run Chaquopy jsonpath compatibility tests
+      - name: Install Python spider networking dependencies
+        run: python3 -m pip install "requests[socks]"
+      - name: Run Chaquopy bridge tests
         run: python3 -m unittest discover -s chaquo/src/test/python -p 'test_*.py'
 
   android-unit-tests:

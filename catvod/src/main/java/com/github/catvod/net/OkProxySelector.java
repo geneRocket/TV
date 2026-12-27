@@ -31,6 +31,7 @@ public class OkProxySelector extends ProxySelector {
     private final List<Proxy> proxyRules;
     private java.net.Proxy proxy;
     private String proxyUserInfo;
+    private String socksUrl;
     private final ProxySelector system;
 
     public OkProxySelector() {
@@ -83,6 +84,7 @@ public class OkProxySelector extends ProxySelector {
         this.proxyRules.clear();
         this.proxy = null;
         this.proxyUserInfo = null;
+        this.socksUrl = null;
         clearAuthenticator();
     }
 
@@ -105,6 +107,20 @@ public class OkProxySelector extends ProxySelector {
         Uri uri = url == null || url.isEmpty() ? null : Uri.parse(url);
         proxyUserInfo = uri == null ? null : uri.getUserInfo();
         proxy = uri == null ? java.net.Proxy.NO_PROXY : getProxy(uri);
+        socksUrl = proxy.type() == java.net.Proxy.Type.SOCKS ? url : null;
+    }
+
+    // The Python adapter decides whether to try direct first using canLearn().
+    // Preserve encoded credentials and respect the first valid explicit route.
+    public String socksUrl(String host) {
+        if (isLoopback(host)) return null;
+        Proxy rule = matchingRule(host);
+        if (rule == null) return socksUrl;
+        for (String url : rule.getUrls()) {
+            java.net.Proxy route = getProxy(Uri.parse(url));
+            if (route != java.net.Proxy.NO_PROXY) return route.type() == java.net.Proxy.Type.SOCKS ? url : null;
+        }
+        return null;
     }
 
     OkProxySelector withProxy(String url) {

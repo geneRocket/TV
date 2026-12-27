@@ -22,7 +22,7 @@ android {
                 install "lxml"
                 install "ujson"
                 install "pyquery==2.0.1"
-                install "requests"
+                install "requests[socks]"
                 install "pycryptodome"
                 install "beautifulsoup4"
             }

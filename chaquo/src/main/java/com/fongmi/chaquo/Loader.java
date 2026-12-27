@@ -13,6 +13,7 @@ public class Loader {
 
     private void init(Context context) {
         if (!Python.isStarted()) Python.start(new AndroidPlatform(context));
+        Python.getInstance().getModule("tv_proxy").callAttr("install");
         app = Python.getInstance().getModule("app");
     }
 
