@@ -66,4 +66,18 @@ public class LiveRecoveryTest {
         assertEquals(2, channel.getLine());
         assertFalse(recovery.advance(channel));
     }
+
+    @Test
+    public void decoderFailureDoesNotBlameNetwork() {
+        SourceHealthRegistry health = SourceHealthRegistry.get();
+        health.clear();
+        Channel channel = new Channel();
+        String url = "https://shared.example/live";
+        channel.setUrls(Arrays.asList(url));
+        LiveRecovery recovery = new LiveRecovery();
+        recovery.load(channel, Runnable::run);
+        recovery.failed(ErrorEvent.url(0, PlaybackException.ERROR_CODE_DECODING_FAILED));
+        assertEquals(0, health.failures(url));
+        assertEquals(0, health.failures(SourceHealthRegistry.hostKey(url)));
+    }
 }

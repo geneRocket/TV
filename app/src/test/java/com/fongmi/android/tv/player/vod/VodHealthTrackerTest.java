@@ -167,4 +167,17 @@ public class VodHealthTrackerTest {
         assertEquals(0, registry.failures(SourceHealthRegistry.flagKey("site", "line")));
         assertEquals(0, registry.failures(SourceHealthRegistry.hostKey(url)));
     }
+
+    @Test
+    public void decoderFailureDoesNotBlameLineSiteOrHost() {
+        SourceHealthRegistry health = new SourceHealthRegistry();
+        VodHealthTracker tracker = new VodHealthTracker(health);
+        String url = "https://shared.example/movie";
+        tracker.onFailure(com.fongmi.android.tv.event.ErrorEvent.url(0,
+                androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED),
+                "site", "line", url, Collections.emptyList());
+        assertEquals(0, health.failures(SourceHealthRegistry.flagKey("site", "line")));
+        assertEquals(0, health.failures("site"));
+        assertEquals(0, health.failures(SourceHealthRegistry.hostKey(url)));
+    }
 }

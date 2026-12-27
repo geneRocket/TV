@@ -95,7 +95,7 @@ public final class VodHealthTracker {
     }
 
     public void onFailure(com.fongmi.android.tv.event.ErrorEvent event, String siteKey, String flagName, String url, List<Flag> allFlags) {
-        if (event != null && (event.getType() == com.fongmi.android.tv.event.ErrorEvent.Type.PARSE
+        if (event != null && (event.isDecode() || event.getType() == com.fongmi.android.tv.event.ErrorEvent.Type.PARSE
                 || event.getType() == com.fongmi.android.tv.event.ErrorEvent.Type.FLAG)) {
             reset();
             return;

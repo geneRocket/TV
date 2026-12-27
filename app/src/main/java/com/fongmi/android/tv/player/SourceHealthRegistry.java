@@ -25,6 +25,7 @@ import okhttp3.Response;
 /** Tracks per-source latency and failure counts so fast healthy sources rank first and broken ones sink. */
 public final class SourceHealthRegistry {
 
+    private static final long INCONCLUSIVE = -2L;
     private static final long UNKNOWN_LATENCY_MS = 5_000L;
     private static final long LATENCY_BUCKET_MS = 250L;
     private static final long BUFFER_PENALTY_MS = 1_500L;
@@ -44,7 +45,7 @@ public final class SourceHealthRegistry {
     }
 
     private final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();
-    private final Set<String> probing = ConcurrentHashMap.newKeySet();
+    private final ConcurrentHashMap<String, Object> probing = new ConcurrentHashMap<>();
     private OkHttpClient probeBase;
     private OkHttpClient probeVariant;
 
@@ -67,13 +68,16 @@ public final class SourceHealthRegistry {
 
     private void recordSuccess(String key, long latencyMs, String host) {
         if (key == null || key.isEmpty()) return;
-        long clamped = Math.max(1L, Math.min(latencyMs, 9_999L));
         long now = System.currentTimeMillis();
         entries.compute(key, (k, existing) -> {
+            probing.remove(k);
             Entry next = isFresh(existing, now) ? existing : new Entry();
+            next.probeFailed = false;
             updateHost(next, host);
-            if (next.latencyMs < 0) next.latencyMs = clamped;
-            else next.latencyMs = Math.max(1L, Math.min(9_999L, Math.round(next.latencyMs * EMA_OLD_WEIGHT + clamped * EMA_NEW_WEIGHT)));
+            // Start a new average when actual startup replaces a handshake estimate.
+            if (!hasMeasuredLatency(next, now)) next.latencyMs = -1L;
+            updateLatency(next, latencyMs);
+            next.measuredAt = now;
             next.failures = 0;
             next.failedAt = 0L;
             next.probedAt = now;
@@ -82,27 +86,25 @@ public final class SourceHealthRegistry {
         evictIfNeeded(now);
     }
 
-    private void recordProbeSuccess(String key, long latencyMs) {
-        if (key == null || key.isEmpty()) return;
-        long clamped = Math.max(1L, Math.min(latencyMs, 9_999L));
-        long now = System.currentTimeMillis();
-        entries.compute(key, (k, existing) -> {
-            Entry next = isFresh(existing, now) ? existing : new Entry();
-            if (next.latencyMs < 0) next.latencyMs = clamped;
-            else next.latencyMs = Math.max(1L, Math.min(9_999L, Math.round(next.latencyMs * EMA_OLD_WEIGHT + clamped * EMA_NEW_WEIGHT)));
-            next.probedAt = now;
-            return next;
-        });
-        evictIfNeeded(now);
+    private static boolean hasMeasuredLatency(Entry entry, long now) {
+        return entry.measuredAt > 0 && now - entry.measuredAt <= ENTRY_TTL_MS;
+    }
+
+    private static void updateLatency(Entry entry, long latencyMs) {
+        long sample = Math.max(1L, Math.min(latencyMs, 9_999L));
+        entry.latencyMs = entry.latencyMs < 0 ? sample :
+                Math.round(entry.latencyMs * EMA_OLD_WEIGHT + sample * EMA_NEW_WEIGHT);
     }
 
     public void recordBufferPenalty(String key) {
         if (key == null || key.isEmpty()) return;
         long now = System.currentTimeMillis();
         entries.compute(key, (k, existing) -> {
+            probing.remove(k);
             Entry next = isFresh(existing, now) ? existing : new Entry();
             long base = next.latencyMs < 0 ? UNKNOWN_LATENCY_MS : next.latencyMs;
             next.latencyMs = Math.min(9_999L, base + BUFFER_PENALTY_MS);
+            next.measuredAt = now;
             next.probedAt = now;
             return next;
         });
@@ -117,9 +119,11 @@ public final class SourceHealthRegistry {
         if (key == null || key.isEmpty()) return;
         long now = System.currentTimeMillis();
         entries.compute(key, (k, existing) -> {
+            probing.remove(k);
             Entry next = isFresh(existing, now) ? existing : new Entry();
+            next.probeFailed = false;
             updateHost(next, host);
-            next.failures = Math.min(next.failures + 1, 100);
+            next.failures = now - next.failedAt > ENTRY_TTL_MS ? 1 : Math.min(next.failures + 1, 100);
             next.failedAt = now;
             next.probedAt = now;
             return next;
@@ -130,6 +134,8 @@ public final class SourceHealthRegistry {
     public void clearFailures(String key) {
         if (key == null || key.isEmpty()) return;
         entries.computeIfPresent(key, (k, existing) -> {
+            probing.remove(k);
+            existing.probeFailed = false;
             existing.failures = 0;
             existing.failedAt = 0L;
             return existing;
@@ -154,7 +160,13 @@ public final class SourceHealthRegistry {
     public int failures(String key) {
         if (key == null || key.isEmpty()) return 0;
         Entry entry = currentEntry(key);
-        return entry == null ? 0 : entry.failures;
+        return entry == null ? 0 : failureCount(entry, System.currentTimeMillis());
+    }
+
+    // A failed reachability check is a ranking hint, never a playback strike.
+    private static int failureCount(Entry entry, long now) {
+        int actual = now - entry.failedAt > ENTRY_TTL_MS ? 0 : entry.failures;
+        return Math.max(actual, entry.probeFailed ? 1 : 0);
     }
 
     public boolean isCircuitOpen(String key) {
@@ -291,8 +303,9 @@ public final class SourceHealthRegistry {
 
     private static long scoreRank(Entry entry) {
         long base = entry.latencyMs < 0 ? UNKNOWN_LATENCY_MS : (entry.latencyMs / LATENCY_BUCKET_MS) * LATENCY_BUCKET_MS;
-        long penalty = entry.failures * FAILURE_PENALTY;
-        if (isCircuitOpen(entry, System.currentTimeMillis())) penalty += CIRCUIT_OPEN_PENALTY;
+        long now = System.currentTimeMillis();
+        long penalty = failureCount(entry, now) * FAILURE_PENALTY;
+        if (isCircuitOpen(entry, now)) penalty += CIRCUIT_OPEN_PENALTY;
         return penalty + base;
     }
 
@@ -347,15 +360,36 @@ public final class SourceHealthRegistry {
 
     public void probeLine(String key, String url, Map<String, String> headers, long timeoutMs, Executor executor) {
         if (executor == null || key == null || key.isEmpty() || url == null || url.isEmpty() || recentlyProbed(key)) return;
-        executor.execute(() -> {
-            // Acquire inside the task so a discarded probe cannot block later batches.
-            if (!probing.add(key)) return;
-            try {
-                if (!recentlyProbed(key)) probeUrl(key, url, headers, timeoutMs);
-            } finally {
-                probing.remove(key);
-            }
-        });
+        executor.execute(() -> probe(key, true, () -> measure(url, headers, timeoutMs)));
+    }
+
+    // Acquire inside the task so discarded work never reserves a key. Playback
+    // updates revoke the token under the same per-key lock as the result below.
+    long probe(String key, boolean respectCooldown, java.util.function.LongSupplier measure) {
+        Object token = new Object();
+        if (probing.putIfAbsent(key, token) != null) return -1L;
+        try {
+            if (respectCooldown && recentlyProbed(key)) return -1L;
+            long elapsed = measure.getAsLong();
+            if (elapsed == INCONCLUSIVE) return -1L;
+            long now = System.currentTimeMillis();
+            entries.compute(key, (k, existing) -> {
+                if (probing.get(k) != token) return existing;
+                Entry next = isFresh(existing, now) ? existing : new Entry();
+                next.probeFailed = elapsed < 0;
+                if (elapsed >= 0 && !hasMeasuredLatency(next, now)) {
+                    if (next.measuredAt != 0) next.latencyMs = -1L;
+                    next.measuredAt = 0;
+                    updateLatency(next, elapsed);
+                }
+                next.probedAt = now;
+                return next;
+            });
+            evictIfNeeded(now);
+            return elapsed;
+        } finally {
+            probing.remove(key, token);
+        }
     }
 
     private boolean recentlyProbed(String url) {
@@ -366,11 +400,12 @@ public final class SourceHealthRegistry {
     }
 
     public long probeUrl(String url, Map<String, String> headers, long timeoutMs) {
-        return probeUrl(url, url, headers, timeoutMs);
+        if (url == null || url.isEmpty()) return -1L;
+        return probe(url, false, () -> measure(url, headers, timeoutMs));
     }
 
-    private long probeUrl(String healthKey, String url, Map<String, String> headers, long timeoutMs) {
-        if (url == null || url.isEmpty()) return -1L;
+    private long measure(String url, Map<String, String> headers, long timeoutMs) {
+        if (timeoutMs <= 0 || timeoutMs > Integer.MAX_VALUE) return INCONCLUSIVE;
         long start = System.nanoTime();
         OkHttpClient base = null;
         try {
@@ -391,34 +426,24 @@ public final class SourceHealthRegistry {
                     }
                 }
                 try (Response response = client.newCall(builder.build()).execute()) {
-                    if (base != OkHttp.client()) return -1L;
+                    if (base != OkHttp.client()) return INCONCLUSIVE;
                     int code = response.code();
-                    if (response.isSuccessful() || code == 206) {
-                        long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-                        recordProbeSuccess(healthKey, elapsed);
-                        return elapsed;
-                    }
-                    if (code == 405 || code == 416 || code == 501) {
-                        return -1L;
-                    }
+                    if (code == 405 || code == 416 || code == 501) return INCONCLUSIVE;
+                    return response.isSuccessful() ? TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) : -1L;
                 }
-                recordFailure(healthKey);
-                return -1L;
             }
             URI uri = URI.create(url);
             int port = defaultTcpProbePort(uri);
             if (port > 0 && uri.getHost() != null && !uri.getHost().isEmpty()) {
                 try (Socket socket = new Socket()) {
                     socket.connect(new InetSocketAddress(uri.getHost(), port), (int) timeoutMs);
-                    long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-                    recordSuccess(healthKey, elapsed);
-                    return elapsed;
+                    return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
                 }
             }
+            return INCONCLUSIVE;
         } catch (Exception ignored) {
-            if (base == null || base == OkHttp.client()) recordFailure(healthKey);
+            return base == null || base == OkHttp.client() ? -1L : INCONCLUSIVE;
         }
-        return -1L;
     }
 
     static int defaultTcpProbePort(URI uri) {
@@ -475,12 +500,15 @@ public final class SourceHealthRegistry {
     }
 
     public void clear() {
+        probing.clear();
         entries.clear();
     }
 
     private static final class Entry {
         volatile long latencyMs = -1L;
+        volatile long measuredAt;
         volatile int failures;
+        volatile boolean probeFailed;
         volatile long failedAt;
         volatile long probedAt;
         volatile String lastHost;

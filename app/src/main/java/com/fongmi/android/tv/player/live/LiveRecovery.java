@@ -115,7 +115,7 @@ public final class LiveRecovery {
         started = 0;
         latency = -1;
         if (program != null || current.isEmpty()) return;
-        if (event != null && (event.getType() == com.fongmi.android.tv.event.ErrorEvent.Type.PARSE
+        if (event != null && (event.isDecode() || event.getType() == com.fongmi.android.tv.event.ErrorEvent.Type.PARSE
                 || event.getType() == com.fongmi.android.tv.event.ErrorEvent.Type.FLAG)) {
             return;
         }

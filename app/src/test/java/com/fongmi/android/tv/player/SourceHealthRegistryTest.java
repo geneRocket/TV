@@ -291,4 +291,71 @@ public class SourceHealthRegistryTest {
         registry.clear();
         assertEquals(0, registry.trackedCount());
     }
+
+    @Test
+    public void tcpHandshakeDoesNotClearPlaybackCircuit() throws Exception {
+        SourceHealthRegistry health = new SourceHealthRegistry();
+        try (java.net.ServerSocket server = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
+            String url = "rtmp://127.0.0.1:" + server.getLocalPort() + "/missing";
+            for (int i = 0; i < 3; i++) health.recordFailure(url);
+            assertTrue(health.probeUrl(url, null, 1000) >= 0);
+            assertTrue(health.isCircuitOpen(url));
+            assertEquals(3, health.failures(url));
+        }
+    }
+
+    @Test
+    public void probeFailuresLowerRankButCannotTripPlaybackCircuit() {
+        SourceHealthRegistry health = new SourceHealthRegistry();
+        String url = "bad uri";
+        for (int i = 0; i < 3; i++) health.probeUrl(url, null, 100);
+        assertTrue(health.scoreRank(url) > health.scoreRank("untested"));
+        assertTrue(!health.isCircuitOpen(url));
+    }
+
+    @Test
+    public void lateProbeCannotUndoPlaybackOrRepopulateClearedRegistry() {
+        SourceHealthRegistry health = new SourceHealthRegistry();
+        health.probe("a", false, () -> {
+            health.recordSuccess("a", 800);
+            return -1L;
+        });
+        assertEquals(0, health.failures("a"));
+        health.probe("a", false, () -> {
+            health.recordFailure("a");
+            return 5L;
+        });
+        assertEquals(800, health.latencyMs("a"));
+        assertEquals(1, health.failures("a"));
+        health.probe("a", false, () -> {
+            health.clear();
+            return 5L;
+        });
+        assertEquals(0, health.trackedCount());
+    }
+
+    @Test
+    public void selectionPrefersPlaybackMeasurementsOverHandshakes() {
+        SourceHealthRegistry health = new SourceHealthRegistry();
+        health.probe("slow", false, () -> 10L);
+        health.recordSuccess("slow", 3000);
+        health.recordSuccess("fast", 1500);
+        health.probe("slow", false, () -> 10L);
+        assertEquals(3000, health.latencyMs("slow"));
+        assertEquals(1, health.bestIndex(Arrays.asList("slow", "fast"), 0));
+    }
+
+    @Test
+    public void successfulProbeRemovesOnlyTheProbePenalty() {
+        SourceHealthRegistry health = new SourceHealthRegistry();
+        health.probe("a", false, () -> -1L);
+        health.probe("a", false, () -> 90L);
+        assertEquals(0, health.failures("a"));
+        assertEquals(90, health.latencyMs("a"));
+        health.recordFailure("a");
+        health.probe("a", false, () -> -1L);
+        health.recordFailure("a");
+        assertEquals(2, health.failures("a"));
+        assertTrue(!health.isCircuitOpen("a"));
+    }
 }
