@@ -735,7 +735,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, Custom
 
     private void delKeep(Channel item) {
         if (mGroup.isKeep()) mChannelAdapter.remove(item);
-        getKeep().getChannel().remove(item);
+        getKeep().getChannel().removeIf(channel -> channel.getName().equals(item.getName()));
         KeepRepository.get().delete(item.getName());
     }
 

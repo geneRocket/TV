@@ -722,29 +722,38 @@ public class LiveConfig {
     public void setKeep(List<Group> items) {
         Set<String> keys = new HashSet<>();
         for (Keep keep : KeepRepository.get().live()) keys.add(keep.getKey());
+        // Favorites are stored by name, so list a channel once even if several groups carry it.
+        Set<String> added = new HashSet<>();
         for (Group group : items) {
             if (group.isKeep()) continue;
             for (Channel channel : group.getChannel()) {
-                if (keys.contains(channel.getName())) {
+                if (keys.contains(channel.getName()) && added.add(channel.getName())) {
                     items.get(0).add(channel);
                 }
             }
         }
     }
 
+    /** The last watched channel, or else the first group that has something to play. */
     public int[] find(List<Group> items) {
         String[] splits = Setting.getKeep().split(AppDatabase.SYMBOL);
         if (items.isEmpty()) return new int[]{-1, -1};
-        if (splits.length < 4 || !getHome().getName().equals(splits[0])) return new int[]{0, 0};
-        for (int i = 0; i < items.size(); i++) {
-            Group group = items.get(i);
-            if (group.getName().equals(splits[1])) {
-                int j = group.find(splits[2]);
-                if (j != -1 && splits.length == 4) group.getChannel().get(j).setLine(splits[3]);
-                if (j != -1) return new int[]{i, j};
+        if (splits.length >= 4 && getHome().getName().equals(splits[0])) {
+            // Its own group first, then anywhere: playlists often reorganize their groups.
+            for (boolean sameGroup : new boolean[]{true, false}) {
+                for (int i = 0; i < items.size(); i++) {
+                    Group group = items.get(i);
+                    if (group.getName().equals(splits[1]) != sameGroup) continue;
+                    int j = group.find(splits[2]);
+                    if (j == -1) continue;
+                    if (splits.length == 4) group.getChannel().get(j).setLine(splits[3]);
+                    return new int[]{i, j};
+                }
             }
         }
-        return new int[]{0, 0};
+        // The favorites group comes first and is often empty.
+        for (int i = 0; i < items.size(); i++) if (!items.get(i).isEmpty()) return new int[]{i, 0};
+        return new int[]{-1, -1};
     }
 
     public int[] find(String number, List<Group> items) {
