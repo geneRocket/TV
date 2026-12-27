@@ -100,12 +100,14 @@ public final class HistoryStorage {
     private History cache(History item) {
         if (item == null) return null;
         String key = cacheKey(item.getCid(), item.getKey());
-        History old = CACHE.get(key);
-        if (old != null && old.getCreateTime() > item.getCreateTime()) return copy(old);
-        if (old != null && old.getCreateTime() == item.getCreateTime() && old.getPosition() > 0 && item.getPosition() <= 0 && sameEpisode(old, item)) return copy(old);
-        CACHE.put(key, copy(item));
+        History chosen = CACHE.compute(key, (ignored, old) -> {
+            if (old != null && old.getCreateTime() > item.getCreateTime()) return old;
+            if (old != null && old.getCreateTime() == item.getCreateTime()
+                    && old.getPosition() > 0 && item.getPosition() <= 0 && sameEpisode(old, item)) return old;
+            return copy(item);
+        });
         trimCache();
-        return item;
+        return copy(chosen);
     }
 
     private List<History> cache(List<History> items) {
@@ -151,17 +153,23 @@ public final class HistoryStorage {
     }
 
     private List<History> aggregateByName(List<History> items) {
-        Map<String, History> grouped = new LinkedHashMap<>();
+        // withCached already sorts newest first. Use the same work boundaries
+        // as deletion so a hidden remake cannot replace a deleted card.
+        Map<String, List<History>> grouped = new LinkedHashMap<>();
+        List<History> visible = new ArrayList<>();
         for (History item : items) {
             if (item == null) continue;
             String name = normalizedName(item.getVodName());
-            String groupKey = TextValues.isEmpty(name) ? cacheKey(item.getCid(), item.getKey()) : "name:" + name;
-            History existing = grouped.get(groupKey);
-            if (existing == null || isNewerOrBetterSameVersion(item, existing)) {
-                grouped.put(groupKey, item);
+            if (TextValues.isEmpty(name)) {
+                visible.add(item);
+                continue;
             }
+            List<History> versions = grouped.computeIfAbsent(name, ignored -> new ArrayList<>());
+            if (versions.stream().anyMatch(other -> sameWork(other, item))) continue;
+            versions.add(item);
+            visible.add(item);
         }
-        return new ArrayList<>(grouped.values());
+        return visible;
     }
 
     /** Returns raw per-config history entries without title aggregation (used by sync/backup). */
@@ -179,7 +187,10 @@ public final class HistoryStorage {
             if (isNewerOrBetterSameVersion(item, old)) merged.put(key, item);
         }
         List<History> result = new ArrayList<>(merged.values());
-        result.sort((left, right) -> Long.compare(right.getCreateTime(), left.getCreateTime()));
+        result.sort((left, right) -> {
+            if (isNewerOrBetterSameVersion(left, right)) return -1;
+            return isNewerOrBetterSameVersion(right, left) ? 1 : 0;
+        });
         return result;
     }
 
@@ -284,17 +295,25 @@ public final class HistoryStorage {
     private History save(History subject, boolean cancelPending) {
         if (TextValues.isEmpty(subject.getKey())) return subject;
         synchronized (WRITE_LOCK) {
+            History latest = latestBeforeWrite(subject);
+            if (latest != null && latest.getCreateTime() > subject.getCreateTime()) return copy(latest);
             if (cancelPending) cancelWrite(subject.getCid(), subject.getKey());
-            preserveCurrentProgressIfNeeded(subject);
+            preserveCurrentProgressIfNeeded(subject, latest);
             dao.get().insertOrUpdate(subject);
             return cache(subject);
         }
     }
 
-    private void preserveCurrentProgressIfNeeded(History subject) {
+    // Called under WRITE_LOCK on the writer, never during UI enqueue. A cold
+    // cache can already contain the pending snapshot before the first DB read.
+    private History latestBeforeWrite(History subject) {
+        History persisted = dao.get().find(subject.getCid(), subject.getKey());
+        History queued = CACHE.get(cacheKey(subject.getCid(), subject.getKey()));
+        return isNewerOrBetterSameVersion(persisted, queued) ? cache(persisted) : queued;
+    }
+
+    private void preserveCurrentProgressIfNeeded(History subject, History current) {
         if (subject.getPosition() > 0) return;
-        History current = CACHE.get(cacheKey(subject.getCid(), subject.getKey()));
-        if (current == null) current = dao.get().find(subject.getCid(), subject.getKey());
         if (current == null || !sameEpisode(subject, current) || current.getCreateTime() != subject.getCreateTime() || current.getPosition() <= 0) return;
         subject.setPosition(current.getPosition());
         if (subject.getDuration() <= 0 && current.getDuration() > 0) subject.setDuration(current.getDuration());
@@ -305,7 +324,9 @@ public final class HistoryStorage {
         History snapshot = copy(subject);
         String key = cacheKey(snapshot.getCid(), snapshot.getKey());
         synchronized (QUEUE_LOCK) {
-            cache(snapshot);
+            PendingWrite pending = PENDING_WRITES.get(key);
+            if (pending != null && pending.item.getCreateTime() > snapshot.getCreateTime()) return;
+            if (cache(snapshot).getCreateTime() > snapshot.getCreateTime()) return;
             long version = WRITE_VERSIONS.merge(key, 1L, Long::sum);
             PENDING_WRITES.put(key, new PendingWrite(snapshot, version));
             scheduleWrite(key);
@@ -327,7 +348,9 @@ public final class HistoryStorage {
                     }
                     // Never hold the enqueue lock during disk I/O: lifecycle saves
                     // must not wait for a slow database transaction on the UI thread.
-                    preserveCurrentProgressIfNeeded(pending.item);
+                    History latest = latestBeforeWrite(pending.item);
+                    if (latest != null && latest.getCreateTime() > pending.item.getCreateTime()) continue;
+                    preserveCurrentProgressIfNeeded(pending.item, latest);
                     dao.get().insertOrUpdate(pending.item);
                     synchronized (QUEUE_LOCK) {
                         if (pending.version == WRITE_VERSIONS.getOrDefault(key, 0L)) cache(pending.item);
@@ -369,7 +392,7 @@ public final class HistoryStorage {
     /** Same-titled works with clearly different lengths, such as remakes, are kept apart. */
     private static boolean sameWork(History a, History b) {
         if (a.getDuration() <= 0 || b.getDuration() <= 0) return true;
-        long threshold = Math.min(a.getDuration() / 10, 10 * 60 * 1000);
+        long threshold = Math.min(Math.min(a.getDuration(), b.getDuration()) / 10, 10 * 60 * 1000);
         return Math.abs(a.getDuration() - b.getDuration()) <= threshold;
     }
 
@@ -414,8 +437,8 @@ public final class HistoryStorage {
         List<History> items = TextValues.isEmpty(name) ? dao.get().findByName(cids, subject.getVodName()) : findByNormalizedName(subject, name, cids);
         Map<String, History> unique = new LinkedHashMap<>();
         for (History item : cache(items)) {
-            History old = unique.get(item.getKey());
-            if (subject.isNewerOrBetterSameVersion(item, old)) unique.put(item.getKey(), item);
+            String key = cacheKey(item.getCid(), item.getKey());
+            if (isNewerOrBetterSameVersion(item, unique.get(key))) unique.put(key, item);
         }
         return copy(new ArrayList<>(unique.values()));
     }
@@ -427,7 +450,7 @@ public final class HistoryStorage {
     public History findBestMatch(History subject, PersistenceScope scope) {
         History best = null;
         for (History item : find(subject, scope)) {
-            if (item.getCid() != subject.getCid()) continue;
+            if (item.getCid() != subject.getCid() || !sameWork(subject, item)) continue;
             if (!Objects.equals(rawSiteKey(PersistedEntryKey.site(item.getKey())), rawSiteKey(PersistedEntryKey.site(subject.getKey())))) continue;
             if (best == null || subject.isNewerOrBetterSameVersion(item, best)) best = item;
         }
@@ -451,6 +474,7 @@ public final class HistoryStorage {
         }
         EpisodeMatch best = null;
         for (History item : find(subject, scope)) {
+            if (!sameWork(subject, item)) continue;
             EpisodeMatch match = findEpisode(subject, flags, item.getVodFlag(), item.getVodRemarks());
             if (match == null) continue;
             if (isBetterMatch(best, match, item)) best = match.history(item);

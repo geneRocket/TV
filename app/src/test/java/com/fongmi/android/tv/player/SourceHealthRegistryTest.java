@@ -369,4 +369,17 @@ public class SourceHealthRegistryTest {
         assertEquals(2, health.failures("a"));
         assertTrue(!health.isCircuitOpen("a"));
     }
+
+    @Test public void bufferingCannotPromoteUnknownOrProbeOnlySources() {
+        SourceHealthRegistry health = SourceHealthRegistry.get();
+        health.clear();
+        health.recordSuccess("played", 9000);
+        health.probe("probe", false, () -> 10);
+        long rank = health.scoreRank("probe");
+        health.recordBufferPenalty("probe");
+        health.recordBufferPenalty("unknown");
+        assertTrue(health.scoreRank("probe") > rank);
+        assertTrue(health.scoreRank("unknown") > health.scoreRank("played"));
+        assertEquals(-1L, health.latencyMs("unknown"));
+    }
 }

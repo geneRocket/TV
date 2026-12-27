@@ -264,12 +264,13 @@ public class SpiderRepository {
     }
 
     private String call(Site site, ArrayMap<String, String> params, java.util.function.Consumer<Call> callTracker) throws IOException {
-        String extend = site.getExt();
-        if (extend.startsWith("http")) {
-            Call extCall = OkHttp.newCall(extend, site.getHeaders());
+        String endpoint = site.getExt();
+        String extend = endpoint.startsWith("http") ? site.cachedExtension() : endpoint;
+        if (extend == null) {
+            Call extCall = OkHttp.newCall(endpoint, site.getHeaders());
             try {
                 extend = call(extCall, callTracker);
-                if (!extend.isEmpty()) site.setExt(extend);
+                site.cacheExtension(endpoint, extend);
             } catch (IOException error) {
                 if (extCall.isCanceled() || Thread.currentThread().isInterrupted()) throw error;
                 extend = "";

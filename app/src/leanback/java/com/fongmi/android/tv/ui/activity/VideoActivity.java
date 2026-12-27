@@ -301,7 +301,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
 
         @Override public Vod nextPlayableSite() {
-            Vod item = SearchSorter.pollMatchingSource(() -> mSourceCandidates.next(getCurrentBrokenKey()), getSourceSwitchKeyword());
+            Vod item = SearchSorter.pollMatchingSource(() -> mSourceCandidates.next(getCurrentBrokenKey()), SearchSorter.matchTitle(getSourceSwitchKeyword(), mPage.sourceYear()));
             syncQuickItems();
             return item;
         }
@@ -316,6 +316,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
         @Override public boolean accepts(Result result) { return mSiteSearch.accepts(result); }
         @Override public String expectedKeyword() { return Objects.toString(mBinding.part.getTag(), "").trim(); }
+        @Override public String sourceYear() { return mPage.sourceYear(); }
         @Override public String sourceSwitchKeyword() { return getSourceSwitchKeyword(); }
         @Override public boolean automatic() { return mSiteSearch.isAutomatic(); }
         @Override public String currentSourceKey() { return getCurrentBrokenKey(); }

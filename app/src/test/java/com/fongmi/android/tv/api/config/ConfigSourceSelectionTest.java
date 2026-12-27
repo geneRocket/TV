@@ -41,4 +41,39 @@ public class ConfigSourceSelectionTest {
         assertEquals("7@shared", merged.getAsJsonArray("sites").get(0).getAsJsonObject().get("key").getAsString());
         assertEquals("8@shared", merged.getAsJsonArray("sites").get(1).getAsJsonObject().get("key").getAsString());
     }
+
+    @Test public void wrappedSingleSourceAndMergedSourcesUseTheSamePolicies() {
+        Config item = source(7, "one");
+        VodConfigLoader loader = new VodConfigLoader(url ->
+                "{'lives':[{'name':'outer'}],'video':{'sites':[{'key':'a'}],'ads':['ad.test'],"
+                + "'parses':[{'name':'parse'}],'lives':[{'name':'inner'}]}}");
+        JsonObject input = loader.loadResult(item).object;
+        JsonObject single = ConfigMerger.unwrap(input);
+        JsonObject merged = new JsonObject();
+        ConfigMerger.vod(merged, input, item);
+        assertEquals(2, single.getAsJsonArray("lives").size());
+        for (String key : Arrays.asList("lives", "ads", "parses")) assertEquals(single.get(key), merged.get(key));
+        assertTrue(input.has("video"));
+    }
+
+    @Test public void invalidApiCannotReplaceWorkingCache() {
+        Config item = source(7, "one").json("{'sites':[{'key':'saved'}]}");
+        VodConfigLoader.Result result = new VodConfigLoader(url -> "{'sites':[{'key':'bad','api':{}}]}").loadResult(item);
+        assertFalse(result.cacheable);
+        assertEquals("saved", result.object.getAsJsonArray("sites").get(0).getAsJsonObject().get("key").getAsString());
+    }
+
+    @Test public void differentSubscriptionsCanBothProvideATvSource() {
+        JsonObject merged = new JsonObject();
+        for (String url : Arrays.asList("first", "second", "second")) {
+            JsonObject source = com.google.gson.JsonParser.parseString(
+                    "{'lives':[{'name':'TV','url':'" + url + "'}]}").getAsJsonObject();
+            ConfigMerger.live(merged, source);
+        }
+        com.google.gson.JsonArray lives = merged.getAsJsonArray("lives");
+        assertEquals(2, lives.size());
+        assertEquals("TV", lives.get(0).getAsJsonObject().get("name").getAsString());
+        assertEquals("TV (2)", lives.get(1).getAsJsonObject().get("name").getAsString());
+        assertEquals("second", lives.get(1).getAsJsonObject().get("url").getAsString());
+    }
 }

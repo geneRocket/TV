@@ -109,7 +109,7 @@ public final class SiteSearchSession implements AutoCloseable {
         if (!query.isEmpty() && sites != null) {
             SourceHealthRegistry health = SourceHealthRegistry.get();
             for (Site site : sites) {
-                if (site == null || site.getKey().isEmpty()) continue;
+                if (site == null || !site.isSearchable() || site.getKey().isEmpty()) continue;
                 if (auto) {
                     if (!site.isChangeable()) continue;
                     if (health.isCircuitOpen(site.getKey())) {

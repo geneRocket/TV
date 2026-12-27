@@ -28,6 +28,16 @@ public class SiteSearchSessionTest {
     }, scheduler);
     private int completed;
 
+    @Test public void manualSearchSkipsDisabledSites() {
+        Site disabled = site("disabled");
+        disabled.setSearchable(Integer.valueOf(0));
+        session.start(Arrays.asList(disabled, site("working")), "film", false, () -> completed++);
+        executors.get(0).runAll();
+        scheduler.runImmediate();
+        assertEquals(Collections.singletonList("working:film"), backend.searches);
+        assertEquals(1, completed);
+    }
+
     @Test public void oneBrokenSourceDoesNotDiscardOtherSourcesOrLeaveSearchSpinning() {
         backend.failingSite = "broken";
         session.start(Arrays.asList(site("broken"), site("working")), "film", false, () -> completed++);

@@ -109,6 +109,11 @@ public class Site implements Parcelable {
     @Ignore
     private transient volatile Headers headers;
 
+    @Ignore
+    private transient String resolvedExt;
+    @Ignore
+    private transient long resolvedAt;
+
     public static Site objectFrom(JsonElement element) {
         return objectFrom(element, "");
     }
@@ -170,7 +175,8 @@ public class Site implements Parcelable {
         return TextUtils.isEmpty(ext) ? "" : ext;
     }
 
-    public void setExt(String ext) {
+    public synchronized void setExt(String ext) {
+        resolvedExt = null;
         this.ext = ext == null ? "" : ext.trim();
     }
 
@@ -295,6 +301,17 @@ public class Site implements Parcelable {
 
     public boolean isEmpty() {
         return getKey().isEmpty() && getName().isEmpty();
+    }
+
+    public synchronized String cachedExtension() {
+        if (resolvedExt == null || System.nanoTime() - resolvedAt >= java.util.concurrent.TimeUnit.MINUTES.toNanos(5)) return null;
+        return resolvedExt;
+    }
+
+    public synchronized void cacheExtension(String url, String content) {
+        if (!getExt().equals(url) || content == null || content.trim().isEmpty()) return;
+        resolvedExt = content.trim();
+        resolvedAt = System.nanoTime();
     }
 
     public Site fetchExt() {

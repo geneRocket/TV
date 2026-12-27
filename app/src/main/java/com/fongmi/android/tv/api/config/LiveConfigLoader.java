@@ -170,12 +170,6 @@ final class LiveConfigLoader {
         throw new IllegalStateException("Invalid live playlist; keeping cached configuration");
     }
 
-    void refreshDepotCache(Config target) {
-        try {
-            cacheConfig(target, resolvePayload(target.getUrl(), reader.read(target.getUrl()), 0).text);
-        } catch (Throwable ignored) {
-        }
-    }
     static class Result {
 
         final Config config;

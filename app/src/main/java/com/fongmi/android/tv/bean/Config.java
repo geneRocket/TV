@@ -304,7 +304,8 @@ public class Config {
     }
 
     public boolean isCache() {
-        return getTime() + (long)(3600*1000*12 * Setting.getConfigCache()) > System.currentTimeMillis();
+        long age = System.currentTimeMillis() - getTime();
+        return age >= 0 && age < 12L * 3600 * 1000 * Setting.getConfigCache();
     }
 
     public Config type(int type) {

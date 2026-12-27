@@ -6,11 +6,26 @@ import com.google.gson.*;
 import java.util.*;
 /** Pure payload merge policy. Never publishes runtime state or writes configuration. */
 final class ConfigMerger {
+    /** Resolve a wrapped document once, keeping outer defaults and both live lists. */
+    static JsonObject unwrap(JsonObject source) {
+        if (!source.has("video")) return source;
+        JsonObject video = source.getAsJsonObject("video");
+        JsonObject result = source.deepCopy();
+        result.remove("video");
+        for (Map.Entry<String, JsonElement> entry : video.entrySet()) {
+            if (!entry.getKey().equals("lives")) result.add(entry.getKey(), entry.getValue().deepCopy());
+        }
+        result.remove("lives");
+        lives(result, source);
+        lives(result, video);
+        ConfigPayloadValidator.vod(result);
+        return result;
+    }
+
     static void vod(JsonObject target, JsonObject source, Config config) {
-        JsonObject root = source.has("video") ? source.getAsJsonObject("video") : source;
+        JsonObject root = unwrap(source);
         mergeSites(target, root, config);
-        lives(target, source);
-        if (root != source) lives(target, root);
+        lives(target, root);
         appendArray(target, root, "parses");
         appendArray(target, root, "rules");
         appendArray(target, root, "doh");
@@ -69,12 +84,28 @@ final class ConfigMerger {
         JsonArray lives = source.getAsJsonArray("lives");
         if (!target.has("lives")) target.add("lives", new JsonArray());
         JsonArray targetLives = target.getAsJsonArray("lives");
+        Map<String, JsonObject> existing = new LinkedHashMap<>();
+        for (JsonElement entry : targetLives) {
+            JsonObject live = entry.getAsJsonObject();
+            existing.putIfAbsent(Json.safeString(live, "name"), live);
+        }
+        Set<String> local = new HashSet<>();
         for (JsonElement element : lives) {
             JsonObject item = element.getAsJsonObject().deepCopy();
             String api = Json.safeString(item, "api");
             String jar = Json.safeString(item, "jar");
             if (jar.isEmpty() && api.startsWith("csp_")) item.addProperty("jar", spider);
-            targetLives.add(item);
+            // Keep the first definition inside one document. Distinct sources
+            // from another document must not replace its settings or disappear.
+            String name = Json.safeString(item, "name");
+            if (!local.add(name)) continue;
+            String candidate = name;
+            int index = 2;
+            while (existing.containsKey(candidate) && !existing.get(candidate).equals(item)) {
+                candidate = name + " (" + index++ + ")";
+                item.addProperty("name", candidate);
+            }
+            if (existing.putIfAbsent(candidate, item) == null) targetLives.add(item);
         }
     }
     static void live(JsonObject target, JsonObject source) {

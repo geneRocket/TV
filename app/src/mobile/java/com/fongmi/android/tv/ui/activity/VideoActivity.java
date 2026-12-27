@@ -2044,6 +2044,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private final class SourceSearchPort implements VodSourceSearch.Port {
         @Override public boolean accepts(Result result) { return mSiteSearch.accepts(result); }
         @Override public String expectedKeyword() { return mSourceKeyword; }
+        @Override public String sourceYear() { return mPage.sourceYear(); }
         @Override public String sourceSwitchKeyword() { return mSourceKeyword; }
         @Override public boolean automatic() { return mSiteSearch.isAutomatic(); }
         @Override public String currentSourceKey() { return getBrokenKey(); }
@@ -2121,7 +2122,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
         String title = mBinding.name.getText().toString();
         if (mQuickAdapter.getItemCount() > 1) mQuickAdapter.refreshOrder(SearchSorter.comparator(title, ""));
-        Vod item = SearchSorter.pollMatchingSource(() -> mQuickAdapter.poll(mBroken, getBrokenKey()), title);
+        Vod item = SearchSorter.pollMatchingSource(() -> mQuickAdapter.poll(mBroken, getBrokenKey()), SearchSorter.matchTitle(title, mPage.sourceYear()));
         if (item == null) {
             if (!mSiteSearch.isAutomatic() && !isSourceSwitching()) initSearch(title, true);
             else if (!mSiteSearch.hasPending()) onSourcesExhausted();

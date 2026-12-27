@@ -7,6 +7,8 @@ public final class VodHistoryCommitGate {
     public void reset() { committed = null; }
 
     public void onState(VodPlaybackState state) {
+        // Reloading the same resolver URL starts a new attempt too.
+        if (state.getPhase() == VodPlaybackPhase.RESOLVING) reset();
         if (state.getPhase() == VodPlaybackPhase.READY) committed = state.getEpisode();
     }
 

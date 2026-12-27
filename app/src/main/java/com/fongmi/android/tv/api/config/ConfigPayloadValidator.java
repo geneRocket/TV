@@ -61,6 +61,9 @@ final class ConfigPayloadValidator {
     }
 
     static String siteKey(JsonObject site) {
+        JsonElement api = site.get("api");
+        if (api != null && !api.isJsonNull()
+                && (!api.isJsonPrimitive() || !api.getAsJsonPrimitive().isString())) return "";
         JsonElement key = site.get("key");
         if (key == null || !key.isJsonPrimitive() || key.getAsJsonPrimitive().isBoolean()) return "";
         return key.getAsString().trim();

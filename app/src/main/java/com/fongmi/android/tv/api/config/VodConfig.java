@@ -316,12 +316,12 @@ public class VodConfig {
     private List<VodConfigLoader.Result> loadConfigResults(List<Config> unique, boolean cache) {
         if (unique.isEmpty()) return Collections.emptyList();
         boolean editing = unique.stream().anyMatch(Config::isUrlEdit);
-        if (cache && !editing) return CacheFirstLoader.load(unique, this::readCachedConfig,
-                item -> !item.isCache(), item -> ConfigLoadTask.background(() -> refreshDepotCache(item)),
-                this::fetchMissingConfig, () -> loadConfigResults(unique, false));
+        if (cache && !editing) return CacheFirstLoader.load(unique,
+                item -> item.isCache() ? readCachedConfig(item) : null,
+                item -> false, this::fetchMissingConfig, () -> loadConfigResults(unique, false));
         try {
             return OrderedParallelMapper.map(ThreadPools.config(), unique, ConfigLoadTask.bind(item -> {
-                VodConfigLoader.Result cached = cache ? readCachedConfig(item) : null;
+                VodConfigLoader.Result cached = cache && item.isCache() ? readCachedConfig(item) : null;
                 return cached == null ? loadConfigResult(item) : cached;
             }), error -> ThreadPools.log(error, "VOD config operation failed."));
         } catch (InterruptedException error) {
@@ -447,19 +447,11 @@ public class VodConfig {
 
     private void loadConfigCache(Callback callback) {
         if (config.isEmpty()) config = Config.vod();
-        if (hasUsableCachedConfig(config)) {
-            Config target = config;
-            boolean expired = !config.isCache();
+        if (config.isCache() && hasUsableCachedConfig(config)) {
             setPersistCache(false);
             parseConfig(config.getJson(), callback);
-            if (expired) ConfigLoadTask.background(() -> {
-                try {
-                    JsonObject object = loadObject(target.getUrl(), 0);
-                    cacheConfig(target, object);
-                } catch (Throwable ignored) {
-                }
-            });
         } else {
+            // Fetch expired or disabled caches now. loadConfig still falls back offline.
             loadConfig(callback);
         }
     }
@@ -511,17 +503,21 @@ public class VodConfig {
     }
 
     private JsonObject loadDepotObject(Config target) throws Throwable {
-        if (hasUsableCachedConfig(target)) {
-            setPersistCache(false);
-            if (!target.isCache()) ConfigLoadTask.background(() -> refreshDepotCache(target));
-            return Json.parse(target.getJson()).getAsJsonObject();
+        boolean available = hasUsableCachedConfig(target);
+        if (!available || !target.isCache()) {
+            try {
+                JsonObject loaded = loadObject(target.getUrl(), 0);
+                cacheConfig(target, loaded);
+                return loaded;
+            } catch (Throwable failure) {
+                ConfigLoadTask.check();
+                if (!available || failure instanceof java.util.concurrent.CancellationException) throw failure;
+            }
         }
-        JsonObject loaded = loadObject(target.getUrl(), 0);
-        cacheConfig(target, loaded);
-        return loaded;
+        setPersistCache(false);
+        return Json.parse(target.getJson()).getAsJsonObject();
     }
 
-    private void refreshDepotCache(Config target) { documents.refreshDepotCache(target); }
 
     private void parseConfig(String text, Callback callback) {
         try {
@@ -541,8 +537,10 @@ public class VodConfig {
                 parseDepot(object, callback);
                 return;
             }
-            String notice = Json.safeString(object, "notice");
-            ConfigLoadTransaction.execute(() -> buildConfig(object), document -> ConfigApplicationService.replaceVod(this, document));
+            ConfigPayloadValidator.vod(object);
+            JsonObject resolved = ConfigMerger.unwrap(object);
+            String notice = Json.safeString(resolved, "notice");
+            ConfigLoadTransaction.execute(() -> buildConfig(resolved), document -> ConfigApplicationService.replaceVod(this, document));
             postSuccess(callback, notice);
         } catch (Throwable e) {
             depotUrlToDelete = null;
@@ -589,10 +587,6 @@ public class VodConfig {
     }
 
     private void initSite(JsonObject object) {
-        if (object.has("video")) {
-            initSite(object.getAsJsonObject("video"));
-            return;
-        }
         String spider = Json.safeString(object, "spider");
         List<JsonElement> elements = Json.safeListElement(object, "sites");
         Map<String, Site> cache = new HashMap<>();

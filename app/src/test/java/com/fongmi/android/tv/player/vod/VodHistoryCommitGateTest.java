@@ -30,4 +30,12 @@ public class VodHistoryCommitGateTest {
     private VodPlaybackState state(VodPlaybackPhase phase, VodEpisode episode) {
         return new VodPlaybackState(phase, episode, 0, 100_000, 200_000, null);
     }
+
+    @Test public void retryMustReachReadyBeforeReplacingTheOldCheckpoint() {
+        gate.onState(state(VodPlaybackPhase.READY, first));
+        gate.onState(state(VodPlaybackPhase.RESOLVING, first));
+        assertFalse(gate.canCommit(state(VodPlaybackPhase.BUFFERING, first)));
+        gate.onState(state(VodPlaybackPhase.READY, first));
+        assertTrue(gate.canCommit(state(VodPlaybackPhase.PAUSED, first)));
+    }
 }

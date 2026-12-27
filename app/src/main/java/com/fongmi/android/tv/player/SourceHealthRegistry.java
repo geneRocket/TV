@@ -30,7 +30,6 @@ public final class SourceHealthRegistry {
     // A probe times one tiny response, so it cannot be compared with playback startup time.
     private static final long PROBE_ONLY_RANK = 10_000L;
     private static final long UNKNOWN_RANK = 20_000L;
-    private static final long BUFFER_BASE_MS = 5_000L;
     private static final long LATENCY_BUCKET_MS = 250L;
     private static final long BUFFER_PENALTY_MS = 1_500L;
     private static final double EMA_OLD_WEIGHT = 0.7d;
@@ -106,9 +105,12 @@ public final class SourceHealthRegistry {
         entries.compute(key, (k, existing) -> {
             probing.remove(k);
             Entry next = isFresh(existing, now) ? existing : new Entry();
-            long base = next.latencyMs < 0 ? BUFFER_BASE_MS : next.latencyMs;
-            next.latencyMs = Math.min(9_999L, base + BUFFER_PENALTY_MS);
-            next.measuredAt = now;
+            // A stall is not a successful start. Do not promote unknown or
+            // probe-only lines into the measured playback band.
+            if (next.latencyMs >= 0) {
+                next.latencyMs = Math.min(9_999L, next.latencyMs + BUFFER_PENALTY_MS);
+            }
+            if (hasMeasuredLatency(next, now)) next.measuredAt = now;
             next.probedAt = now;
             return next;
         });

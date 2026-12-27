@@ -121,4 +121,11 @@ public class SearchSorterTest {
             @Override public String getVodName() { return title; }
         };
     }
+
+    @Test public void automaticMatchingUsesTheSeparateYearWithoutChangingTheQuery() {
+        String title = SearchSorter.matchTitle("Movie", "２０２０");
+        org.junit.Assert.assertFalse(SearchSorter.matchesDetailFallback(title, "Movie", "1990"));
+        org.junit.Assert.assertTrue(SearchSorter.matchesDetailFallback(title, "Movie", ""));
+        org.junit.Assert.assertEquals("Movie (1990)", SearchSorter.matchTitle("Movie (1990)", "2020"));
+    }
 }

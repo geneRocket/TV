@@ -203,7 +203,6 @@ public class LiveViewModel extends ViewModel {
         Channel request = snapshot(item);
         request.setReplay(false);
         submitUrl(() -> {
-            request.setMsg(null);
             Source.get().stop();
             request.setUrl(UrlUtil.normalize(Source.get().fetch(request), ""));
             return request;
@@ -224,7 +223,8 @@ public class LiveViewModel extends ViewModel {
         Channel request = Channel.create(item).group(item.getGroup());
         request.setLine(item.getLine());
         request.setUrl(item.getUrl());
-        request.setMsg(item.getMsg());
+        // A previous extraction error must not poison a successful replay URL.
+        request.setMsg(null);
         request.setSelected(item.isSelected());
         return request;
     }

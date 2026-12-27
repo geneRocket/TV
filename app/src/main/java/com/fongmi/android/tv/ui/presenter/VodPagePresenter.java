@@ -29,6 +29,7 @@ public final class VodPagePresenter implements AutoCloseable {
     private boolean incognito, closed;
     private History history, preloaded;
     private String preloadedKey;
+    private String sourceYear = "";
 
     public VodPagePresenter(HistoryRepository histories, KeepRepository favorites,
                             VodHistoryController historyController, TaskScope tasks,
@@ -92,11 +93,16 @@ public final class VodPagePresenter implements AutoCloseable {
                 && Objects.equals(PersistedEntryKey.video(key), video) ? cid : fallback;
     }
 
-    public void detail(Vod detail) { selection.detail(detail); }
+    public String sourceYear() { return sourceYear; }
+    public void detail(Vod detail) {
+        sourceYear = detail == null ? "" : detail.getVodYear();
+        selection.detail(detail);
+    }
     public void detail(Vod detail, String siteKey) {
+        sourceYear = detail == null ? "" : detail.getVodYear();
         selection.detail(detail, siteKey, SourceHealthRegistry.get());
     }
-    public void clearSelection() { selection.clear(); }
+    public void clearSelection() { sourceYear = ""; selection.clear(); }
     public List<Flag> flags() { return selection.flags(); }
     public int flagIndex() { return selection.flagIndex(); }
     public Flag flag() { return selection.flag(); }

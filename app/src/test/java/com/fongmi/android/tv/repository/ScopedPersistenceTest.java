@@ -86,7 +86,9 @@ public class ScopedPersistenceTest {
         storage.save(first);
         storage.save(second);
 
-        storage.delete(first, new PersistenceScope(10, java.util.Arrays.asList(10, 20)));
+        PersistenceScope scope = new PersistenceScope(10, Arrays.asList(10, 20));
+        assertEquals(2, storage.getLoaded(scope).size());
+        storage.delete(first, scope);
 
         assertNull(db.history.find(10, first.getKey()));
         assertEquals(180000L, db.history.find(20, second.getKey()).getPosition());
@@ -149,5 +151,28 @@ public class ScopedPersistenceTest {
         assertEquals("five", prepared.getEpisodeUrl());
         assertEquals(0, prepared.getPosition());
         assertEquals(0, prepared.getDuration());
+    }
+
+    @Test public void olderSnapshotsCannotReplaceQueuedOrPersistedProgress() {
+        MemoryPersistence db = new MemoryPersistence();
+        List<Runnable> writes = new ArrayList<>();
+        HistoryStorage store = storage(db, writes, new AtomicInteger());
+        History old = MemoryPersistence.entry(1, "movie", 15000);
+        History latest = old.copy();
+        latest.setCreateTime(200);
+        latest.setPosition(60000);
+        store.saveAsync(latest);
+        store.saveAsync(old);
+        writes.remove(0).run();
+        store.clearCache();
+        assertEquals(60000, store.find(old.getKey(), 1).getPosition());
+        store.clearCache();
+        store.saveAsync(old);
+        writes.remove(0).run();
+        store.clearCache();
+        assertEquals(60000, store.find(old.getKey(), 1).getPosition());
+        old.setCreateTime(300);
+        store.save(old);
+        assertEquals(15000, store.find(old.getKey(), 1).getPosition());
     }
 }

@@ -85,6 +85,16 @@ public final class SearchSorter {
         return !normalizedSource.isEmpty() && normalizedSource.equals(normalizedTarget);
     }
 
+    /** Keep the actual search query unchanged. Add separate year metadata only for matching. */
+    public static String matchTitle(String title, String year) {
+        if (title == null || title.trim().isEmpty() || year == null) return title;
+        String normalized = java.text.Normalizer.normalize(year, java.text.Normalizer.Form.NFKC).trim();
+        if (!normalized.matches("(?:19|20)\\d{2}")) return title;
+        String name = java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFKC);
+        if (TitleNormalizer.searchBracketedYear().matcher(TitleNormalizer.searchQuality().matcher(name).replaceFirst("")).find()) return title;
+        return title + " (" + normalized + ")";
+    }
+
     public static boolean matchesDetailFallback(String title, String candidate, String year) {
         if (!matchesTitle(title, candidate)) return false;
         String expectedTitle = java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFKC);

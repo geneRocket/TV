@@ -243,7 +243,7 @@ public class LiveConfig {
             try {
                 if (result.error != null) throw result.error;
                 if (result.live != null) {
-                    addLive(result.live);
+                    addLive(result.live, result.config);
                     success++;
                     continue;
                 }
@@ -280,7 +280,20 @@ public class LiveConfig {
     }
 
 
-    private synchronized void addLive(Live live) {
+    private synchronized void addLive(Live live, Config origin) {
+        String name = live.getName();
+        // A pair of /tv.m3u subscriptions can finish in either order.
+        for (Config selected : selectedConfigs) {
+            if (selected.getUrl().equals(origin.getUrl())) break;
+            if (parseName(selected.getUrl()).equals(name)) {
+                live.setName(name + " (" + origin.getId() + ")");
+                live.setKeep("");
+                live.setPass(false);
+                live.setBoot(false);
+                live.sync();
+                break;
+            }
+        }
         if (liveMap.containsKey(live.getName())) return;
         lives.add(live);
         liveMap.put(live.getName(), live);
@@ -300,13 +313,11 @@ public class LiveConfig {
 
     private void loadConfigCache(Callback callback) {
         if (config.isEmpty()) config(Config.live());
-        if (hasUsableCachedConfig(config)) {
-            Config target = config;
-            boolean expired = !config.isCache();
+        if (config.isCache() && hasUsableCachedConfig(config)) {
             setPersistCache(false);
             parseConfig(config.getJson(), callback);
-            if (expired) ConfigLoadTask.background(() -> refreshDepotCache(target));
         } else {
+            // Fetch expired or disabled caches now. loadConfig still falls back offline.
             loadConfig(callback);
         }
     }
@@ -322,12 +333,12 @@ public class LiveConfig {
     private List<LiveConfigLoader.Result> loadConfigResults(List<Config> unique, boolean cache) {
         if (unique.isEmpty()) return Collections.emptyList();
         boolean editing = unique.stream().anyMatch(Config::isUrlEdit);
-        if (cache && !editing) return CacheFirstLoader.load(unique, this::readCachedConfig,
-                item -> !item.isCache(), item -> ConfigLoadTask.background(() -> refreshDepotCache(item)),
-                this::fetchMissingConfig, () -> loadConfigResults(unique, false));
+        if (cache && !editing) return CacheFirstLoader.load(unique,
+                item -> item.isCache() ? readCachedConfig(item) : null,
+                item -> false, this::fetchMissingConfig, () -> loadConfigResults(unique, false));
         try {
             return OrderedParallelMapper.map(ThreadPools.config(), unique, ConfigLoadTask.bind(item -> {
-                LiveConfigLoader.Result cached = cache ? readCachedConfig(item) : null;
+                LiveConfigLoader.Result cached = cache && item.isCache() ? readCachedConfig(item) : null;
                 return cached == null ? loadConfigResult(item) : cached;
             }), error -> ThreadPools.log(error, "Live config operation failed."));
         } catch (InterruptedException error) {
@@ -373,7 +384,7 @@ public class LiveConfig {
         ConfigLoadTask.check();
         try {
             commitBuild(() -> {
-                if (result.live != null) addLive(result.live);
+                if (result.live != null) addLive(result.live, result.config);
                 else {
                     loadedObjects.put(result.config.getId(), result.object.deepCopy());
                     JsonObject merged = new JsonObject();
@@ -506,14 +517,19 @@ public class LiveConfig {
     }
 
     private LiveConfigLoader.Payload loadDepotConfig(Config target) throws Throwable {
-        if (hasUsableCachedConfig(target)) {
-            setPersistCache(false);
-            if (!target.isCache()) ConfigLoadTask.background(() -> refreshDepotCache(target));
-            return documents.resolvePayload(target.getUrl(), target.getJson(), 0);
+        boolean available = hasUsableCachedConfig(target);
+        if (!available || !target.isCache()) {
+            try {
+                LiveConfigLoader.Payload payload = documents.resolvePayload(target.getUrl(), Decoder.getJson(target.getUrl()), 0);
+                cacheConfig(target, payload.text);
+                return payload;
+            } catch (Throwable failure) {
+                ConfigLoadTask.check();
+                if (!available || failure instanceof java.util.concurrent.CancellationException) throw failure;
+            }
         }
-        LiveConfigLoader.Payload payload = documents.resolvePayload(target.getUrl(), Decoder.getJson(target.getUrl()), 0);
-        cacheConfig(target, payload.text);
-        return payload;
+        setPersistCache(false);
+        return documents.resolvePayload(target.getUrl(), target.getJson(), 0);
     }
 
     private void parseResolvedPayload(LiveConfigLoader.Payload payload) throws Throwable {
@@ -521,7 +537,6 @@ public class LiveConfig {
         else parseConfigOrThrow(payload.object);
     }
 
-    private void refreshDepotCache(Config target) { documents.refreshDepotCache(target); }
 
     private synchronized void parseConfig(JsonObject object, Callback callback) {
         try {

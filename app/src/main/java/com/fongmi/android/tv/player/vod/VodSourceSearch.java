@@ -25,6 +25,7 @@ public final class VodSourceSearch implements AutoCloseable {
         boolean accepts(Result result);
         String expectedKeyword();
         String sourceSwitchKeyword();
+        default String sourceYear() { return ""; }
         boolean automatic();
         String sourceKey(Vod vod);
         default String currentSourceKey() { return ""; }
@@ -81,10 +82,11 @@ public final class VodSourceSearch implements AutoCloseable {
         if (items.isEmpty()) return;
         List<Vod> accepted = new ArrayList<>();
         String keyword = port.sourceSwitchKeyword();
+        String matchTitle = port.automatic() ? SearchSorter.matchTitle(keyword, port.sourceYear()) : keyword;
         String current = port.currentSourceKey();
         for (Vod item : items) {
             if (item == null) continue;
-            if (!SearchSorter.isSourceCandidate(item, keyword, port.automatic(), MIN_SCORE)) continue;
+            if (!SearchSorter.isSourceCandidate(item, matchTitle, port.automatic(), MIN_SCORE)) continue;
             String sourceKey = port.sourceKey(item);
             if (sourceKey != null && !sourceKey.isEmpty() && !sourceKey.equals(current) && !port.isBrokenSource(sourceKey) && candidateKeys.add(sourceKey)) accepted.add(item);
         }
