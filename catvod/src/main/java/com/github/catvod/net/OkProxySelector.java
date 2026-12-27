@@ -92,6 +92,10 @@ public class OkProxySelector extends ProxySelector {
         return proxy != null && proxy != java.net.Proxy.NO_PROXY;
     }
 
+    public boolean hasProxyRoutes() {
+        return hasProxy() || proxyRules.stream().anyMatch(rule -> !rule.getProxies().isEmpty());
+    }
+
     boolean hasSocksProxy() {
         return (hasProxy() && proxy.type() == java.net.Proxy.Type.SOCKS)
                 || proxyRules.stream().flatMap(rule -> rule.getProxies().stream())

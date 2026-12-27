@@ -5,6 +5,12 @@ import com.fongmi.android.tv.utils.TaskScheduler;
 import com.fongmi.android.tv.bean.Track;
 import com.fongmi.android.tv.player.IjkUtil;
 
+import com.github.catvod.net.OkHttp;
+
+import java.io.IOException;
+import java.util.HashMap;
+
+import tv.danmaku.ijk.media.player.MediaSource;
 import tv.danmaku.ijk.media.player.IMediaPlayer;
 import tv.danmaku.ijk.media.player.ui.IjkVideoView;
 
@@ -23,6 +29,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
     private boolean pendingStartSeek;
     private boolean pendingReady;
     private boolean released;
+    private MpvHttpBridge bridge;
 
     public IjkPlayerEngine(IjkVideoView view, int playerType, int render, int decode) {
         this(view, playerType, render, decode, AppTaskScheduler.get());
@@ -43,6 +50,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
     @Override
     public void prepare(EngineRequest request, Listener listener) {
         requireActive();
+        closeBridge();
         this.sessionId = request.getSessionId();
         this.requestedStartPosition = request.getStartPosition();
         this.listener = listener;
@@ -51,8 +59,21 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
         this.pendingStartSeek = requestedStartPosition > 0;
         this.pendingReady = true;
         scheduler.remove(readyFallback);
+        MediaSource source = IjkUtil.getSource(request.getHeaders(), request.getUrl());
+        String url = source.getUri().toString();
+        if (OkHttp.selector().hasProxyRoutes() && MpvHttpBridge.supports(url, request.getFormat())) {
+            try {
+                bridge = new MpvHttpBridge(url, source.getHeaders());
+                source = new MediaSource(new HashMap<>(), android.net.Uri.parse(bridge.wrap(url)));
+            } catch (IOException failure) {
+                pendingReady = false;
+                phase = EnginePhase.ERROR;
+                emit(failure);
+                return;
+            }
+        }
         scheduler.post(readyFallback, READY_FALLBACK_MS);
-        player.setMediaSource(IjkUtil.getSource(request.getHeaders(), request.getUrl()), Math.max(request.getStartPosition(), 0), playWhenReady);
+        player.setMediaSource(source, Math.max(request.getStartPosition(), 0), playWhenReady);
         if (phase == EnginePhase.PREPARING) { if (playWhenReady) player.start(); else player.pause(); }
     }
 
@@ -98,8 +119,8 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
         pendingStartSeek = false;
         pendingReady = false;
         phase = EnginePhase.STOPPED;
-        int state = player.getPlaybackState();
-        if (state != IjkVideoView.STATE_IDLE && state != IjkVideoView.STATE_ERROR) player.stop();
+        closeBridge();
+        if (player.getPlaybackState() != IjkVideoView.STATE_IDLE) player.stop();
         emit(null);
     }
 
@@ -128,6 +149,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
         removeReadyFallback();
         pendingReady = false;
         phase = EnginePhase.RELEASED;
+        closeBridge();
         player.removeListener(this);
         player.release();
         listener = null;
@@ -151,6 +173,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
         removeReadyFallback();
         pendingReady = false;
         playWhenReady = false;
+        closeBridge();
         phase = EnginePhase.ENDED;
         emit(null);
     }
@@ -190,6 +213,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
         removeReadyFallback();
         playWhenReady = false;
         pendingReady = false;
+        closeBridge();
         phase = EnginePhase.ERROR;
         emit(new IjkPlaybackException(what, extra));
         return true;
@@ -207,6 +231,12 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
         pendingReady = false;
         phase = playWhenReady ? EnginePhase.READY : EnginePhase.PAUSED;
         emit(null);
+    }
+
+    private void closeBridge() {
+        if (bridge == null) return;
+        bridge.stop();
+        bridge = null;
     }
 
     private void removeReadyFallback() {

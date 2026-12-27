@@ -60,6 +60,7 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
     private int mVideoHeight;
 
     private int mTargetState;
+    private int mErrorPosition;
     private int mCurrentState;
     private int mCurrentDecode;
     private int mCurrentRender;
@@ -230,6 +231,7 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
     }
 
     public void setMediaSource(MediaSource source, long position, boolean playWhenReady) {
+        resetMediaInfo();
         mTargetState = playWhenReady ? STATE_PLAYING : STATE_PAUSED;
         mStartPosition = Math.max(position, 0);
         setVideoURI(source.getUri(), source.getHeaders());
@@ -273,7 +275,14 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
 
     public void stop() {
         if (mPlayer == null) return;
-        mPlayer.stop();
+        // Native stop is invalid after an error. Release the failed instance
+        // without losing the configured player type needed by the next prepare.
+        if (mCurrentState == STATE_ERROR) {
+            mPlayer.release();
+            mPlayer = null;
+        } else {
+            mPlayer.stop();
+        }
         reset();
     }
 
@@ -285,13 +294,19 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
         reset();
     }
 
+    private void resetMediaInfo() {
+        mCurrentBufferPosition = 0;
+        mCurrentBufferPercentage = 0;
+        mVideoWidth = mVideoHeight = 0;
+        mErrorPosition = 0;
+    }
+
     private void reset() {
         removeRenderView();
         mSubtitleView.setCues(null);
         mTargetState = STATE_IDLE;
         mCurrentState = STATE_IDLE;
-        mCurrentBufferPosition = 0;
-        mCurrentBufferPercentage = 0;
+        resetMediaInfo();
         mStartPosition = 0;
         if (mAudioFocusRequested) {
             mAudioFocusRequested = false;
@@ -327,6 +342,7 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
 
     @Override
     public int getCurrentPosition() {
+        if (mCurrentState == STATE_ERROR) return mErrorPosition;
         if (isInPlaybackState()) return (int) mPlayer.getCurrentPosition();
         return 0;
     }
@@ -512,7 +528,7 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
     }
 
     private void setOptions(Uri uri) {
-        String url = uri.toString();
+        String scheme = uri.getScheme();
         mPlayer.setOption(codec, "skip_loop_filter", 48);
         mPlayer.setOption(format, "dns_cache_clear", 1);
         mPlayer.setOption(format, "dns_cache_timeout", -1);
@@ -533,7 +549,7 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
         mPlayer.setOption(player, "start-on-prepared", mTargetState == STATE_PLAYING ? 1 : 0);
         mPlayer.setOption(player, "subtitle", 1);
         mPlayer.setOption(format, "protocol_whitelist", "async,cache,crypto,file,http,https,pipe,rtmp,rtp,tcp,tls,udp,data,ijkinject,ijklongurl,ijksegment,ijkhttphook,ijklivehook,ijktcphook,ijkurlhook,ijkmediadatasource");
-        if (url.contains("rtsp") || url.contains("udp") || url.contains("rtp")) {
+        if ("rtsp".equalsIgnoreCase(scheme) || "udp".equalsIgnoreCase(scheme) || "rtp".equalsIgnoreCase(scheme)) {
             mPlayer.setOption(format, "infbuf", 1);
             if (mRtspTcp) {
                 mPlayer.setOption(format, "rtsp_transport", "tcp");
@@ -597,6 +613,10 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
     @Override
     public boolean onError(IMediaPlayer mp, int what, int extra) {
         if (mp != mPlayer) return true;
+        if (isInPlaybackState()) {
+            try { mErrorPosition = Math.max(0, getCurrentPosition()); }
+            catch (IllegalStateException ignored) { }
+        }
         mCurrentState = STATE_ERROR;
         mTargetState = STATE_ERROR;
         return mListener == null || mListener.onError(mPlayer, what, extra);
@@ -611,15 +631,15 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
     @Override
     public void onBufferingUpdate(IMediaPlayer mp, int percent) {
         if (mp != mPlayer) return;
-        if (mListener != null) mListener.onBufferingUpdate(mp, percent);
         mCurrentBufferPercentage = percent;
+        if (mListener != null) mListener.onBufferingUpdate(mp, percent);
     }
 
     @Override
     public void onBufferingUpdate(IMediaPlayer mp, long position) {
         if (mp != mPlayer) return;
-        if (mListener != null) mListener.onBufferingUpdate(mp, position);
         mCurrentBufferPosition = position;
+        if (mListener != null) mListener.onBufferingUpdate(mp, position);
     }
 
     @Override

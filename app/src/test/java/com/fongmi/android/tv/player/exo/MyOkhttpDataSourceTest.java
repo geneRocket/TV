@@ -32,4 +32,12 @@ public class MyOkhttpDataSourceTest {
         assertEquals(java.util.List.of("bytes=400-"), request.headers("Range"));
         assertEquals(java.util.List.of("identity"), request.headers("Accept-Encoding"));
     }
+
+    @Test public void wholePlaylistIgnoresStaleRangeAndLetsOkHttpDecodeGzip() {
+        okhttp3.Request.Builder builder = new okhttp3.Request.Builder().url("https://cdn.test/a.m3u8");
+        MyOkhttpDataSource.applyHeaders(builder, java.util.Map.of("range", "bytes=0-"),
+                java.util.Map.of(), java.util.Map.of("Accept-Encoding", "br"), null, null, true);
+        assertNull(builder.build().header("Range"));
+        assertNull(builder.build().header("Accept-Encoding"));
+    }
 }

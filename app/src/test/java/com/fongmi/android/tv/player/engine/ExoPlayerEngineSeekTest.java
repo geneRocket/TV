@@ -41,10 +41,15 @@ public class ExoPlayerEngineSeekTest {
         set(engine, "phase", EnginePhase.ERROR);
         assertEquals(10_000, engine.snapshot().getPosition());
         set(engine, "phase", EnginePhase.PREPARING);
+        set(engine, "pendingReady", true);
         engine.seekTo(40_000);
 
         assertEquals(40_000, position[0]);
         assertEquals(40_000, engine.snapshot().getPosition());
+        position[0] = 0;
+        set(engine, "phase", EnginePhase.ERROR);
+        assertEquals(40_000, engine.snapshot().getPosition());
+        set(engine, "phase", EnginePhase.PREPARING);
         engine.seekTo(-1);
         assertEquals(0, engine.snapshot().getPosition());
     }

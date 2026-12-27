@@ -42,7 +42,7 @@ public class MediaSourceFactory implements MediaSource.Factory {
 
     private final DefaultMediaSourceFactory defaultMediaSourceFactory;
     private final int initialHttpSetting;
-    private final boolean initialRemoveAd;
+    private final boolean initialRequiresOkHttp;
     private final SubtitleParser.Factory subtitleParserFactory = new CharsetSubtitleParserFactory();
     private ExtractorsFactory extractorsFactory;
     private DrmSessionManagerProvider drmSessionManagerProvider;
@@ -50,9 +50,9 @@ public class MediaSourceFactory implements MediaSource.Factory {
 
     public MediaSourceFactory() {
         initialHttpSetting = Setting.getHttp();
-        initialRemoveAd = Setting.isRemoveAd();
+        initialRequiresOkHttp = requiresOkHttp();
         defaultMediaSourceFactory = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(App.get(),
-                buildHttpDataSourceFactory(initialHttpSetting, null, initialRemoveAd)), getExtractorsFactory(), subtitleParserFactory);
+                buildHttpDataSourceFactory(initialHttpSetting, null, initialRequiresOkHttp)), getExtractorsFactory(), subtitleParserFactory);
     }
 
     @NonNull
@@ -166,7 +166,7 @@ public class MediaSourceFactory implements MediaSource.Factory {
     private MediaSource.Factory buildMediaSourceFactory(Map<String, String> headers, HttpUrl mediaUrl) {
         if (headers.isEmpty() && mediaUrl == null
                 && Setting.getHttp() == initialHttpSetting
-                && Setting.isRemoveAd() == initialRemoveAd) {
+                && requiresOkHttp() == initialRequiresOkHttp) {
             return defaultMediaSourceFactory;
         }
         MediaSource.Factory factory = new DefaultMediaSourceFactory(buildDataSourceFactory(headers, mediaUrl),
@@ -176,8 +176,13 @@ public class MediaSourceFactory implements MediaSource.Factory {
         return factory;
     }
 
+    private static boolean requiresOkHttp() {
+        // The platform data source cannot retry failed direct connections via SOCKS.
+        return Setting.isRemoveAd() || OkHttp.selector().hasProxyRoutes();
+    }
+
     private DataSource.Factory buildDataSourceFactory(Map<String, String> headers, HttpUrl mediaUrl) {
-        HttpDataSource.Factory httpFactory = buildHttpDataSourceFactory(Setting.getHttp(), mediaUrl, Setting.isRemoveAd());
+        HttpDataSource.Factory httpFactory = buildHttpDataSourceFactory(Setting.getHttp(), mediaUrl, requiresOkHttp());
         if (!headers.isEmpty()) httpFactory.setDefaultRequestProperties(headers);
         return new DefaultDataSource.Factory(App.get(), httpFactory);
     }
@@ -186,10 +191,10 @@ public class MediaSourceFactory implements MediaSource.Factory {
         return buildHttpDataSourceFactory(httpSetting, mediaUrl, false);
     }
 
-    static HttpDataSource.Factory buildHttpDataSourceFactory(int httpSetting, HttpUrl mediaUrl, boolean removeAd) {
+    static HttpDataSource.Factory buildHttpDataSourceFactory(int httpSetting, HttpUrl mediaUrl, boolean requireOkHttp) {
         // Keep playlist credentials scoped to same-origin requests and ensure M3U8 ad filtering
         // runs whenever removeAd is enabled (M3u8AdFilter is wired through MyOkhttpDataSource).
-        if (httpSetting == 0 && mediaUrl == null && !removeAd) {
+        if (httpSetting == 0 && mediaUrl == null && !requireOkHttp) {
             return new DefaultHttpDataSource.Factory();
         }
         return new MyOkhttpDataSource.Factory(request ->

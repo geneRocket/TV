@@ -57,6 +57,7 @@ public class IjkInitialSeekTest {
         final IjkPlayerEngine engine;
         final List<Long> seeks = new ArrayList<>();
         int starts;
+        long position;
 
         Fixture(boolean playWhenReady) throws Exception {
             Class<?> allocator = Class.forName("sun.misc.Unsafe");
@@ -66,6 +67,7 @@ public class IjkInitialSeekTest {
             nativePlayer = (IMediaPlayer) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IMediaPlayer.class}, (proxy, method, args) -> {
                 if (method.getName().equals("seekTo")) seeks.add(((Number) args[0]).longValue());
                 if (method.getName().equals("start")) starts++;
+                if (method.getName().equals("getCurrentPosition")) return position;
                 if (method.getName().equals("getTrackInfo")) return Collections.emptyList();
                 Class<?> type = method.getReturnType();
                 if (type == int.class) return 0;
@@ -103,5 +105,14 @@ public class IjkInitialSeekTest {
         TestView() { super(null); }
         @Override public IjkVideoView render(int render) { return this; }
         @Override public void setPlayer(int type) {}
+    }
+
+    @Test public void failureKeepsLastPositionForRecovery() throws Exception {
+        Fixture fixture = new Fixture(true);
+        fixture.view.onPrepared(fixture.nativePlayer);
+        fixture.position = 35000;
+        fixture.view.onError(fixture.nativePlayer, 1, 0);
+        assertEquals(EnginePhase.ERROR, fixture.engine.snapshot().getPhase());
+        assertEquals(35000, fixture.engine.snapshot().getPosition());
     }
 }

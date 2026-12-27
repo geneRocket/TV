@@ -92,6 +92,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         requireActive();
         player.pause();
         if (acceptsCallbacks() && player.getPlaybackState() == Player.STATE_READY && phase != EnginePhase.PAUSED) {
+            pendingReady = false;
             phase = EnginePhase.PAUSED;
             emit(null);
         }
@@ -100,7 +101,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     @Override public void seekTo(long position) {
         requireActive();
         requestedStartPosition = Math.max(position, 0);
-        pendingStartSeek = false;
+        pendingStartSeek = pendingReady && requestedStartPosition > 0;
         player.seekTo(requestedStartPosition);
     }
 

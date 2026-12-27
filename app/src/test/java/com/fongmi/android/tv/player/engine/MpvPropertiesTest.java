@@ -37,4 +37,14 @@ public class MpvPropertiesTest {
         assertEquals(-9223372036854775807L, values.duration);
         assertEquals(0, values.width);
     }
+
+    @Test public void seekDoesNotRetainCacheProgressFromOldPosition() {
+        MpvProperties values = new MpvProperties();
+        values.setDouble("demuxer-cache-time", 180);
+        values.seek(5000);
+        assertEquals(5000, values.buffered);
+        values.seek(-1);
+        assertEquals(0, values.position);
+        assertEquals(0, values.buffered);
+    }
 }

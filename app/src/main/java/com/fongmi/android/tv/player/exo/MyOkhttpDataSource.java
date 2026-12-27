@@ -468,9 +468,13 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         headers.putAll(defaults);
         headers.putAll(properties);
         headers.putAll(request);
+        // A source's probe range must not turn a full playlist request into a 206.
+        headers.remove(HttpHeaders.RANGE);
         if (range != null) headers.put(HttpHeaders.RANGE, range);
         if (userAgent != null) headers.putIfAbsent(HttpHeaders.USER_AGENT, userAgent);
-        if (!allowGzip) headers.put(HttpHeaders.ACCEPT_ENCODING, "identity");
+        // OkHttp only decompresses transparently when it supplies the gzip header.
+        if (allowGzip && range == null) headers.remove(HttpHeaders.ACCEPT_ENCODING);
+        else headers.put(HttpHeaders.ACCEPT_ENCODING, "identity");
         headers.forEach(builder::header);
     }
 

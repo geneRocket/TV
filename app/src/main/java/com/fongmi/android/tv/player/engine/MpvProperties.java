@@ -16,6 +16,11 @@ final class MpvProperties {
         started = false;
     }
 
+    void seek(long target) {
+        position = Math.max(0, target);
+        buffered = position;
+    }
+
     EnginePhase phase(boolean playWhenReady) {
         if (!playWhenReady) return EnginePhase.PAUSED;
         return !started || buffering ? EnginePhase.BUFFERING : EnginePhase.READY;
