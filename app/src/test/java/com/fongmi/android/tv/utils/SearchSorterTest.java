@@ -128,4 +128,12 @@ public class SearchSorterTest {
         org.junit.Assert.assertTrue(SearchSorter.matchesDetailFallback(title, "Movie", ""));
         org.junit.Assert.assertEquals("Movie (1990)", SearchSorter.matchTitle("Movie (1990)", "2020"));
     }
+
+    @Test public void sourceSwitchRespectsFullReleaseDatesWithoutGuessingYearRanges() {
+        String title = SearchSorter.matchTitle("电影", "２０２０年");
+        assertEquals("电影 (2020)", title);
+        assertFalse(SearchSorter.matchesDetailFallback(title, "电影", "1990-01-02"));
+        assertTrue(SearchSorter.matchesDetailFallback(title, "电影", "2020/1/2"));
+        assertEquals("电影", SearchSorter.matchTitle("电影", "2020-2022"));
+    }
 }

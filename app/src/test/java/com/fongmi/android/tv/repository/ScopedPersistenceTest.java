@@ -69,6 +69,7 @@ public class ScopedPersistenceTest {
         History now = MemoryPersistence.entry(12, "movie", 2000);
         now.setCreateTime(System.currentTimeMillis());
         storage.saveAsync(now);
+        assertEquals(2000, storage.getLoaded(PersistenceScope.single(12)).get(0).getPosition());
         work.remove(0).run();
 
         assertEquals(2000, db.history.find(12, now.getKey()).getPosition());
@@ -191,5 +192,19 @@ public class ScopedPersistenceTest {
         old.setCreateTime(300);
         store.save(old);
         assertEquals(15000, store.find(old.getKey(), 1).getPosition());
+    }
+
+    @Test public void readingRecentHistoryCannotUndoAQueuedSeekWithTheSameTimestamp() {
+        List<Runnable> work = new ArrayList<>();
+        HistoryStorage store = storage(new MemoryPersistence(), work, new AtomicInteger());
+        History row = MemoryPersistence.entry(1, "movie", 60000);
+        store.save(row);
+        row.setPosition(15000);
+        store.saveAsync(row);
+        assertEquals(15000, store.getLoaded(PersistenceScope.single(1)).get(0).getPosition());
+        assertEquals(15000, store.find(row.getKey(), 1).getPosition());
+        work.remove(0).run();
+        store.clearCache();
+        assertEquals(15000, store.find(row.getKey(), 1).getPosition());
     }
 }

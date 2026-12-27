@@ -20,6 +20,15 @@ import java.util.function.Supplier;
 
 public final class SearchSorter {
 
+    private static final java.util.regex.Pattern RELEASE_YEAR = java.util.regex.Pattern.compile(
+            "((?:19|20)\\d{2})(?:年|[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\\d|3[01]))?");
+
+    private static String releaseYear(String value) {
+        if (value == null) return "";
+        Matcher matcher = RELEASE_YEAR.matcher(java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC).trim());
+        return matcher.matches() ? matcher.group(1) : "";
+    }
+
     private SearchSorter() {
     }
 
@@ -88,8 +97,8 @@ public final class SearchSorter {
     /** Keep the actual search query unchanged. Add separate year metadata only for matching. */
     public static String matchTitle(String title, String year) {
         if (title == null || title.trim().isEmpty() || year == null) return title;
-        String normalized = java.text.Normalizer.normalize(year, java.text.Normalizer.Form.NFKC).trim();
-        if (!normalized.matches("(?:19|20)\\d{2}")) return title;
+        String normalized = releaseYear(year);
+        if (normalized.isEmpty()) return title;
         String name = java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFKC);
         if (TitleNormalizer.searchBracketedYear().matcher(TitleNormalizer.searchQuality().matcher(name).replaceFirst("")).find()) return title;
         return title + " (" + normalized + ")";
@@ -103,8 +112,8 @@ public final class SearchSorter {
         if (!expected.find()) return true;
         Matcher embedded = TitleNormalizer.searchBracketedYear().matcher(TitleNormalizer.searchQuality().matcher(candidateTitle).replaceFirst(""));
         if (embedded.find() && !expected.group(1).equals(embedded.group(1))) return false;
-        if (year != null) year = java.text.Normalizer.normalize(year, java.text.Normalizer.Form.NFKC).trim();
-        return year == null || !year.matches("(?:19|20)\\d{2}") || expected.group(1).equals(year);
+        String actual = releaseYear(year);
+        return actual.isEmpty() || expected.group(1).equals(actual);
     }
 
     /** Automatic replacement requires the same title; manual suggestions retain fuzzy ranking. */

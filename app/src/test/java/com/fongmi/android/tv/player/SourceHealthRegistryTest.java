@@ -382,4 +382,23 @@ public class SourceHealthRegistryTest {
         assertTrue(health.scoreRank("unknown") > health.scoreRank("played"));
         assertEquals(-1L, health.latencyMs("unknown"));
     }
+
+    @Test public void probeRequiresTheFirstByteButDoesNotConsumeIt() throws Exception {
+        for (int code : new int[]{200, 204, 206}) {
+            try (okhttp3.Response response = response(code, "")) {
+                assertEquals(-1L, SourceHealthRegistry.probeResponse(response, System.nanoTime()));
+            }
+        }
+        try (okhttp3.Response response = response(206, "x")) {
+            assertTrue(SourceHealthRegistry.probeResponse(response, System.nanoTime()) >= 0);
+            assertEquals("x", response.body().string());
+        }
+    }
+
+    private okhttp3.Response response(int code, String content) {
+        return new okhttp3.Response.Builder()
+                .request(new okhttp3.Request.Builder().url("https://example.com/stream").build())
+                .protocol(okhttp3.Protocol.HTTP_1_1).code(code).message("test")
+                .body(okhttp3.ResponseBody.create(content, null)).build();
+    }
 }

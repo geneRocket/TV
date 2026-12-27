@@ -437,10 +437,8 @@ public final class SourceHealthRegistry {
                     }
                 }
                 try (Response response = client.newCall(builder.build()).execute()) {
-                    if (base != OkHttp.client()) return INCONCLUSIVE;
-                    int code = response.code();
-                    if (code == 405 || code == 416 || code == 501) return INCONCLUSIVE;
-                    return response.isSuccessful() ? TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) : -1L;
+                    long result = probeResponse(response, start);
+                    return base == OkHttp.client() ? result : INCONCLUSIVE;
                 }
             }
             URI uri = URI.create(url);
@@ -455,6 +453,16 @@ public final class SourceHealthRegistry {
         } catch (Exception ignored) {
             return base == null || base == OkHttp.client() ? -1L : INCONCLUSIVE;
         }
+    }
+
+    static long probeResponse(Response response, long start) throws java.io.IOException {
+        int code = response.code();
+        if (code == 405 || code == 416 || code == 501) return INCONCLUSIVE;
+        if (!response.isSuccessful()) return -1L;
+        // The one-byte range must yield data. Headers alone can arrive immediately
+        // even when a live stream stalls or returns an empty success response.
+        if (response.body() == null || !response.body().source().request(1)) return -1L;
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
     }
 
     static int defaultTcpProbePort(URI uri) {

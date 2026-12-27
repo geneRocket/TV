@@ -106,10 +106,18 @@ public final class HistoryStorage {
     }
 
     private History cache(History item) {
+        return cache(item, false);
+    }
+
+    private History cache(History item, boolean fromStorage) {
         if (item == null) return null;
         String key = cacheKey(item.getCid(), item.getKey());
         History chosen = CACHE.compute(key, (ignored, old) -> {
             if (old != null && supersedes(old, item)) return old;
+            // A recent-list read can race a pending seek or an episode change.
+            // The database still contains the previous snapshot until the writer drains.
+            if (fromStorage && old != null && ACTIVE_WRITES.contains(key)
+                    && !supersedes(item, old)) return old;
             if (old != null && old.getCreateTime() == item.getCreateTime()
                     && old.getPosition() > 0 && item.getPosition() <= 0 && sameEpisode(old, item)) return old;
             return copy(item);
@@ -120,7 +128,7 @@ public final class HistoryStorage {
 
     private List<History> cache(List<History> items) {
         List<History> cached = new ArrayList<>(items.size());
-        for (History item : items) cached.add(cache(item));
+        for (History item : items) cached.add(cache(item, true));
         return cached;
     }
 
@@ -219,7 +227,7 @@ public final class HistoryStorage {
         int cid = keyCid(key, fallback);
         History item = CACHE.get(cacheKey(cid, key));
         if (item != null) return copy(item);
-        History db = cache(dao.get().find(cid, key));
+        History db = cache(dao.get().find(cid, key), true);
         return copy(db);
     }
 
@@ -317,7 +325,13 @@ public final class HistoryStorage {
     private History latestBeforeWrite(History subject) {
         History persisted = dao.get().find(subject.getCid(), subject.getKey());
         History queued = CACHE.get(cacheKey(subject.getCid(), subject.getKey()));
-        return isNewerOrBetterSameVersion(persisted, queued) ? cache(persisted) : queued;
+        if (persisted == null) return queued;
+        if (queued == null || supersedes(persisted, queued)) return cache(persisted);
+        // Use a same-episode resume point to fill in a duration-only snapshot,
+        // without replacing a pending episode switch in the visible cache.
+        if (persisted.getCreateTime() == queued.getCreateTime() && sameEpisode(persisted, queued)
+                && isNewerOrBetterSameVersion(persisted, queued)) return persisted;
+        return queued;
     }
 
     private void preserveCurrentProgressIfNeeded(History subject, History current) {
