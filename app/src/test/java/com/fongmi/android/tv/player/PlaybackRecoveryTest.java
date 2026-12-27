@@ -91,4 +91,24 @@ public class PlaybackRecoveryTest {
         assertEquals(androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
                 PlaybackController.mapIjkErrorCode(1, tv.danmaku.ijk.media.player.IMediaPlayer.MEDIA_ERROR_IO));
     }
+
+    @Test public void unrecognizedContainerGetsAFormatReloadAfterAnEarlierRetry() {
+        PlaybackRecovery recovery = new PlaybackRecovery();
+        assertEquals(PlaybackRecovery.Action.RELOAD_EXO, recovery.next(ErrorEvent.url(1, 2001), true, PlayerType.EXO, true, true));
+        assertEquals(PlaybackRecovery.Action.RELOAD_EXO, recovery.next(ErrorEvent.url(1, 3003), true, PlayerType.EXO, true, true));
+        assertEquals(PlaybackRecovery.Action.SWITCH_PLAYER, recovery.next(ErrorEvent.url(1, 3003), true, PlayerType.EXO, true, true));
+    }
+
+    @Test public void wrongFormatGuessStillReachesTheNextEngine() {
+        PlaybackRecovery recovery = new PlaybackRecovery();
+        assertEquals(PlaybackRecovery.Action.RELOAD_EXO, recovery.next(ErrorEvent.url(1, 3003), true, PlayerType.EXO, true, true));
+        assertEquals(PlaybackRecovery.Action.SWITCH_PLAYER, recovery.next(ErrorEvent.url(0, 3002), true, PlayerType.EXO, true, true));
+    }
+
+    @Test public void audioOutputFailureTriesTheOtherDecoderFirst() {
+        PlaybackRecovery recovery = new PlaybackRecovery();
+        ErrorEvent error = ErrorEvent.url(1, 5001);
+        assertEquals(PlaybackRecovery.Action.TOGGLE_DECODE, recovery.next(error, true, PlayerType.EXO, true, true));
+        assertEquals(PlaybackRecovery.Action.SWITCH_PLAYER, recovery.next(error, true, PlayerType.EXO, true, true));
+    }
 }

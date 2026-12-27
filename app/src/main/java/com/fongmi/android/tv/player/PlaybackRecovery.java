@@ -23,6 +23,7 @@ public final class PlaybackRecovery {
     private int playerSwitches;
     private final Set<Integer> attemptedPlayers = new HashSet<>();
     private boolean decodeToggled;
+    private boolean formatFallback;
 
     public Action next(ErrorEvent error, PlaybackController players, boolean hasPlayableItem) {
         return next(error, players, hasPlayableItem, true);
@@ -38,7 +39,16 @@ public final class PlaybackRecovery {
 
     public Action next(ErrorEvent error, boolean exo, int player, boolean hasPlayableItem, boolean allowPlayerSwitch) {
         attemptedPlayers.add(player);
-        if (++retryAttempts <= Math.max(error.getRetry(), 0)) {
+        boolean unrecognized = exo && isUnrecognizedContainer(error) && error.getRetry() > 0;
+        // Reloading with another format is its own step: an earlier network retry must not use it up.
+        if (unrecognized && !formatFallback) {
+            formatFallback = true;
+            return Action.RELOAD_EXO;
+        }
+        // The guessed format can be wrong too; other engines probe the content themselves.
+        boolean guessFailed = exo && formatFallback
+                && error.getCode() == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED;
+        if (!unrecognized && ++retryAttempts <= Math.max(error.getRetry(), 0)) {
             if (error.isDecode() && !decodeToggled) {
                 decodeToggled = true;
                 return Action.TOGGLE_DECODE;
@@ -52,20 +62,27 @@ public final class PlaybackRecovery {
         if (hasPlayableItem
                 && allowPlayerSwitch
                 && error.isUrl()
-                && error.getRetry() > 0
-                && !isNonSwitchableSourceError(error)
+                && (guessFailed || error.getRetry() > 0 && !isNonSwitchableSourceError(error))
                 && playerSwitches < MAX_PLAYER_SWITCHES
                 && !attemptedPlayers.contains(nextPlayer)) {
             playerSwitches++;
             retryAttempts = 0;
             decodeToggled = false;
+            formatFallback = false;
             return Action.SWITCH_PLAYER;
         }
         retryAttempts = 0;
         decodeToggled = false;
         playerSwitches = 0;
         attemptedPlayers.clear();
+        formatFallback = false;
         return Action.ADVANCE;
+    }
+
+    private static boolean isUnrecognizedContainer(ErrorEvent error) {
+        int code = error.getCode();
+        return code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+                || code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED;
     }
 
     private static boolean isNonSwitchableSourceError(ErrorEvent error) {
@@ -79,5 +96,6 @@ public final class PlaybackRecovery {
         playerSwitches = 0;
         attemptedPlayers.clear();
         decodeToggled = false;
+        formatFallback = false;
     }
 }

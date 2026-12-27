@@ -55,6 +55,7 @@ import java.util.concurrent.ExecutionException;
 import okhttp3.CacheControl;
 import okhttp3.Call;
 import okhttp3.Callback;
+import okhttp3.Headers;
 import okhttp3.HttpUrl;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -475,7 +476,22 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         // OkHttp only decompresses transparently when it supplies the gzip header.
         if (allowGzip && range == null) headers.remove(HttpHeaders.ACCEPT_ENCODING);
         else headers.put(HttpHeaders.ACCEPT_ENCODING, "identity");
-        headers.forEach(builder::header);
+        builder.headers(toHeaders(headers));
+    }
+
+    /**
+     * Source headers often carry Chinese referers or a trailing line break. The native engines send
+     * them as they are, while OkHttp's checked setters throw and fail playback.
+     */
+    private static Headers toHeaders(Map<String, String> headers) {
+        Headers.Builder result = new Headers.Builder();
+        headers.forEach((name, value) -> {
+            if (name == null || value == null) return;
+            String key = name.trim();
+            if (!key.matches("[!-~]+")) return;
+            result.addUnsafeNonAscii(key, value.replaceAll("[\\x00-\\x08\\x0A-\\x1F\\x7F]", "").trim());
+        });
+        return result.build();
     }
 
     /** Establishes a connection. */

@@ -432,7 +432,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void retry() { onRefresh(); }
         @Override public void toggleDecode() { onDecode(false); }
         @Override public void reloadExo(ErrorEvent error) { capturePlaybackPosition(); mPlaybackFlow.reload(mPlayers.getRecoveryFormat(error)); }
-        @Override public void switchPlayer(ErrorEvent error) { capturePlaybackPosition(); mPlaybackFlow.nextPlayer(); }
+        @Override public void switchPlayer(ErrorEvent error) { Notify.show(error.getMsg()); capturePlaybackPosition(); mPlaybackFlow.nextPlayer(); }
         @Override public void stopWithError(ErrorEvent error, boolean advancing) { VideoActivity.this.stopWithError(error, advancing); }
         @Override public void showError(ErrorEvent error) { if (error != null) VideoActivity.this.showError(error.getMsg()); }
         @Override public boolean mayChangeSource() { return canAutoSwitch(); }

@@ -195,7 +195,8 @@ public class MediaSourceFactory implements MediaSource.Factory {
         // Keep playlist credentials scoped to same-origin requests and ensure M3U8 ad filtering
         // runs whenever removeAd is enabled (M3u8AdFilter is wired through MyOkhttpDataSource).
         if (httpSetting == 0 && mediaUrl == null && !requireOkHttp) {
-            return new DefaultHttpDataSource.Factory();
+            // Lines often redirect between http and https, which the platform source refuses by default.
+            return new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true);
         }
         return new MyOkhttpDataSource.Factory(request ->
                 OkHttp.client().newCall(mediaUrl == null ? request : AuthInterceptor.apply(request, mediaUrl)));

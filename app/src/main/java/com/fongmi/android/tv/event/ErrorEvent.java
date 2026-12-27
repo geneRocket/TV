@@ -73,7 +73,8 @@ public class ErrorEvent {
     }
 
     public boolean isDecode() {
-        return code / 1000 == 4;
+        // 5001/5002: the audio output rejected the track, which the other decoder can often avoid.
+        return code / 1000 == 4 || code == 5001 || code == 5002;
     }
 
     public boolean isExo() {

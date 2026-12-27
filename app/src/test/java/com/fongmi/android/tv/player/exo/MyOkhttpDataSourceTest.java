@@ -40,4 +40,15 @@ public class MyOkhttpDataSourceTest {
         assertNull(builder.build().header("Range"));
         assertNull(builder.build().header("Accept-Encoding"));
     }
+
+    @Test public void uncheckedSourceHeadersDoNotFailTheRequest() {
+        okhttp3.Request.Builder builder = new okhttp3.Request.Builder().url("https://cdn.test/a.m3u8");
+        MyOkhttpDataSource.applyHeaders(builder,
+                java.util.Map.of("Referer", "https://site.test/播放\r\n", "Bad Name", "x", " Origin ", "https://site.test"),
+                java.util.Map.of(), java.util.Map.of(), null, null, true);
+        okhttp3.Request request = builder.build();
+        assertEquals("https://site.test/播放", request.header("Referer"));
+        assertEquals("https://site.test", request.header("Origin"));
+        assertNull(request.header("Bad Name"));
+    }
 }

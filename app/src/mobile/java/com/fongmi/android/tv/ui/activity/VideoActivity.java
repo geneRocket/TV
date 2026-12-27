@@ -1948,7 +1948,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             capturePlaybackPosition();
             mPlaybackFlow.reload(mPlayers.getRecoveryFormat(error));
         }
-        @Override public void switchPlayer(ErrorEvent error) { nextPlayer(); }
+        @Override public void switchPlayer(ErrorEvent error) { Notify.show(error.getMsg()); nextPlayer(); }
         @Override public void stopWithError(ErrorEvent error, boolean advancing) {
             markBrokenCurrent(error);
             onErrorPlayer(error, advancing);
