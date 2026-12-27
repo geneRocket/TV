@@ -112,6 +112,47 @@ public class VodRecoveryFlowTest {
         assertEquals(java.util.Arrays.asList("started", "switchPlayer"), f.calls);
     }
 
+    @Test public void errorPhaseAfterSustainedReadyStillResetsRetryPolicy() {
+        long[] now = {10_000L};
+        Fixture f = new Fixture(() -> now[0]);
+        f.recovery.recover(ErrorEvent.url(1));
+        f.recovery.onPhase(VodPlaybackPhase.READY);
+        now[0] += 30_000L;
+        // Production order: the ERROR phase is observed before the error is recovered.
+        f.recovery.onPhase(VodPlaybackPhase.ERROR);
+        f.calls.clear();
+        f.recovery.recover(ErrorEvent.url(1));
+        assertEquals(java.util.Arrays.asList("started", "retry"), f.calls);
+    }
+
+    @Test public void stallAfterStablePlaybackRetriesOnceThenAdvances() {
+        long[] now = {10_000L};
+        Fixture f = new Fixture(() -> now[0]);
+        f.work = true;
+        f.recovery.onPhase(VodPlaybackPhase.READY);
+        now[0] += 30_000L;
+        f.recovery.onPhase(VodPlaybackPhase.BUFFERING);
+        f.recovery.onPhase(VodPlaybackPhase.ERROR);
+        f.recovery.recover(ErrorEvent.timeout());
+        assertEquals(java.util.Arrays.asList("started", "retry"), f.calls);
+        f.recovery.onPhase(VodPlaybackPhase.RESOLVING);
+        f.recovery.onPhase(VodPlaybackPhase.ERROR);
+        f.calls.clear();
+        f.recovery.recover(ErrorEvent.timeout());
+        assertTrue(f.calls.contains("stopWithError"));
+        assertFalse(f.calls.contains("retry"));
+    }
+
+    @Test public void newAttemptAfterExhaustionIsRecoveredAgain() {
+        Fixture f = new Fixture();
+        f.recovery.recover(ErrorEvent.url(0));
+        assertEquals(RecoveryWindow.Phase.CANCELLED, f.recovery.phase());
+        f.recovery.onPhase(VodPlaybackPhase.RESOLVING);
+        f.calls.clear();
+        f.recovery.recover(ErrorEvent.url(1));
+        assertEquals(java.util.Arrays.asList("started", "retry"), f.calls);
+    }
+
     @Test public void disallowedPlayerSwitchSkipsSwitchAndAdvances() {
         Fixture f = new Fixture();
         f.allowPlayerSwitch = false;

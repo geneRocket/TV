@@ -43,6 +43,8 @@ public final class VodRecoveryFlow implements AutoCloseable {
     private boolean closed;
     private boolean parallelParseAttempted;
     private long readyAtMs = -1L;
+    // The last READY stretch was long enough that a later failure starts a new incident.
+    private boolean stablePlayback;
 
     /** Super parse already dispatches the web and JSON parsers for this line. */
     public int nextParseIndex(int current, int count, java.util.function.IntUnaryOperator typeAt) {
@@ -81,20 +83,40 @@ public final class VodRecoveryFlow implements AutoCloseable {
                 || phase == VodPlaybackPhase.RESOLVING
                 || phase == VodPlaybackPhase.IDLE
                 || phase == VodPlaybackPhase.RELEASED) {
-            readyAtMs = -1L;
+            // ERROR is published before recover() runs, so remember the stretch here.
+            endReadyStretch();
+            if (phase == VodPlaybackPhase.RESOLVING) {
+                // Cancellation only blocks late errors of the old attempt, never a new one.
+                if (window.getPhase() == RecoveryWindow.Phase.CANCELLED) reset();
+                else if (stablePlayback) resetBudget();
+            }
         }
+    }
+
+    private void endReadyStretch() {
+        if (readyAtMs >= 0 && clock.getAsLong() - readyAtMs >= STABLE_RESET_MS) stablePlayback = true;
+        readyAtMs = -1L;
+    }
+
+    private void resetBudget() {
+        policy.reset();
+        parallelParseAttempted = false;
+        stablePlayback = false;
     }
 
     public void recover(ErrorEvent error) {
         if (closed || error == null || !port.mayRecover()) return;
         boolean active = window.isActive();
         if (!window.begin()) return;
-        if (readyAtMs >= 0 && clock.getAsLong() - readyAtMs >= STABLE_RESET_MS) {
-            policy.reset();
-            parallelParseAttempted = false;
-        }
-        readyAtMs = -1L;
+        endReadyStretch();
+        boolean interrupted = stablePlayback;
+        if (interrupted) resetBudget();
         if (!active) port.started();
+        // A stall in a line that had been playing well is usually transient: reload it once.
+        if (interrupted && error.isTimeout()) {
+            port.retry();
+            return;
+        }
         switch (policy.next(error, port.playerType() == PlayerType.EXO, port.playerType(), true, port.allowPlayerSwitch())) {
             case RETRY: port.retry(); break;
             case TOGGLE_DECODE: port.toggleDecode(); break;
@@ -149,8 +171,7 @@ public final class VodRecoveryFlow implements AutoCloseable {
     public void reset() {
         if (closed) return;
         window.reset();
-        policy.reset();
-        parallelParseAttempted = false;
+        resetBudget();
         readyAtMs = -1L;
     }
 
@@ -159,6 +180,7 @@ public final class VodRecoveryFlow implements AutoCloseable {
         window.cancel();
         readyAtMs = -1L;
         parallelParseAttempted = false;
+        stablePlayback = false;
         port.cancelSourceWork();
         coordinator.stop();
         port.cancelled();
