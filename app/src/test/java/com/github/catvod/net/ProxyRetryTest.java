@@ -47,7 +47,7 @@ public class ProxyRetryTest {
     }
 
     @Test public void regionalDenialRetriesOnceAndLearnsWorkingProxy() throws Exception {
-        for (int status : new int[]{403, 451}) {
+        for (int status : new int[]{403, 404, 451}) {
             try (Server direct = new Server(status); Server proxy = new Server(206)) {
                 OkProxySelector selector = selector(proxy.port());
                 assertEquals(206, get(selector, direct.port()));
@@ -66,8 +66,8 @@ public class ProxyRetryTest {
         }
     }
 
-    @Test public void missingResourceAndAuthenticationChallengeStayDirect() throws Exception {
-        for (int status : new int[]{401, 404}) {
+    @Test public void authenticationChallengeAndBadRequestStayDirect() throws Exception {
+        for (int status : new int[]{400, 401}) {
             try (Server direct = new Server(status); Server proxy = new Server(200)) {
                 OkProxySelector selector = selector(proxy.port());
                 assertEquals(status, get(selector, direct.port()));

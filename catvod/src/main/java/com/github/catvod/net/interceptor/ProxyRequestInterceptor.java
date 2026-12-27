@@ -90,7 +90,7 @@ public class ProxyRequestInterceptor extends EventListener implements Intercepto
     }
 
     private boolean shouldRetryWithProxy(int code) {
-        // Regional restrictions can be reported as Forbidden or Unavailable For Legal Reasons.
-        return code == 403 || code == 451 || code == 502 || code == 503 || code == 504;
+        // Some providers mask regional restrictions with a 404 response.
+        return code == 403 || code == 404 || code == 451 || code == 502 || code == 503 || code == 504;
     }
 }
