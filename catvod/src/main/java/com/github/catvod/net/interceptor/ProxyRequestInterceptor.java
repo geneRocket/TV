@@ -78,7 +78,7 @@ public class ProxyRequestInterceptor extends EventListener implements Intercepto
         try {
             pool.evictAll();
             Response response = retry.execute();
-            usable = !retry.isCanceled() && response.code() != 407 && !shouldRetryWithProxy(response.code());
+            usable = !retry.isCanceled() && response.isSuccessful();
             return response;
         } finally {
             retrying.remove();
@@ -90,6 +90,7 @@ public class ProxyRequestInterceptor extends EventListener implements Intercepto
     }
 
     private boolean shouldRetryWithProxy(int code) {
-        return code == 502 || code == 503 || code == 504;
+        // Regional restrictions can be reported as Forbidden or Unavailable For Legal Reasons.
+        return code == 403 || code == 451 || code == 502 || code == 503 || code == 504;
     }
 }

@@ -28,6 +28,54 @@ import okhttp3.Response;
 
 public class ProxyRetryTest {
 
+    @Test public void blockedDirectDnsCanRecoverThroughHttpProxy() throws Exception {
+        try (Server proxy = new Server(200)) {
+            OkProxySelector selector = selector(proxy.port());
+            ConnectionPool pool = new ConnectionPool();
+            OkHttpClient client = client(selector, pool).newBuilder().dns(host -> {
+                if ("media.test".equals(host)) throw new java.net.UnknownHostException(host);
+                return java.util.Collections.singletonList(InetAddress.getByName("127.0.0.1"));
+            }).build();
+            Request request = new Request.Builder().url("http://media.test/movie").build();
+            try (Response response = client.newCall(request).execute()) {
+                assertEquals(200, response.code());
+                assertTrue(selector.contains("media.test"));
+            } finally {
+                pool.evictAll();
+            }
+        }
+    }
+
+    @Test public void regionalDenialRetriesOnceAndLearnsWorkingProxy() throws Exception {
+        for (int status : new int[]{403, 451}) {
+            try (Server direct = new Server(status); Server proxy = new Server(206)) {
+                OkProxySelector selector = selector(proxy.port());
+                assertEquals(206, get(selector, direct.port()));
+                assertTrue(selector.contains("media.test"));
+            }
+        }
+    }
+
+    @Test public void proxyErrorsDoNotEstablishAWorkingRoute() throws Exception {
+        for (int status : new int[]{403, 404, 407, 451, 500}) {
+            try (Server direct = new Server(403); Server proxy = new Server(status)) {
+                OkProxySelector selector = selector(proxy.port());
+                assertEquals(status, get(selector, direct.port()));
+                assertFalse(selector.contains("media.test"));
+            }
+        }
+    }
+
+    @Test public void missingResourceAndAuthenticationChallengeStayDirect() throws Exception {
+        for (int status : new int[]{401, 404}) {
+            try (Server direct = new Server(status); Server proxy = new Server(200)) {
+                OkProxySelector selector = selector(proxy.port());
+                assertEquals(status, get(selector, direct.port()));
+                assertFalse(selector.contains("media.test"));
+            }
+        }
+    }
+
     @Test
     public void gatewayErrorIsRetriedThroughProxyInsteadOfThePooledConnection() throws Exception {
         try (Server direct = new Server(502); Server proxy = new Server(200)) {
