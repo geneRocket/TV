@@ -725,7 +725,8 @@ public class LiveConfig {
         // Favorites are stored by name, so list a channel once even if several groups carry it.
         Set<String> added = new HashSet<>();
         for (Group group : items) {
-            if (group.isKeep()) continue;
+            // Password groups must not surface through favorites; they cannot be favorited either.
+            if (group.isKeep() || group.isHidden()) continue;
             for (Channel channel : group.getChannel()) {
                 if (keys.contains(channel.getName()) && added.add(channel.getName())) {
                     items.get(0).add(channel);
