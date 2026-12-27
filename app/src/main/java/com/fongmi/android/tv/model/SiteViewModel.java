@@ -17,6 +17,7 @@ import com.fongmi.android.tv.exception.ExtractException;
 import com.fongmi.android.tv.player.Source;
 import com.fongmi.android.tv.repository.SpiderRepository;
 import com.fongmi.android.tv.utils.AppTaskScheduler;
+import com.fongmi.android.tv.utils.SearchRecords;
 import com.fongmi.android.tv.utils.TaskScope;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.github.catvod.utils.Trans;
@@ -142,7 +143,7 @@ public class SiteViewModel extends BaseSiteViewModel {
     }
 
     public void searchContent(Site site, String keyword, String page, String token) {
-        String query = keyword == null ? "" : keyword.trim();
+        String query = SearchRecords.trimKeyword(keyword);
         String requestToken = TextUtils.isEmpty(token) ? SearchRequestToken.next("page") : token;
         executeAsync(REQUEST_SEARCH_PAGE, Constant.TIMEOUT_VOD,
                 () -> SpiderRepository.get().searchContent(site, Trans.t2s(query), false, page,
@@ -164,7 +165,7 @@ public class SiteViewModel extends BaseSiteViewModel {
     }
 
     public void searchContent(Site site, String keyword, boolean quick, String token) throws Throwable {
-        String original = keyword == null ? "" : keyword.trim();
+        String original = SearchRecords.trimKeyword(keyword);
         String query = Trans.t2s(original);
         throwIfInterrupted();
         HttpCallScope calls = new HttpCallScope();

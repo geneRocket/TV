@@ -30,6 +30,7 @@ import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.databinding.ActivityCollectBinding;
 import com.fongmi.android.tv.model.SearchRequestToken;
+import com.fongmi.android.tv.utils.SearchRecords;
 import com.fongmi.android.tv.model.SiteSearchSession;
 import com.fongmi.android.tv.model.SiteViewModel;
 import com.fongmi.android.tv.ui.base.BaseActivity;
@@ -49,7 +50,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.concurrent.Future;
@@ -95,7 +95,7 @@ public class CollectActivity extends BaseActivity {
     }
 
     private String getKeyword() {
-        return Objects.toString(getIntent().getStringExtra("keyword"), "");
+        return SearchRecords.trimKeyword(getIntent().getStringExtra("keyword"));
     }
 
     @Override
@@ -144,7 +144,7 @@ public class CollectActivity extends BaseActivity {
 
     private boolean isCurrentSearchResult(Result result) {
         return !mSearchFinished && mSearchToken != null && result != null
-                && TextUtils.equals(result.getKeyword(), getKeyword().trim())
+                && TextUtils.equals(result.getKeyword(), getKeyword())
                 && TextUtils.equals(result.getRequestToken(), mSearchToken);
     }
 
@@ -181,7 +181,7 @@ public class CollectActivity extends BaseActivity {
         mBinding.recycler.setSelectedPosition(0);
         mBinding.pager.setCurrentItem(0, false);
         mBinding.result.setText(getString(R.string.collect_result, getKeyword()));
-        if (TextUtils.isEmpty(getKeyword().trim()) || mSites.isEmpty()) {
+        if (TextUtils.isEmpty(getKeyword()) || mSites.isEmpty()) {
             mSearchFinished = true;
             showEmptyIfFinished();
             return;
@@ -190,7 +190,7 @@ public class CollectActivity extends BaseActivity {
         // until the result page resumes, and detach the observer in stop().
         mViewModel.search().observeForever(mSearchObserver);
         mExecutor = new PauseExecutor(Math.min(10, ThreadPools.searchConcurrency()), Math.max(1, mSites.size()));
-        String keyword = getKeyword().trim();
+        String keyword = getKeyword();
         String token = mSearchToken;
         AtomicInteger remaining = new AtomicInteger(mSites.size());
         for (Site site : mSites) mSearchTasks.add(mExecutor.submit(() -> {

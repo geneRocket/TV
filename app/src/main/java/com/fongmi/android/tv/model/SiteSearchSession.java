@@ -5,6 +5,7 @@ import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.player.SourceHealthRegistry;
 import com.fongmi.android.tv.utils.AppTaskScheduler;
+import com.fongmi.android.tv.utils.SearchRecords;
 import com.fongmi.android.tv.utils.TaskScheduler;
 import com.fongmi.android.tv.utils.ThreadPools;
 
@@ -97,7 +98,7 @@ public final class SiteSearchSession implements AutoCloseable {
 
     public synchronized void start(List<Site> sites, String keyword, boolean auto, Runnable onComplete) {
         cancel();
-        String query = keyword == null ? "" : keyword.trim();
+        String query = SearchRecords.trimKeyword(keyword);
         Map<String, Site> unique = new LinkedHashMap<>();
         Map<String, Site> circuitOpenFallback = auto ? new LinkedHashMap<>() : null;
         if (!query.isEmpty() && sites != null) {

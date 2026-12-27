@@ -6,6 +6,7 @@ import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Vod;
+import com.fongmi.android.tv.utils.SearchRecords;
 import com.fongmi.android.tv.utils.SearchSorter;
 
 import java.util.ArrayList;
@@ -113,7 +114,8 @@ public final class VodSourceSearch implements AutoCloseable {
     public void start(String keyword, boolean automatic) {
         if (closed) return;
         stop();
-        port.setSearchKeyword(keyword);
+        String query = SearchRecords.trimKeyword(keyword);
+        port.setSearchKeyword(query);
         List<Site> sites = new ArrayList<>();
         Set<String> keys = new HashSet<>();
         for (Site site : this.sites.get()) {
@@ -122,7 +124,7 @@ public final class VodSourceSearch implements AutoCloseable {
             if (key != null && !key.isEmpty() && keys.add(key)) sites.add(site);
         }
         long expected = generation;
-        port.startSearch(sites, keyword, automatic, () -> callbackDelivery.execute(() -> {
+        port.startSearch(sites, query, automatic, () -> callbackDelivery.execute(() -> {
             if (!closed && expected == generation) settled();
         }));
     }

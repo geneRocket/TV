@@ -334,4 +334,10 @@ public class SiteSearchSessionTest {
         public boolean isTerminated() { return shutdown; }
         public boolean awaitTermination(long timeout, TimeUnit unit) { return shutdown; }
     }
+
+    @Test public void sourceSwitchTrimsUnicodeWhitespaceWithoutChangingInteriorSpaces() {
+        session.start(Arrays.asList(site("a")), "\u3000film  2\u00a0", true, () -> completed++);
+        executors.get(0).runAll();
+        assertEquals(Collections.singletonList("a:film  2"), backend.searches);
+    }
 }
