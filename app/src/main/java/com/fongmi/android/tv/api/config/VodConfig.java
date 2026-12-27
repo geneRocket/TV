@@ -657,7 +657,7 @@ public class VodConfig {
     }
 
     private void initOther(JsonObject object) {
-        if ((home == null || home.isEmpty()) && !sites.isEmpty()) restoreHome(sites.get(0));
+        if ((home == null || home.isEmpty()) && !sites.isEmpty()) fallbackHome(sites.get(0));
         if ((parse == null || parse.isEmpty()) && !parses.isEmpty()) restoreParse(parses.get(0));
         setHeaders(Header.arrayFrom(object.get("headers")));
         setProxy(Proxy.arrayFrom(object.get("proxy")));
@@ -833,6 +833,13 @@ public class VodConfig {
         restoreHome(home);
         config.saveHome(config.getHome());
         prewarmHome();
+    }
+
+    /** Uses a stand-in without forgetting the saved choice, which may load later or come back. */
+    private void fallbackHome(Site site) {
+        String saved = config.getHome();
+        restoreHome(site);
+        if (!saved.isEmpty()) config.setHome(saved);
     }
 
     private void restoreHome(Site home) {
