@@ -34,7 +34,8 @@ final class ConfigMerger {
             JsonObject item = element.getAsJsonObject().deepCopy();
             String api = Json.safeString(item, "api");
             String jar = Json.safeString(item, "jar");
-            String key = Json.safeString(item, "key");
+            String key = ConfigPayloadValidator.siteKey(item);
+            if (key.isEmpty()) continue;
             if (TextValues.isEmpty(jar) && api.startsWith("csp_")) item.addProperty("jar", spider);
             item.addProperty("key", VodConfig.siteKey(config.getId(), key));
             targetSites.add(item);

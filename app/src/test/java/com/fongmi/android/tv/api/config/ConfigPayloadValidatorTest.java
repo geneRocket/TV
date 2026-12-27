@@ -116,4 +116,18 @@ public class ConfigPayloadValidatorTest {
         ConfigPayloadValidator.vod(com.google.gson.JsonParser.parseString(
                 "{\"sites\":[],\"proxy\":[{\"hosts\":[\"example.com\"],\"urls\":[\"http://localhost:65536\"]}]}").getAsJsonObject());
     }
+
+    @Test public void depotUsesOnlyNonBlankStringAddressesEvenWhenCached() {
+        JsonObject depot = json("{\"urls\":[null,{\"url\":false},{\"url\":\"  \"},{\"url\":\"  https://example.org/a  \"}]}");
+        ConfigPayloadValidator.cachedVod(depot);
+        ConfigPayloadValidator.cachedLive(depot);
+        org.junit.Assert.assertEquals("", ConfigPayloadValidator.depotUrl(depot.getAsJsonArray("urls").get(1)));
+        org.junit.Assert.assertEquals("https://example.org/a", ConfigPayloadValidator.depotUrl(depot.getAsJsonArray("urls").get(3)));
+    }
+
+    @Test public void unusableSiteListCannotDisplaceCacheButPartialListStillWorks() {
+        rejectVod("{\"sites\":[{}, {\"key\":\"  \"}]}");
+        rejectVod("{\"video\":{\"sites\":[{\"key\":false}]}}");
+        ConfigPayloadValidator.vod(json("{\"sites\":[{}, {\"key\":\"working\"}]}"));
+    }
 }

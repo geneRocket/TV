@@ -64,10 +64,9 @@ final class ConfigJsonLoader {
         Set<String> seen = new HashSet<>();
         JsonArray entries = object.getAsJsonArray("urls");
         for (JsonElement entry : entries) {
-            if (!entry.isJsonObject()) continue;
-            JsonObject item = entry.getAsJsonObject();
-            String url = Json.safeString(item, "url");
+            String url = ConfigPayloadValidator.depotUrl(entry);
             if (url.isEmpty()) continue;
+            JsonObject item = entry.getAsJsonObject();
             Depot depot = new Depot(url, Json.safeString(item, "name"));
             if (seen.add(depot.getUrl())) sources.add(depot);
         }

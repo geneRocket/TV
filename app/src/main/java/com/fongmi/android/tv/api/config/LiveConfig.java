@@ -235,11 +235,11 @@ public class LiveConfig {
     }
 
     private void loadConfigs(List<Config> configs, Callback callback, boolean cache) {
-        selectedConfigs = new ArrayList<>(configs);
+        selectedConfigs = getUniqueConfigs(configs);
         JsonObject merged = new JsonObject();
         Throwable error = null;
         int success = 0;
-        for (LiveConfigLoader.Result result : loadConfigResults(configs, cache)) {
+        for (LiveConfigLoader.Result result : loadConfigResults(selectedConfigs, cache)) {
             try {
                 if (result.error != null) throw result.error;
                 if (result.live != null) {
@@ -319,8 +319,7 @@ public class LiveConfig {
         else ConfigLoadTask.post(() -> callback.error(Notify.getError(R.string.error_config_get, e)));
     }
 
-    private List<LiveConfigLoader.Result> loadConfigResults(List<Config> configs, boolean cache) {
-        List<Config> unique = getUniqueConfigs(configs);
+    private List<LiveConfigLoader.Result> loadConfigResults(List<Config> unique, boolean cache) {
         if (unique.isEmpty()) return Collections.emptyList();
         boolean editing = unique.stream().anyMatch(Config::isUrlEdit);
         if (cache && !editing) return CacheFirstLoader.load(unique, this::readCachedConfig,

@@ -22,12 +22,17 @@ final class ConfigPayloadValidator {
         JsonElement urls = object.get("urls");
         if (!urls.isJsonArray() || urls.getAsJsonArray().isEmpty()) throw invalid();
         for (JsonElement entry : urls.getAsJsonArray()) {
-            if (!entry.isJsonObject()) throw invalid();
-            JsonElement url = entry.getAsJsonObject().get("url");
-            if (url == null || !url.isJsonPrimitive() || !url.getAsJsonPrimitive().isString()
-                    || url.getAsString().trim().isEmpty()) throw invalid();
+            if (!depotUrl(entry).isEmpty()) return true;
         }
-        return true;
+        throw invalid();
+    }
+
+    // A broken mirror must neither become a request nor hide its usable siblings.
+    static String depotUrl(JsonElement entry) {
+        if (!entry.isJsonObject()) return "";
+        JsonElement url = entry.getAsJsonObject().get("url");
+        if (url == null || !url.isJsonPrimitive() || !url.getAsJsonPrimitive().isString()) return "";
+        return url.getAsString().trim();
     }
 
     static void vod(JsonObject object) {
@@ -39,9 +44,26 @@ final class ConfigPayloadValidator {
             rejectMessage(root);
         }
         boolean found = arrays(root, VOD_ARRAYS);
+        // A non-empty list of unaddressable sites cannot replace working cached sites.
+        JsonElement sites = root.get("sites");
+        if (sites != null && sites.isJsonArray() && !sites.getAsJsonArray().isEmpty()) {
+            boolean usable = false;
+            for (JsonElement site : sites.getAsJsonArray()) {
+                if (siteKey(site.getAsJsonObject()).isEmpty()) continue;
+                usable = true;
+                break;
+            }
+            if (!usable) throw invalid();
+        }
         // Outer live sources are parsed too, even when the wrapped video already has sites.
         if (root != object) found = arrays(object, new String[]{"lives"}) || found;
         if (!found) throw invalid();
+    }
+
+    static String siteKey(JsonObject site) {
+        JsonElement key = site.get("key");
+        if (key == null || !key.isJsonPrimitive() || key.getAsJsonPrimitive().isBoolean()) return "";
+        return key.getAsString().trim();
     }
 
     static void live(JsonObject object) {

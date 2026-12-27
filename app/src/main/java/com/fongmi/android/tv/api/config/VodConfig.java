@@ -275,12 +275,12 @@ public class VodConfig {
     }
 
     private void loadConfigs(List<Config> configs, Callback callback, boolean cache) {
-        selectedConfigs = new ArrayList<>(configs);
+        selectedConfigs = getUniqueConfigs(configs);
         List<String> urls = new ArrayList<>();
         JsonObject merged = new JsonObject();
         Throwable error = null;
         int success = 0;
-        for (VodConfigLoader.Result result : loadConfigResults(configs, cache)) {
+        for (VodConfigLoader.Result result : loadConfigResults(selectedConfigs, cache)) {
             try {
                 if (result.error != null) throw result.error;
                 if (result.cacheable) cacheConfig(result.config, result.object);
@@ -299,7 +299,7 @@ public class VodConfig {
             }
         }
         ConfigLoadTask.check();
-        setLoadUrls(cache ? getConfigUrls(configs) : urls);
+        setLoadUrls(cache ? getConfigUrls(selectedConfigs) : urls);
         if (success > 0) {
             parseConfig(merged, callback);
         }
@@ -313,8 +313,7 @@ public class VodConfig {
         }
     }
 
-    private List<VodConfigLoader.Result> loadConfigResults(List<Config> configs, boolean cache) {
-        List<Config> unique = getUniqueConfigs(configs);
+    private List<VodConfigLoader.Result> loadConfigResults(List<Config> unique, boolean cache) {
         if (unique.isEmpty()) return Collections.emptyList();
         boolean editing = unique.stream().anyMatch(Config::isUrlEdit);
         if (cache && !editing) return CacheFirstLoader.load(unique, this::readCachedConfig,
@@ -599,7 +598,11 @@ public class VodConfig {
         Map<String, Site> cache = new HashMap<>();
         for (Site s : SiteRepository.get().all()) cache.put(s.getKey(), s);
         for (JsonElement element : elements) {
+            String key = ConfigPayloadValidator.siteKey(element.getAsJsonObject());
+            if (key.isEmpty()) continue;
             Site site = Site.objectFrom(element, spider);
+            if (site.isEmpty()) continue;
+            site.setKey(key);
             addSite(site, spider, cache);
         }
         for (Site site : sites) {
@@ -610,7 +613,8 @@ public class VodConfig {
     }
 
     void addSite(Site site, String spider, Map<String, Site> cache) {
-        if (!site.isEmpty() && !isScopedSiteKey(site.getKey())) site.setKey(siteKey(config.getId(), site.getKey()));
+        if (site.getKey().trim().isEmpty()) return;
+        if (!isScopedSiteKey(site.getKey())) site.setKey(siteKey(config.getId(), site.getKey()));
         if (siteMap.containsKey(site.getKey())) return;
         site.setJar(parseJar(site, spider));
         sites.add(site.trans().sync(cache));

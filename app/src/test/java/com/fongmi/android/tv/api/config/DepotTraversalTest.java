@@ -71,4 +71,17 @@ public class DepotTraversalTest {
                 com.google.gson.JsonParser.parseString(ROOT).getAsJsonObject(), 0));
         assertEquals(Arrays.asList("B"), reads);
     }
+
+    @Test public void invalidAndRepeatedMirrorsAreNotRegisteredOrRequested() throws Throwable {
+        List<String> registered = new ArrayList<>();
+        List<String> reads = new ArrayList<>();
+        ConfigJsonLoader loader = new ConfigJsonLoader(url -> {
+            reads.add(url);
+            return "{\"sites\":[]}";
+        }, ConfigPayloadValidator::vod, entry -> registered.add(entry.getUrl()));
+        loader.resolve(com.google.gson.JsonParser.parseString(
+                "{\"urls\":[{\"url\":false},{\"url\":\" \"},{\"url\":\" B \"},{\"url\":\"B\"}]}").getAsJsonObject(), 0);
+        assertEquals(Arrays.asList("B"), registered);
+        assertEquals(registered, reads);
+    }
 }
