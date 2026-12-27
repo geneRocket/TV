@@ -209,4 +209,18 @@ public class VodRecoveryFlowTest {
                     }, clock);
         }
     }
+
+    @Test public void pausedTimeCannotRenewRetryBudget() {
+        long[] now = {0};
+        Fixture f = new Fixture(() -> now[0]);
+        f.recovery.recover(ErrorEvent.url(1));
+        f.recovery.onPhase(VodPlaybackPhase.READY);
+        now[0] = 1000;
+        f.recovery.onPhase(VodPlaybackPhase.PAUSED);
+        now[0] = 60_000;
+        f.recovery.onPhase(VodPlaybackPhase.READY);
+        f.calls.clear();
+        f.recovery.recover(ErrorEvent.url(1));
+        assertEquals(java.util.Arrays.asList("started", "switchPlayer"), f.calls);
+    }
 }

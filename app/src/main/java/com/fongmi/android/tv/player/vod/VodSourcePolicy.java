@@ -9,7 +9,8 @@ public final class VodSourcePolicy {
                                   boolean automatic, boolean switching, int count, boolean threshold) {
         if (loading || (settled && pending)) return Decision.WAIT;
         if (first && count > 0) return !pending || threshold ? Decision.SELECT : Decision.WAIT;
-        if (!settled) return switching && count > 0 ? Decision.SELECT : Decision.WAIT;
+        if (switching && count > 0) return Decision.SELECT;
+        if (!settled) return Decision.WAIT;
         if (switching && count == 0) return Decision.CLEAR_SWITCH;
         if (!automatic) return Decision.FINISH_MANUAL;
         return count == 0 ? Decision.EMPTY_AUTOMATIC : Decision.WAIT;

@@ -26,4 +26,10 @@ public class VodSourcePolicyTest {
             }
         }
     }
+
+    @Test public void queuedBackupBecomesSelectableWhenSearchSettlesDuringRecovery() {
+        assertEquals(SELECT, VodSourcePolicy.decide(true, false, false, false, true, true, 1, false));
+        assertEquals(WAIT, VodSourcePolicy.decide(true, true, false, false, true, true, 1, false));
+        assertEquals(FINISH_MANUAL, VodSourcePolicy.decide(true, false, false, false, false, false, 1, false));
+    }
 }

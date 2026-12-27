@@ -77,12 +77,8 @@ public final class VodRecoveryFlow implements AutoCloseable {
         if (phase == VodPlaybackPhase.READY) {
             window.ready();
             if (readyAtMs < 0) readyAtMs = clock.getAsLong();
-        } else if (phase == VodPlaybackPhase.BUFFERING
-                || phase == VodPlaybackPhase.ERROR
-                || phase == VodPlaybackPhase.STOPPED
-                || phase == VodPlaybackPhase.RESOLVING
-                || phase == VodPlaybackPhase.IDLE
-                || phase == VodPlaybackPhase.RELEASED) {
+        } else {
+            // Paused and suspended time cannot make a retry look stable.
             // ERROR is published before recover() runs, so remember the stretch here.
             endReadyStretch();
             if (phase == VodPlaybackPhase.RESOLVING) {
