@@ -32,6 +32,8 @@ public class MpvHttpBridgeTest {
         assertTrue(MpvHttpBridge.shouldForwardHeader("Cookie", true, true));
         assertTrue(MpvHttpBridge.shouldForwardHeader("Referer", true, true));
         assertTrue(MpvHttpBridge.shouldForwardHeader("Referer", false, false));
+        assertTrue(MpvHttpBridge.shouldForwardHeader("X-Token", false, false));
+        assertFalse(MpvHttpBridge.shouldForwardHeader("Cookie", false, false));
         assertFalse(MpvHttpBridge.shouldForwardHeader("Authorization", false, false));
         assertFalse(MpvHttpBridge.shouldForwardHeader("Host", true, false));
         assertFalse(MpvHttpBridge.shouldForwardHeader("Range", true, false));

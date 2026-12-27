@@ -206,7 +206,9 @@ final class MpvHttpBridge extends NanoHTTPD {
                 || name.equalsIgnoreCase("accept-encoding") || name.equalsIgnoreCase("content-length")
                 || name.equalsIgnoreCase("transfer-encoding") || name.equalsIgnoreCase("connection")) return false;
         if (sameOrigin) return true;
-        if (!isSubtitle && (name.equalsIgnoreCase("referer") || name.equalsIgnoreCase("origin"))) return true;
+        // Playlists routinely point at another CDN that checks the source's own headers, which
+        // Exo sends everywhere. Only the credentials stay with their origin.
+        if (!isSubtitle) return !name.equalsIgnoreCase("authorization") && !name.equalsIgnoreCase("cookie");
         return name.equalsIgnoreCase("user-agent")
                 || name.equalsIgnoreCase("accept")
                 || name.equalsIgnoreCase("accept-language")
@@ -227,7 +229,7 @@ final class MpvHttpBridge extends NanoHTTPD {
             for (String name : req.headers().names()) {
                 if (name.equalsIgnoreCase("host") || name.equalsIgnoreCase("range")
                         || name.equalsIgnoreCase("accept-encoding") || name.equalsIgnoreCase("connection") || name.equalsIgnoreCase("content-length")
-                        || name.equalsIgnoreCase("transfer-encoding")) continue;
+                        || name.equalsIgnoreCase("transfer-encoding") || name.equalsIgnoreCase("proxy-authorization")) continue;
                 if (!shouldForwardHeader(name, false, isSubtitle)) sanitized.removeHeader(name);
             }
             return chain.proceed(sanitized.build());
