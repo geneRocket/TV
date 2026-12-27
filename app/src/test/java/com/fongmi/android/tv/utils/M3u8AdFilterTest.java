@@ -2265,4 +2265,19 @@ public class M3u8AdFilterTest {
         playlist.append(segment(5, "https://vod.360zyx.vip/20261216/6QMSajwo/hls/0DU2bUSO.ts"));
         playlist.append(segment(2.567, "https://vod.360zyx.vip/20261216/6QMSajwo/hls/ecD9Rdm6.ts"));
     }
+
+    @Test public void playlistDetectionIgnoresEmbeddedUrlsAndSegmentDirectories() {
+        assertFalse(M3u8AdFilter.isLikelyM3u8("video/mp2t", "https://cdn/test.m3u8/chunk.ts"));
+        assertFalse(M3u8AdFilter.isLikelyM3u8("video/mp4", "https://cdn/a.mp4?ref=ad.m3u8"));
+        assertFalse(M3u8AdFilter.isLikelyM3u8(null, "https://cdn/seg.ts#list.m3u8"));
+        assertTrue(M3u8AdFilter.isLikelyM3u8(null, "https://cdn/A.M3U8?token=abc"));
+        assertTrue(M3u8AdFilter.isLikelyM3u8("application/vnd.apple.mpegurl; charset=utf-8", "https://cdn/play"));
+    }
+
+    @Test public void localHlsDeclarationIsRecognizedWithoutScanningBinarySegments() {
+        String proxy = "http://127.0.0.1:9978/proxy?%64o=m3u8&url=opaque";
+        assertTrue(M3u8AdFilter.isLikelyM3u8("text/plain", proxy));
+        assertFalse(M3u8AdFilter.isLikelyM3u8("video/mp2t", proxy));
+        assertFalse(M3u8AdFilter.isLikelyM3u8(null, "https://cdn.example/proxy?do=m3u8"));
+    }
 }

@@ -829,7 +829,6 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
             reportError(ErrorEvent.url(ExoUtil.getRetry(PlaybackException.ERROR_CODE_UNSPECIFIED), PlaybackException.ERROR_CODE_UNSPECIFIED));
             return;
         }
-        Logger.t(TAG).d(url);
     }
 
     private boolean isPreparing(PlayerSession session, long id) {
@@ -1037,7 +1036,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
             return;
         }
         PlaybackException error = (PlaybackException) throwable;
-        Logger.t(TAG).e(error.errorCode + "," + url);
+        Logger.t(TAG).e("Playback failed: " + error.errorCode);
         if (isPlaylistStuck(error)) {
             reportError(ErrorEvent.url(0, error.errorCode));
             return;

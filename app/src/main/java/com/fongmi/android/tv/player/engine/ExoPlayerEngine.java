@@ -130,7 +130,9 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
 
     @Override
     public EngineSnapshot snapshot() {
-        boolean starting = phase == EnginePhase.PREPARING;
+        // During initial buffering or an early failure Exo can still report zero.
+        // Do not let that replace the resume point needed by recovery.
+        boolean starting = phase == EnginePhase.PREPARING || pendingStartSeek;
         long position = starting ? requestedStartPosition : player.getCurrentPosition();
         long buffered = starting ? requestedStartPosition : player.getBufferedPosition();
         return new EngineSnapshot(sessionId, phase, position, player.getDuration(), buffered, player.isPlaying(), player.getPlaybackParameters().speed, player.getVideoSize().width, player.getVideoSize().height);
@@ -141,6 +143,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         if (released) return;
         released = true;
         pendingReady = false;
+        pendingStartSeek = false;
         phase = EnginePhase.RELEASED;
         listener = null;
         try {
@@ -176,6 +179,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
                 phase = player.isPlaying() ? EnginePhase.READY : EnginePhase.PAUSED;
                 break;
             case Player.STATE_ENDED:
+                pendingStartSeek = false;
                 pendingReady = false;
                 phase = EnginePhase.ENDED;
                 break;

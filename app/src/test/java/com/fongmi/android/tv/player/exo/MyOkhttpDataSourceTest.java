@@ -20,4 +20,16 @@ public class MyOkhttpDataSourceTest {
         assertEquals("bytes=0-99", MyOkhttpDataSource.buildRangeRequestHeader(0, 100));
         assertEquals("bytes=10-14", MyOkhttpDataSource.buildRangeRequestHeader(10, 5));
     }
+
+    @Test public void requestHeadersHaveCaseInsensitivePrecedenceAndNoDuplicateRanges() {
+        okhttp3.Request.Builder builder = new okhttp3.Request.Builder().url("https://cdn.example/video");
+        MyOkhttpDataSource.applyHeaders(builder,
+                java.util.Map.of("Range", "bytes=0-", "User-Agent", "default", "Accept-Encoding", "gzip"),
+                java.util.Map.of("user-agent", "source"), java.util.Map.of("USER-AGENT", "request"),
+                "player", "bytes=400-", false);
+        okhttp3.Request request = builder.build();
+        assertEquals(java.util.List.of("request"), request.headers("User-Agent"));
+        assertEquals(java.util.List.of("bytes=400-"), request.headers("Range"));
+        assertEquals(java.util.List.of("identity"), request.headers("Accept-Encoding"));
+    }
 }

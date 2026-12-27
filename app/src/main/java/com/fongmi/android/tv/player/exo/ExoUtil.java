@@ -27,6 +27,7 @@ import com.fongmi.android.tv.Setting;
 import com.fongmi.android.tv.bean.Drm;
 import com.fongmi.android.tv.bean.Sub;
 import com.fongmi.android.tv.player.DecodeMode;
+import com.fongmi.android.tv.utils.M3u8AdFilter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -155,33 +156,15 @@ public class ExoUtil {
 
     static String resolveMimeType(String configured, String url) {
         if ((configured != null && !configured.isEmpty()) || url == null) return configured;
-        try {
-            java.net.URI uri = new java.net.URI(url);
-            String host = uri.getHost();
-            boolean local = "127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host)
-                    || "[::1]".equals(host) || "::1".equals(host);
-            if (!local || !"/proxy".equals(uri.getRawPath())
-                    || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
-                    || uri.getRawQuery() == null) return configured;
-            // CatVod declares HLS through this local endpoint, which has no media
-            // suffix. Select HLS before Exo attempts progressive extraction/recovery.
-            for (String parameter : uri.getRawQuery().split("&")) {
-                int equals = parameter.indexOf('=');
-                if (equals < 0) continue;
-                String key = java.net.URLDecoder.decode(parameter.substring(0, equals), "UTF-8");
-                String value = java.net.URLDecoder.decode(parameter.substring(equals + 1), "UTF-8");
-                if ("do".equals(key) && "m3u8".equals(value)) return MimeTypes.APPLICATION_M3U8;
-            }
-        } catch (Exception ignored) {
-            // Unknown/malformed URLs keep the existing factory selection behavior.
-        }
-        return configured;
+        return M3u8AdFilter.isLocalHlsProxy(url) ? MimeTypes.APPLICATION_M3U8 : configured;
     }
 
     private static String guessLiveMimeType(Uri uri) {
-        String value = uri.toString().toLowerCase(Locale.US);
-        if (value.contains(".m3u8")) return MimeTypes.APPLICATION_M3U8;
-        if (value.contains(".mpd")) return MimeTypes.APPLICATION_MPD;
+        String path = uri.getPath();
+        if (path == null) return null;
+        String value = path.toLowerCase(Locale.US);
+        if (value.endsWith(".m3u8")) return MimeTypes.APPLICATION_M3U8;
+        if (value.endsWith(".mpd")) return MimeTypes.APPLICATION_MPD;
         return null;
     }
 

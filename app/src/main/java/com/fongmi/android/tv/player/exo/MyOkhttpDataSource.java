@@ -48,9 +48,9 @@ import java.io.InterruptedIOException;
 import java.io.SequenceInputStream;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.ExecutionException;
 import okhttp3.CacheControl;
 import okhttp3.Call;
@@ -71,6 +71,8 @@ import okhttp3.ResponseBody;
  * construct the instance.
  */
 public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource {
+
+    private static final int MAX_ERROR_BODY_BYTES = 64 * 1024;
 
     static {
         MediaLibraryInfo.registerModule("media3.datasource.okhttp");
@@ -312,7 +314,8 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
 
             byte[] errorResponseBody;
             try {
-                errorResponseBody = ByteStreams.toByteArray(Assertions.checkNotNull(responseByteStream));
+                errorResponseBody = ByteStreams.toByteArray(ByteStreams.limit(
+                        Assertions.checkNotNull(responseByteStream), MAX_ERROR_BODY_BYTES));
             } catch (IOException e) {
                 errorResponseBody = Util.EMPTY_BYTE_ARRAY;
             }
@@ -457,6 +460,20 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         return rangeValue.toString();
     }
 
+    static void applyHeaders(Request.Builder builder, Map<String, String> defaults, Map<String, String> properties,
+                             Map<String, String> request, @Nullable String userAgent, @Nullable String range, boolean allowGzip) {
+        // Header names are case insensitive. Media3 owns byte offsets and a configured
+        // User-Agent is a fallback for sources that did not supply their own.
+        Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        headers.putAll(defaults);
+        headers.putAll(properties);
+        headers.putAll(request);
+        if (range != null) headers.put(HttpHeaders.RANGE, range);
+        if (userAgent != null) headers.putIfAbsent(HttpHeaders.USER_AGENT, userAgent);
+        if (!allowGzip) headers.put(HttpHeaders.ACCEPT_ENCODING, "identity");
+        headers.forEach(builder::header);
+    }
+
     /** Establishes a connection. */
     private Request makeRequest(DataSpec dataSpec) throws HttpDataSourceException {
         long position = dataSpec.position;
@@ -476,28 +493,9 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
             builder.cacheControl(cacheControl);
         }
 
-        Map<String, String> headers = new HashMap<>();
-        if (defaultRequestProperties != null) {
-            headers.putAll(defaultRequestProperties.getSnapshot());
-        }
-
-        headers.putAll(requestProperties.getSnapshot());
-        headers.putAll(dataSpec.httpRequestHeaders);
-
-        for (Map.Entry<String, String> header : headers.entrySet()) {
-            builder.header(header.getKey(), header.getValue());
-        }
-
-        @Nullable String rangeHeader = buildRangeRequestHeader(position, length);
-        if (rangeHeader != null) {
-            builder.addHeader(HttpHeaders.RANGE, rangeHeader);
-        }
-        if (userAgent != null) {
-            builder.addHeader(HttpHeaders.USER_AGENT, userAgent);
-        }
-        if (!dataSpec.isFlagSet(DataSpec.FLAG_ALLOW_GZIP)) {
-            builder.addHeader(HttpHeaders.ACCEPT_ENCODING, "identity");
-        }
+        applyHeaders(builder, defaultRequestProperties == null ? Collections.emptyMap() : defaultRequestProperties.getSnapshot(),
+                requestProperties.getSnapshot(), dataSpec.httpRequestHeaders, userAgent,
+                buildRangeRequestHeader(position, length), dataSpec.isFlagSet(DataSpec.FLAG_ALLOW_GZIP));
 
         @Nullable RequestBody requestBody = null;
         if (dataSpec.httpBody != null) {

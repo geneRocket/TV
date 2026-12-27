@@ -3,6 +3,7 @@ package com.fongmi.android.tv.utils;
 import android.util.Log;
 
 import com.fongmi.android.tv.BuildConfig;
+import com.github.catvod.net.OkProxySelector;
 import com.github.catvod.utils.UriUtil;
 
 import java.net.URI;
@@ -24,7 +25,6 @@ public final class M3u8AdFilter {
     private static final int SUBTITLE_WHITELIST_MAX = 512;
     private static final int MAX_CONTIGUOUS_AD_SEGMENTS = 240;
     private static final int MAX_UNBOUNDED_CUE_AD_SEGMENTS = 20;
-    private static final int MAX_LOG_CONTENT_CHARS = 8000;
     private static final java.util.regex.Pattern ISO_DATE_TIME = java.util.regex.Pattern.compile(
             "^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})(?:\\.(\\d{1,9}))?(Z|[+-]\\d{2}:?\\d{2})$");
     private static final ThreadLocal<java.text.SimpleDateFormat> ISO_DATE_PARSER = ThreadLocal.withInitial(() -> {
@@ -235,11 +235,28 @@ public final class M3u8AdFilter {
     public static boolean isLikelyM3u8(String contentType, String url) {
         String ct = contentType == null ? "" : contentType.toLowerCase(Locale.US);
         String lowerUrl = url == null ? "" : url.toLowerCase(Locale.US);
-        return ct.contains("mpegurl")
-                || ct.contains("vnd.apple.mpegurl")
-                || ct.contains("x-mpegurl")
-                || lowerUrl.contains(".m3u8")
-                || lowerUrl.contains(".m3u");
+        return ct.contains("mpegurl") || isLikelyPlaylistResource(lowerUrl)
+                || (!ct.startsWith("video/") && !ct.startsWith("audio/") && isLocalHlsProxy(url));
+    }
+
+    /** CatVod declares extensionless HLS playlists on its local proxy endpoint. */
+    public static boolean isLocalHlsProxy(String url) {
+        if (url == null || !url.contains("/proxy?")) return false;
+        try {
+            URI uri = URI.create(url);
+            if (!OkProxySelector.isLoopback(uri.getHost()) || !"/proxy".equals(uri.getRawPath())
+                    || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+                    || uri.getRawQuery() == null) return false;
+            for (String parameter : uri.getRawQuery().split("&")) {
+                int equals = parameter.indexOf('=');
+                if (equals < 0) continue;
+                if ("do".equals(safeDecode(parameter.substring(0, equals)))
+                        && "m3u8".equalsIgnoreCase(safeDecode(parameter.substring(equals + 1)))) return true;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Malformed URLs leave media type selection to the player.
+        }
+        return false;
     }
 
     public static byte[] filterMinorHost(byte[] bytes, String baseUrl) {
@@ -293,28 +310,20 @@ public final class M3u8AdFilter {
         if (!startsWithM3uHeader(filtered) || filteredSegmentCount == 0) return toBytesOrOriginal(content, bytes);
         if (shouldKeepOriginalForHlsIntegrity(content, originalSegmentCount, filteredSegmentCount)) return toBytesOrOriginal(content, bytes);
 
-        logFilterResult(baseUrl, content, filtered);
+        logFilterResult(content, filtered);
         return toBytesOrOriginal(filtered, bytes);
     }
 
-    private static void logFilterResult(String baseUrl, String original, String filtered) {
+    private static void logFilterResult(String original, String filtered) {
         if (!BuildConfig.DEBUG || original == null || filtered == null || original.equals(filtered)) return;
 
         try {
             int before = countSegmentsFromString(original);
             int after = countSegmentsFromString(filtered);
-            Log.d(TAG, "url=" + baseUrl + ", before=" + before + ", after=" + after + ", removed=" + (before - after)
+            Log.d(TAG, "before=" + before + ", after=" + after + ", removed=" + (before - after)
                     + ", bytes=" + original.length() + "->" + filtered.length());
-            Log.d(TAG, "original=\n" + truncateLogContent(original));
-            Log.d(TAG, "filtered=\n" + truncateLogContent(filtered));
         } catch (Throwable ignored) {
         }
-    }
-
-    private static String truncateLogContent(String content) {
-        if (content == null || content.length() <= MAX_LOG_CONTENT_CHARS) return content;
-        return content.substring(0, MAX_LOG_CONTENT_CHARS)
-                + "\n... truncated, totalChars=" + content.length();
     }
 
     private static boolean startsWithM3uHeader(String content) {
