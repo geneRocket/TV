@@ -10,6 +10,41 @@ public class ScopedPersistenceTest {
     private HistoryStorage storage(MemoryPersistence db,List<Runnable> writes,AtomicInteger changes) {
         return new HistoryStorage(()->db.history,key->{},changes::incrementAndGet,writes::add,writes::add,()->5000L,value->value);
     }
+    private History mergeProgress(String targetLabel, String sourceLabel) {
+        HistoryStorage storage = storage(new MemoryPersistence(), new ArrayList<>(), new AtomicInteger());
+        History target = MemoryPersistence.entry(1, "movie", 1000);
+        History source = MemoryPersistence.entry(2, "movie", 42000);
+        target.setVodRemarks(targetLabel);
+        source.setVodRemarks(sourceLabel);
+        target.setEpisodeUrl("site-a");
+        source.setEpisodeUrl("site-b");
+        source.setCreateTime(200);
+        storage.save(source);
+        storage.update(target, new PersistenceScope(1, Arrays.asList(1, 2)));
+        return storage.find(target.getKey(), 1);
+    }
+
+    @Test public void equivalentEpisodeLabelsShareProgressWithoutReplacingTheTargetRoute() {
+        for (String label : Arrays.asList("第十二集", "EP12", "12", "０１２", "S01E12")) {
+            History merged = mergeProgress("第12集", label);
+            assertEquals(label, 42000, merged.getPosition());
+            assertEquals("第12集", merged.getVodRemarks());
+            assertEquals("site-a", merged.getEpisodeUrl());
+            assertEquals(label, 42000, mergeProgress(label, "第12集").getPosition());
+        }
+        assertEquals(42000, mergeProgress("2025-02-03", "20250203").getPosition());
+    }
+
+    @Test public void progressDoesNotCrossEpisodeBoundaries() {
+        for (String[] labels : new String[][] {
+                {"第12集", "第112集"}, {"S01E12", "S02E12"}, {"第12集上", "第12集下"},
+                {"第12集", "第12集预告"}, {"2025-02-03", "2025-02-04"},
+                {"第12集", ""}, {"", ""}
+        }) {
+            assertEquals(Arrays.toString(labels), 1000, mergeProgress(labels[0], labels[1]).getPosition());
+        }
+    }
+
     @Test public void capturedRepositoryDoesNotFollowLaterConfigurationSelection() {
         MemoryPersistence db=new MemoryPersistence(); List<Runnable> writes=new ArrayList<>();
         HistoryStorage storage=storage(db,writes,new AtomicInteger());

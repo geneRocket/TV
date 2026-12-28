@@ -1,5 +1,6 @@
 package com.fongmi.android.tv.repository;
 
+import com.fongmi.android.tv.utils.EpisodeMatcher;
 import com.fongmi.android.tv.utils.TextValues;
 
 import java.util.ArrayList;
@@ -259,7 +260,7 @@ public final class HistoryStorage {
     private static boolean sameEpisode(History a, History b) {
         String left = a.getVodRemarks().trim();
         String right = b.getVodRemarks().trim();
-        if (!left.isEmpty() || !right.isEmpty()) return !left.isEmpty() && left.equals(right);
+        if (!left.isEmpty() || !right.isEmpty()) return EpisodeMatcher.sameEpisode(left, right);
         return !a.getEpisodeUrl().isEmpty() && a.getEpisodeUrl().equals(b.getEpisodeUrl());
     }
 

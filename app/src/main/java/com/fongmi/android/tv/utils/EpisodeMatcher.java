@@ -32,6 +32,14 @@ public final class EpisodeMatcher {
     private EpisodeMatcher() {
     }
 
+    /** History has no preferred lookup direction. A one-way fallback is not enough to merge progress. */
+    public static boolean sameEpisode(String left, String right) {
+        if (left == null || right == null || left.isEmpty() || right.isEmpty()) return false;
+        if (left.equals(right)) return true;
+        return find(Collections.singletonList(left), right, true, -1) == 0
+                && find(Collections.singletonList(right), left, true, -1) == 0;
+    }
+
     public static int find(List<String> names, String target, boolean strict, int position) {
         if (names == null || names.isEmpty()) return -1;
         String normalizedTarget = normalize(target);
