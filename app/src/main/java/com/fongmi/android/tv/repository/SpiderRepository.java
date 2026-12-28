@@ -162,7 +162,7 @@ public class SpiderRepository {
             }
             result.setUrl(url);
             if (result.getFlag().isEmpty()) result.setFlag(flag);
-            result.setHeader(site.getHeader());
+            result.applyHeaderDefaults(site.getHeader());
             if (result.getPlayUrl().isEmpty()) result.setPlayUrl(site.getPlayUrl());
             result.setKey(key);
             result.setUrl(UrlUtil.normalize((download ? Source.get().fetchForDownload(result) : Source.get().fetch(result)), site.getApi()));
@@ -176,7 +176,7 @@ public class SpiderRepository {
         SpiderDebug.log(content);
         Result result = Result.fromJson(content);
         if (result.getFlag().isEmpty()) result.setFlag(flag);
-        result.setHeader(site.getHeader());
+        result.applyHeaderDefaults(site.getHeader());
         result.getUrl().normalize(site.getApi());
         if (site.getApi().startsWith("csp_")) {
             result.getUrl().getValues().forEach(value -> value.setV(JarProxyRoute.bind(value.getV(), site.getJar())));

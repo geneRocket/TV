@@ -30,7 +30,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -38,6 +37,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import okhttp3.HttpUrl;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 import okhttp3.Call;
@@ -160,16 +160,18 @@ public class ParseJob implements ParseCallback {
     }
 
     private void jsonParse(Parse item, String webUrl, boolean error) throws Exception {
-        String body = requestString(item.getUrl() + webUrl, item.getHeaders());
+        Map<String, String> common = item == parse ? null : parse.getHeaders();
+        Map<String, String> candidate = common == null ? item.getHeaders() : parallelRequestHeaders(common, item.getHeaders());
+        String body = requestString(item.getUrl() + webUrl, candidate);
         if (TextUtils.isEmpty(body)) {
             if (error) onParseError();
             return;
         }
         JsonObject object = Json.parse(body).getAsJsonObject();
         String url = Json.safeString(object, "url");
-        JsonObject data = object.getAsJsonObject("data");
-        if (url.isEmpty()) url = Json.safeString(data, "url");
-        checkResult(responseHeaders(object, parse.getHeaders()), url, item.getName(), error);
+        if (url.isEmpty()) url = Json.safeString(Json.safeObject(object.get("data")), "url");
+        Map<String, String> defaults = candidateHeaders(common, candidate, item.getUrl(), url);
+        checkResult(responseHeaders(object, defaults), url, item.getName(), error);
     }
 
     private String requestString(String url, Map<String, String> headers) throws Exception {
@@ -247,12 +249,12 @@ public class ParseJob implements ParseCallback {
 
     private void checkResult(Result result) {
         result.setUrl(JarProxyRoute.bind(result.getUrl().v(), parserJar));
-        result.setHeader(App.gson().toJsonTree(mergeHeaders(parse.getHeaders(), result.getHeaders())));
+        Map<String, String> headers = mergeHeaders(parse.getHeaders(), result.getHeaders());
         if (result.getUrl().isEmpty()) onParseError();
         else if (result.getParse() == 1) {
             extendWebTimeout();
-            startWeb(result.getHeaders(), UrlUtil.convert(result.getUrl().v()));
-        } else onParseSuccess(result.getHeaders(), result.getUrl().v(), result.getJxFrom());
+            startWeb(headers, UrlUtil.convert(result.getUrl().v()));
+        } else onParseSuccess(headers, result.getUrl().v(), result.getJxFrom());
     }
 
     private void extendWebTimeout() {
@@ -268,7 +270,13 @@ public class ParseJob implements ParseCallback {
 
     private void startWeb(List<Parse> items, String webUrl) {
         StringBuilder sb = new StringBuilder();
-        for (Parse item : items) sb.append(item.getUrl()).append(";");
+        // A shared iframe page cannot attach different request headers to each parser.
+        for (Parse item : items) {
+            Map<String, String> headers = item.getHeaders();
+            if (headers.isEmpty()) sb.append(item.getUrl()).append(";");
+            else startWeb("", item.getName(), parallelRequestHeaders(parse.getHeaders(), headers), item.getUrl() + webUrl, item.getClick());
+        }
+        if (sb.length() == 0) return;
         String jxs = encode(Util.substring(sb.toString()));
         String url = encode(webUrl);
         startWeb(new HashMap<>(), Server.get().getAddress("/parse?jxs=" + jxs + "&url=" + url));
@@ -293,30 +301,68 @@ public class ParseJob implements ParseCallback {
 
     private void startWeb(String key, String from, Map<String, String> headers, String url, String click) {
         App.post(() -> {
-            if (stopped) return;
-            webViews.add(CustomWebView.create(App.get()).start(key, from, headers, url, click, this, !url.contains("player/?url=")));
+            if (stopped || completed.get()) return;
+            boolean parallel = parse.getType() == 4;
+            ParseCallback scoped = new ParseCallback() {
+                @Override public void onParseSuccess(Map<String, String> detected, String mediaUrl, String source) {
+                    Map<String, String> common = parallel ? parse.getHeaders() : null;
+                    Map<String, String> defaults = candidateHeaders(common, headers, url, mediaUrl);
+                    ParseJob.this.onParseSuccess(mergeHeaders(defaults, detected), mediaUrl, source);
+                }
+
+                @Override public void onParseError() {
+                    // Other candidates may still succeed before the job's shared timeout.
+                    if (!parallel) ParseJob.this.onParseError();
+                }
+            };
+            webViews.add(CustomWebView.create(App.get()).start(key, from, headers, url, click, scoped, !url.contains("player/?url=")));
         });
     }
 
-    static Map<String, String> responseHeaders(JsonObject object, Map<String, String> configured) {
-        Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        putHeaders(headers, configured);
-        if (object.has("header") && object.get("header").isJsonObject()) putHeaders(headers, Json.toMap(object.get("header")));
-        JsonObject data = object.has("data") && object.get("data").isJsonObject() ? object.getAsJsonObject("data") : null;
-        if (data != null && data.has("header") && data.get("header").isJsonObject()) putHeaders(headers, Json.toMap(data.get("header")));
-        for (Map.Entry<String, JsonElement> entry : object.entrySet()) if (!entry.getValue().isJsonNull() && (entry.getKey().equalsIgnoreCase(HttpHeaders.USER_AGENT) || entry.getKey().equalsIgnoreCase(HttpHeaders.REFERER) || entry.getKey().equalsIgnoreCase("ua"))) headers.put(UrlUtil.fixHeader(entry.getKey()), entry.getValue().getAsString());
-        return headers;
+    static Map<String, String> parallelRequestHeaders(Map<String, String> common, Map<String, String> candidate) {
+        // Only share browser defaults with competing endpoints, never cookies or private tokens.
+        Map<String, String> browser = new HashMap<>();
+        for (Map.Entry<String, String> entry : common.entrySet()) {
+            String name = entry.getKey();
+            if (HttpHeaders.USER_AGENT.equalsIgnoreCase(name) || HttpHeaders.REFERER.equalsIgnoreCase(name)
+                    || HttpHeaders.ORIGIN.equalsIgnoreCase(name)) browser.put(name, entry.getValue());
+        }
+        return mergeHeaders(browser, candidate);
     }
 
-    private static void putHeaders(Map<String, String> target, Map<String, String> source) {
-        for (Map.Entry<String, String> entry : source.entrySet()) target.put(UrlUtil.fixHeader(entry.getKey()), entry.getValue());
+    static Map<String, String> candidateHeaders(Map<String, String> common, Map<String, String> candidate,
+                                                String parserUrl, String mediaUrl) {
+        Map<String, String> defaults = mergeHeaders(common, candidate);
+        // Credentials used to access the parser are not credentials for another origin.
+        // Explicit media response headers are applied after this step.
+        HttpUrl parser = HttpUrl.parse(parserUrl);
+        HttpUrl media = HttpUrl.parse(mediaUrl);
+        if (parser == null || media == null || !parser.scheme().equals(media.scheme())
+                || !parser.host().equals(media.host()) || parser.port() != media.port()) {
+            defaults.remove(HttpHeaders.AUTHORIZATION);
+            defaults.remove(HttpHeaders.COOKIE);
+            defaults.remove(HttpHeaders.PROXY_AUTHORIZATION);
+        }
+        return defaults;
+    }
+
+    static Map<String, String> responseHeaders(JsonObject object, Map<String, String> configured) {
+        Map<String, String> headers = mergeHeaders(configured, Json.toMap(object.get("header")));
+        JsonObject data = Json.safeObject(object.get("data"));
+        PlaybackHeaders.putHeaders(headers, Json.toMap(data.get("header")));
+        for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+            if (!entry.getValue().isJsonPrimitive()) continue;
+            String name = entry.getKey();
+            if ("ua".equalsIgnoreCase(name)) name = HttpHeaders.USER_AGENT;
+            if (HttpHeaders.USER_AGENT.equalsIgnoreCase(name) || HttpHeaders.REFERER.equalsIgnoreCase(name)) {
+                headers.put(UrlUtil.fixHeader(name), entry.getValue().getAsString());
+            }
+        }
+        return headers;
     }
 
     static Map<String, String> mergeHeaders(Map<String, String> configured, Map<String, String> source) {
-        Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        for (Map.Entry<String, String> entry : configured.entrySet()) headers.put(UrlUtil.fixHeader(entry.getKey()), entry.getValue());
-        for (Map.Entry<String, String> entry : source.entrySet()) headers.put(UrlUtil.fixHeader(entry.getKey()), entry.getValue());
-        return headers;
+        return PlaybackHeaders.merge(configured, source);
     }
 
     @Override

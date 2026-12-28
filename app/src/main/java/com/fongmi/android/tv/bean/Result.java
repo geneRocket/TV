@@ -11,6 +11,7 @@ import com.fongmi.android.tv.gson.ExtAdapter;
 import com.fongmi.android.tv.gson.FilterAdapter;
 import com.fongmi.android.tv.gson.MsgAdapter;
 import com.fongmi.android.tv.gson.UrlAdapter;
+import com.fongmi.android.tv.player.PlaybackHeaders;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.github.catvod.utils.Json;
 import com.github.catvod.utils.Trans;
@@ -240,6 +241,11 @@ public class Result implements Parcelable {
         if (getHeader() == null) this.header = header;
     }
 
+    public void applyHeaderDefaults(JsonElement defaults) {
+        if (defaults == null || defaults.isJsonNull()) return;
+        header = Json.toObject(PlaybackHeaders.merge(Json.toMap(defaults), Json.toMap(header)));
+    }
+
     public String getPlayUrl() {
         return TextUtils.isEmpty(playUrl) ? "" : playUrl;
     }
@@ -416,15 +422,7 @@ public class Result implements Parcelable {
     }
 
     public Map<String, String> getHeaders() {
-        Map<String, String> headers = fixHeaders(Json.toMap(getHeader()));
-        headers.putAll(UrlUtil.getTagHeaders(getPlayUrl() + getUrl().v()));
-        return headers;
-    }
-
-    private Map<String, String> fixHeaders(Map<String, String> headers) {
-        Map<String, String> result = new LinkedHashMap<>();
-        for (Map.Entry<String, String> entry : headers.entrySet()) result.put(UrlUtil.fixHeader(entry.getKey()), entry.getValue());
-        return result;
+        return PlaybackHeaders.merge(Json.toMap(getHeader()), UrlUtil.getTagHeaders(getPlayUrl() + getUrl().v()));
     }
 
     public Style getStyle(Style style) {

@@ -12,11 +12,23 @@ public final class PlaybackHeaders {
 
     private PlaybackHeaders() {}
 
-    static Map<String, String> mergeInlineHeaders(Map<String, String> headers, String url) {
+    public static Map<String, String> merge(Map<String, String> defaults, Map<String, String> overrides) {
         Map<String, String> result = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        if (headers != null) result.putAll(headers);
-        result.putAll(UrlUtil.getTagHeaders(url));
+        putHeaders(result, defaults);
+        putHeaders(result, overrides);
         return result;
+    }
+
+    static void putHeaders(Map<String, String> target, Map<String, String> source) {
+        if (source == null) return;
+        for (Map.Entry<String, String> entry : source.entrySet()) {
+            String name = entry.getKey();
+            target.put("ua".equalsIgnoreCase(name) ? HttpHeaders.USER_AGENT : UrlUtil.fixHeader(name), entry.getValue());
+        }
+    }
+
+    static Map<String, String> mergeInlineHeaders(Map<String, String> headers, String url) {
+        return merge(headers, UrlUtil.getTagHeaders(url));
     }
 
     public static Map<String, String> applyUserAgent(Map<String, String> headers) {
