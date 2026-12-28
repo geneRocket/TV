@@ -5,6 +5,7 @@ import com.fongmi.android.tv.utils.TextValues;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -170,21 +171,13 @@ public final class HistoryStorage {
     }
 
     private List<History> aggregateByName(List<History> items) {
-        // withCached already sorts newest first. Use the same work boundaries
-        // as deletion so a hidden remake cannot replace a deleted card.
-        Map<String, List<History>> grouped = new LinkedHashMap<>();
+        // withCached sorts newest first. Duration only matters for progress and deletion.
+        Set<String> seen = new HashSet<>();
         List<History> visible = new ArrayList<>();
         for (History item : items) {
             if (item == null) continue;
             String name = normalizedName(item.getVodName());
-            if (TextValues.isEmpty(name)) {
-                visible.add(item);
-                continue;
-            }
-            List<History> versions = grouped.computeIfAbsent(name, ignored -> new ArrayList<>());
-            if (versions.stream().anyMatch(other -> sameWork(other, item))) continue;
-            versions.add(item);
-            visible.add(item);
+            if (TextValues.isEmpty(name) || seen.add(name)) visible.add(item);
         }
         return visible;
     }

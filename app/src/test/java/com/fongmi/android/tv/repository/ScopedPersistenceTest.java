@@ -133,6 +133,7 @@ public class ScopedPersistenceTest {
         History first = MemoryPersistence.entry(10, "film-1933", 120000);
         first.setVodName("King Kong");
         first.setDuration(100 * 60000L);
+        first.setCreateTime(200L);
         History second = MemoryPersistence.entry(20, "film-2005", 180000);
         second.setVodName("King Kong");
         second.setDuration(187 * 60000L);
@@ -140,7 +141,9 @@ public class ScopedPersistenceTest {
         storage.save(second);
 
         PersistenceScope scope = new PersistenceScope(10, Arrays.asList(10, 20));
-        assertEquals(2, storage.getLoaded(scope).size());
+        List<History> visible = storage.getLoaded(scope);
+        assertEquals(1, visible.size());
+        assertEquals(first.getKey(), visible.get(0).getKey());
         storage.delete(first, scope);
 
         assertNull(db.history.find(10, first.getKey()));
@@ -165,9 +168,11 @@ public class ScopedPersistenceTest {
         HistoryStorage storage = storage(db, new ArrayList<>(), new AtomicInteger());
         History older = MemoryPersistence.entry(10, "siteA", 120000);
         older.setVodName("斗破苍穹");
+        older.setDuration(45 * 60000L);
         older.setCreateTime(1000L);
         History newer = MemoryPersistence.entry(10, "siteB", 240000);
         newer.setVodName("斗破苍穹 4K 蓝光");
+        newer.setDuration(38 * 60000L);
         newer.setCreateTime(2000L);
         History other = MemoryPersistence.entry(10, "siteC", 60000);
         other.setVodName("凡人修仙传");
