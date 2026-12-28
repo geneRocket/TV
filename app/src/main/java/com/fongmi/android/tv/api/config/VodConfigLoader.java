@@ -39,12 +39,12 @@ final class VodConfigLoader {
         }
     }
 
-    Result loadResult(Config item) {
+    Result loadResult(Config item, boolean allowCacheFallback) {
         try {
             return Result.success(item, loadObject(item.getUrl(), 0), true);
         } catch (Throwable e) {
             ConfigLoadTask.check();
-            Result cached = readCachedConfig(item);
+            Result cached = allowCacheFallback ? readCachedConfig(item) : null;
             if (cached != null) return cached;
             return Result.error(item, e);
         }

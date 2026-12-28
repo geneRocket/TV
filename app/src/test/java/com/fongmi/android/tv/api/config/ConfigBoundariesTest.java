@@ -25,14 +25,14 @@ public class ConfigBoundariesTest {
         VodConfig previous=VodConfig.get();
         Config config=config(7,"one"); config.setJson("{\"sites\":[]}");
         VodConfigLoader loader=new VodConfigLoader(url->{ throw new IllegalStateException("offline"); });
-        VodConfigLoader.Result result=loader.loadResult(config);
+        VodConfigLoader.Result result=loader.loadResult(config, true);
         assertNull(result.error); assertFalse(result.cacheable); assertTrue(result.object.has("sites"));
         assertSame(previous,VodConfig.get());
     }
     @Test public void invalidRemoteAndCachePayloadCannotBecomeAReadyRuntime() {
         Config config=config(7,"one"); config.setJson("{\"sites\":{}}");
         VodConfigLoader loader=new VodConfigLoader(url->"{\"msg\":\"denied\"}");
-        VodConfig previous=VodConfig.get(); VodConfigLoader.Result result=loader.loadResult(config);
+        VodConfig previous=VodConfig.get(); VodConfigLoader.Result result=loader.loadResult(config, true);
         assertNotNull(result.error); assertNull(result.object); assertSame(previous,VodConfig.get());
     }
     @Test public void depotTriesNextSourceAndPreservesSuccessfulDocument() throws Throwable {

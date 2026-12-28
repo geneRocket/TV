@@ -280,7 +280,7 @@ public class VodConfig {
         JsonObject merged = new JsonObject();
         Throwable error = null;
         int success = 0;
-        for (VodConfigLoader.Result result : loadConfigResults(selectedConfigs, cache)) {
+        for (VodConfigLoader.Result result : loadConfigResults(selectedConfigs, cache && Setting.isConfigCacheEnabled())) {
             try {
                 if (result.error != null) throw result.error;
                 if (result.cacheable) cacheConfig(result.config, result.object);
@@ -395,7 +395,9 @@ public class VodConfig {
 
     private VodConfigLoader.Result readCachedConfig(Config item) { return documents.readCachedConfig(item); }
 
-    private VodConfigLoader.Result loadConfigResult(Config item) { return documents.loadResult(item); }
+    private VodConfigLoader.Result loadConfigResult(Config item) {
+        return documents.loadResult(item, Setting.isConfigCacheEnabled());
+    }
 
     private List<Config> getUniqueConfigs(List<Config> configs) { return documents.getUniqueConfigs(configs); }
 
@@ -436,6 +438,7 @@ public class VodConfig {
     }
 
     private boolean hasUsableCachedConfig(Config item) {
+        if (!Setting.isConfigCacheEnabled()) return false;
         if (TextValues.isEmpty(item.getJson())) return false;
         try {
             ConfigPayloadValidator.cachedVod(Json.parse(item.getJson()).getAsJsonObject());

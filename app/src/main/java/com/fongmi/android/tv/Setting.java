@@ -69,6 +69,10 @@ public class Setting {
         return getOption("config_cache", 0, 3);
     }
 
+    public static boolean isConfigCacheEnabled() {
+        return getConfigCache() > 0;
+    }
+
     public static void putConfigCache(int value) {
         getEditor().putInt("config_cache", value).apply();
     }

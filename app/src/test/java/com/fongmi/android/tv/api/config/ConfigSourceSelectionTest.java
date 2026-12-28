@@ -17,10 +17,20 @@ public class ConfigSourceSelectionTest {
         return item.url(url);
     }
 
+    @Test public void disabledCacheDoesNotHideNetworkFailures() {
+        Config item = source(7, "one").json("{'sites':[{'key':'saved'}],'lives':[{'name':'TV'}]}");
+        VodConfigLoader vod = new VodConfigLoader(url -> { throw new java.io.IOException(); });
+        LiveConfigLoader live = new LiveConfigLoader(url -> { throw new java.io.IOException(); }, depot -> {}, null);
+        assertNotNull(vod.loadResult(item, false).error);
+        assertNotNull(live.loadResult(item, false).error);
+        assertNull(vod.loadResult(item, true).error);
+        assertNull(live.loadResult(item, true).error);
+    }
+
     @Test public void unusableRemoteSitesFallBackToCacheWithoutWritingThemBack() {
         Config item = source(7, "one").json("{\"sites\":[{\"key\":\"cached\"}]}");
         VodConfigLoader loader = new VodConfigLoader(url -> "{\"sites\":[{}, {\"key\":\" \"}]}");
-        VodConfigLoader.Result result = loader.loadResult(item);
+        VodConfigLoader.Result result = loader.loadResult(item, true);
         assertNull(result.error);
         assertFalse(result.cacheable);
         assertEquals("cached", result.object.getAsJsonArray("sites").get(0).getAsJsonObject().get("key").getAsString());
@@ -36,7 +46,7 @@ public class ConfigSourceSelectionTest {
         assertEquals(Arrays.asList(first, second), unique);
         assertEquals(unique, new LiveConfigLoader().getUniqueConfigs(input));
         JsonObject merged = new JsonObject();
-        for (Config item : unique) ConfigMerger.vod(merged, loader.loadResult(item).object, item);
+        for (Config item : unique) ConfigMerger.vod(merged, loader.loadResult(item, true).object, item);
         assertEquals(2, merged.getAsJsonArray("sites").size());
         assertEquals("7@shared", merged.getAsJsonArray("sites").get(0).getAsJsonObject().get("key").getAsString());
         assertEquals("8@shared", merged.getAsJsonArray("sites").get(1).getAsJsonObject().get("key").getAsString());
@@ -47,7 +57,7 @@ public class ConfigSourceSelectionTest {
         VodConfigLoader loader = new VodConfigLoader(url ->
                 "{'lives':[{'name':'outer'}],'video':{'sites':[{'key':'a'}],'ads':['ad.test'],"
                 + "'parses':[{'name':'parse'}],'lives':[{'name':'inner'}]}}");
-        JsonObject input = loader.loadResult(item).object;
+        JsonObject input = loader.loadResult(item, true).object;
         JsonObject single = ConfigMerger.unwrap(input);
         JsonObject merged = new JsonObject();
         ConfigMerger.vod(merged, input, item);
@@ -58,7 +68,7 @@ public class ConfigSourceSelectionTest {
 
     @Test public void invalidApiCannotReplaceWorkingCache() {
         Config item = source(7, "one").json("{'sites':[{'key':'saved'}]}");
-        VodConfigLoader.Result result = new VodConfigLoader(url -> "{'sites':[{'key':'bad','api':{}}]}").loadResult(item);
+        VodConfigLoader.Result result = new VodConfigLoader(url -> "{'sites':[{'key':'bad','api':{}}]}").loadResult(item, true);
         assertFalse(result.cacheable);
         assertEquals("saved", result.object.getAsJsonArray("sites").get(0).getAsJsonObject().get("key").getAsString());
     }
@@ -80,7 +90,7 @@ public class ConfigSourceSelectionTest {
     @Test public void invalidInheritedDefaultsFallBackBeforePublishingWrappedConfig() {
         Config item = source(1, "one").json("{\"sites\":[{\"key\":\"cached\"}]}");
         VodConfigLoader loader = new VodConfigLoader(url -> "{\"headers\":{},\"video\":{\"sites\":[]}}");
-        VodConfigLoader.Result result = loader.loadResult(item);
+        VodConfigLoader.Result result = loader.loadResult(item, true);
         assertFalse(result.cacheable);
         assertEquals("cached", result.object.getAsJsonArray("sites").get(0).getAsJsonObject().get("key").getAsString());
         ConfigPayloadValidator.vod(com.google.gson.JsonParser.parseString(
@@ -93,7 +103,7 @@ public class ConfigSourceSelectionTest {
             Config item = source(i, "source" + i);
             VodConfigLoader loader = new VodConfigLoader(url -> "{\"spider\":\"" + url
                     + "\",\"video\":{\"lives\":[{\"name\":\"TV\",\"api\":\"csp_Test\"}]}}");
-            ConfigMerger.vod(merged, loader.loadResult(item).object, item);
+            ConfigMerger.vod(merged, loader.loadResult(item, true).object, item);
         }
         assertEquals(2, merged.getAsJsonArray("lives").size());
         assertEquals("source2", merged.getAsJsonArray("lives").get(1).getAsJsonObject().get("jar").getAsString());

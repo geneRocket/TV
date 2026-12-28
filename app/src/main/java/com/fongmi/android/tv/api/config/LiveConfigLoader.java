@@ -39,7 +39,7 @@ final class LiveConfigLoader {
         this.register = register;
         this.validatePlaylist = validatePlaylist == null ? this::validateText : validatePlaylist;
     }
-    Result loadResult(Config item) {
+    Result loadResult(Config item, boolean allowCacheFallback) {
         try {
             Payload payload = resolvePayload(item.getUrl(), reader.read(item.getUrl()), 0);
             if (payload.object == null) {
@@ -52,7 +52,7 @@ final class LiveConfigLoader {
             return Result.json(item, payload.object, true);
         } catch (Throwable e) {
             ConfigLoadTask.check();
-            Result cached = readCachedConfig(item);
+            Result cached = allowCacheFallback ? readCachedConfig(item) : null;
             if (cached != null) return cached;
             return Result.error(item, e);
         }

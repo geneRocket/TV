@@ -241,7 +241,7 @@ public class LiveConfig {
         JsonObject merged = new JsonObject();
         Throwable error = null;
         int success = 0;
-        for (LiveConfigLoader.Result result : loadConfigResults(selectedConfigs, cache)) {
+        for (LiveConfigLoader.Result result : loadConfigResults(selectedConfigs, cache && Setting.isConfigCacheEnabled())) {
             try {
                 if (result.error != null) throw result.error;
                 if (result.live != null) {
@@ -311,6 +311,7 @@ public class LiveConfig {
     }
 
     private boolean hasUsableCachedConfig(Config item) {
+        if (!Setting.isConfigCacheEnabled()) return false;
         if (TextUtils.isEmpty(item.getJson())) return false;
         try {
             if (Json.invalid(item.getJson())) validateText(item.getUrl(), item.getJson());
@@ -417,7 +418,9 @@ public class LiveConfig {
 
     private LiveConfigLoader.Result readCachedConfig(Config item) { return documents.readCachedConfig(item); }
 
-    private LiveConfigLoader.Result loadConfigResult(Config item) { return documents.loadResult(item); }
+    private LiveConfigLoader.Result loadConfigResult(Config item) {
+        return documents.loadResult(item, Setting.isConfigCacheEnabled());
+    }
 
     private List<Config> getUniqueConfigs(List<Config> configs) { return documents.getUniqueConfigs(configs); }
 
