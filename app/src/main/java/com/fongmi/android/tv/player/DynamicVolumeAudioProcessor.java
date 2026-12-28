@@ -107,7 +107,8 @@ public class DynamicVolumeAudioProcessor extends BaseAudioProcessor {
         final int end = position + ((limit - position) / 2) * 2;
         // Preserve the original PCM bytes when no attenuation is needed.
         if (gain == 1D && inputBuffer.order() == outputBuffer.order()) {
-            outputBuffer.put(inputBuffer);
+            // Media3 may use the same EMPTY_BUFFER for input and output before the first sample.
+            if (inputBuffer.hasRemaining()) outputBuffer.put(inputBuffer);
             outputBuffer.flip();
             return;
         }

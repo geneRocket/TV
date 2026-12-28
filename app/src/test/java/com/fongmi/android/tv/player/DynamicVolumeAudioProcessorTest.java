@@ -12,6 +12,13 @@ public class DynamicVolumeAudioProcessorTest {
         return ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder());
     }
 
+    @Test public void unityGainAcceptsMedia3SharedEmptyBuffer() {
+        ByteBuffer empty = androidx.media3.common.audio.AudioProcessor.EMPTY_BUFFER;
+        double gain = DynamicVolumeAudioProcessor.processPcm(empty, empty, 1, 32768, 1, 1);
+        assertEquals(1, gain, 0);
+        assertEquals(0, empty.remaining());
+    }
+
     @Test public void unityGainPreservesExtremesAndOnlyConsumesTheSelectedSlice() {
         ByteBuffer input = buffer(9);
         input.putShort((short) 42).putShort(Short.MIN_VALUE).putShort(Short.MAX_VALUE).put((byte) 7);
