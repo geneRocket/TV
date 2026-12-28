@@ -127,7 +127,7 @@ public class ScopedPersistenceTest {
         assertTrue(storage.get(10).isEmpty());
     }
 
-    @Test public void deletingHistoryKeepsADifferentWorkWithTheSameTitle() {
+    @Test public void deletingAHistoryCardRemovesEveryRowWithThatTitle() {
         MemoryPersistence db = new MemoryPersistence();
         HistoryStorage storage = storage(db, new ArrayList<>(), new AtomicInteger());
         History first = MemoryPersistence.entry(10, "film-1933", 120000);
@@ -147,7 +147,8 @@ public class ScopedPersistenceTest {
         storage.delete(first, scope);
 
         assertNull(db.history.find(10, first.getKey()));
-        assertEquals(180000L, db.history.find(20, second.getKey()).getPosition());
+        assertNull(db.history.find(20, second.getKey()));
+        assertEquals(0, storage.getLoaded(scope).size());
     }
 
     @Test public void historyListsBothWorksWithTheSameTitle() {

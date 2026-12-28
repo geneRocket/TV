@@ -391,13 +391,13 @@ public final class HistoryStorage {
     }
 
     /**
-     * The history list shows one card per title, so deleting it must also remove the rows other
-     * sources left for the same work. Otherwise an older row takes the card's place.
+     * The history list shows one card per title, so deleting it must remove every row with that
+     * title, whatever its duration. Otherwise a hidden row takes the card's place.
      */
     public History delete(History subject, PersistenceScope scope) {
         synchronized (WRITE_LOCK) {
             if (!TextValues.isEmpty(normalizedName(subject.getVodName()))) {
-                for (History item : find(subject, scope)) if (sameWork(subject, item)) deleteSelf(item, false);
+                for (History item : find(subject, scope)) deleteSelf(item, false);
             }
             deleteSelf(subject, false);
         }
