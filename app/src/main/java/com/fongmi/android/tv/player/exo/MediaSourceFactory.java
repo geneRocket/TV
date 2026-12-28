@@ -14,7 +14,9 @@ import androidx.media3.exoplayer.drm.DrmSessionManagerProvider;
 import androidx.media3.exoplayer.rtsp.RtspMediaSource;
 import androidx.media3.exoplayer.source.ConcatenatingMediaSource2;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.source.MaskingMediaSource;
 import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.exoplayer.source.WrappingMediaSource;
 import androidx.media3.exoplayer.source.MergingMediaSource;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
@@ -91,7 +93,19 @@ public class MediaSourceFactory implements MediaSource.Factory {
             return createConcatenatingMediaSource(mediaItem, headers);
         }
         if (isRtsp(mediaItem)) return createRtspMediaSource(mediaItem, headers);
-        return buildMediaSourceFactory(headers, authenticationOrigin(mediaItem)).createMediaSource(mediaItem);
+        return createSingleSource(mediaItem, headers);
+    }
+
+    private MediaSource createSingleSource(MediaItem item, Map<String, String> headers) {
+        HttpUrl origin = authenticationOrigin(item);
+        String scheme = item.localConfiguration == null ? null : item.localConfiguration.uri.getScheme();
+        if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+            HttpDataSource.Factory http = buildHttpDataSourceFactory(Setting.getHttp(), origin, requiresOkHttp());
+            if (!headers.isEmpty()) http.setDefaultRequestProperties(headers);
+            return new DetectingMediaSource(item, http, firstRead ->
+                    newMediaSourceFactory(new DefaultDataSource.Factory(App.get(), firstRead)));
+        }
+        return buildMediaSourceFactory(headers, origin).createMediaSource(item);
     }
 
     private Map<String, String> getHeaders(MediaItem mediaItem) {
@@ -107,7 +121,6 @@ public class MediaSourceFactory implements MediaSource.Factory {
 
     private MediaSource createConcatenatingMediaSource(MediaItem mediaItem, Map<String, String> headers) {
         ConcatenatingMediaSource2.Builder builder = new ConcatenatingMediaSource2.Builder();
-        MediaSource.Factory unscoped = buildMediaSourceFactory(headers, null);
         for (String split : mediaItem.mediaId.split("\\*\\*\\*")) {
             String[] info = split.split("\\|\\|\\|");
             if (info.length >= 2) {
@@ -117,15 +130,26 @@ public class MediaSourceFactory implements MediaSource.Factory {
                     if (isRtsp(child)) {
                         builder.add(createRtspMediaSource(child, headers), durationMs);
                     } else {
-                        HttpUrl origin = authenticationOrigin(child);
-                        MediaSource.Factory factory = origin == null ? unscoped : buildMediaSourceFactory(headers, origin);
-                        builder.add(factory.createMediaSource(child), durationMs);
+                        MediaSource source = createSingleSource(child, headers);
+                        builder.add(source instanceof DetectingMediaSource ? lazyPart(source) : source, durationMs);
                     }
                 } catch (Exception ignored) {
                 }
             }
         }
         return builder.build();
+    }
+
+    // ConcatenatingMediaSource2 prepares every child up front. Publish the placeholder
+    // immediately but open each signed URL only when its period is actually requested.
+    private static MediaSource lazyPart(MediaSource source) {
+        MaskingMediaSource lazy = new MaskingMediaSource(source, true);
+        return new WrappingMediaSource(lazy) {
+            @Override protected void prepareSourceInternal() {
+                super.prepareSourceInternal();
+                refreshSourceInfo(lazy.getTimeline());
+            }
+        };
     }
 
     private ExtractorsFactory getExtractorsFactory() {
@@ -175,7 +199,11 @@ public class MediaSourceFactory implements MediaSource.Factory {
                 && requiresOkHttp() == initialRequiresOkHttp) {
             return defaultMediaSourceFactory;
         }
-        MediaSource.Factory factory = new DefaultMediaSourceFactory(buildDataSourceFactory(headers, mediaUrl),
+        return newMediaSourceFactory(buildDataSourceFactory(headers, mediaUrl));
+    }
+
+    private MediaSource.Factory newMediaSourceFactory(DataSource.Factory dataSources) {
+        MediaSource.Factory factory = new DefaultMediaSourceFactory(dataSources,
                 getExtractorsFactory(), subtitleParserFactory);
         if (drmSessionManagerProvider != null) factory.setDrmSessionManagerProvider(drmSessionManagerProvider);
         if (loadErrorHandlingPolicy != null) factory.setLoadErrorHandlingPolicy(loadErrorHandlingPolicy);

@@ -296,7 +296,7 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
             throw HttpDataSourceException.createForIOException(
                     e, dataSpec, HttpDataSourceException.TYPE_OPEN);
         } finally {
-            if (activeCall == call) activeCall = null;
+            if (activeCall == call && !(dataSpec.customData instanceof DetectingMediaSource.Probe)) activeCall = null;
         }
 
         int responseCode = response.code();
@@ -343,7 +343,13 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         if (responseCode == 200 && shouldFilterM3u8(dataSpec, contentType, finalUrl)) {
             byte[] bodyBytes;
             try {
-                bodyBytes = readM3u8ForFilter(castNonNull(responseByteStream));
+                // A probe can also open an arbitrarily large progressive file with a misleading URL.
+                if (dataSpec.customData instanceof DetectingMediaSource.Probe
+                        && !response.peekBody(10).string().trim().startsWith("#EXTM3U")) {
+                    bodyBytes = null;
+                } else {
+                    bodyBytes = readM3u8ForFilter(castNonNull(responseByteStream));
+                }
             } catch (IOException e) {
                 closeConnectionQuietly();
                 throw HttpDataSourceException.createForIOException(
@@ -398,6 +404,7 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         if (!Setting.isRemoveAd()) return false;
         if (dataSpec.position != 0) return false;
         if (dataSpec.length != C.LENGTH_UNSET) return false;
+        if (dataSpec.customData instanceof DetectingMediaSource.Probe) return true;
         if (M3u8AdFilter.isLikelyM3u8(contentType, finalUrl)) return true;
         // Playlist loads allow gzip and media segments do not. This catches extensionless
         // playlists served with a generic type; the filter leaves non-playlists untouched.
@@ -434,11 +441,16 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         }
     }
 
+    void cancelRequest() {
+        Call call = activeCall;
+        if (call != null) call.cancel();
+    }
+
     @UnstableApi
     @Override
     public void close() {
-        Call call = activeCall;
-        if (call != null) call.cancel();
+        cancelRequest();
+        activeCall = null;
         if (connectionEstablished) {
             connectionEstablished = false;
             transferEnded();
