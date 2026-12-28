@@ -2931,6 +2931,11 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     @Override
     public void onKeyCenter() {
+        // The error overlay does not take focus, so the remote retries through OK.
+        if (isVisible(mBinding.widget.error)) {
+            mBinding.widget.error.performClick();
+            return;
+        }
         mPlaybackFlow.togglePlayback(play -> {
             if (play) showPlayingState();
             else showPausedState();
