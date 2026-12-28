@@ -2,9 +2,8 @@ package com.fongmi.android.tv.api;
 
 import android.util.Base64;
 
-import com.fongmi.android.tv.api.loader.JarCache;
-import com.fongmi.android.tv.utils.ThreadPools;
 import com.fongmi.android.tv.utils.UrlUtil;
+import com.github.catvod.net.ExtensionCache;
 import com.github.catvod.net.OkHttp;
 import com.github.catvod.utils.Asset;
 import com.github.catvod.utils.Json;
@@ -13,7 +12,6 @@ import com.github.catvod.utils.Util;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 
-import java.io.File;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Function;
@@ -75,21 +73,15 @@ public class Decoder {
 
     public static String getExt(String ext) {
         try {
+            ExtensionCache.register(ext.substring(4));
             return base64(getData(ext.substring(4)));
         } catch (Exception ignored) {
             return "";
         }
     }
 
-    public static File getSpider(String url) {
-        File file = Path.jar(url);
-        try {
-            String data = extract(getData(url.substring(4)));
-            if (!data.isEmpty()) JarCache.replace(file, Base64.decode(data, Base64.DEFAULT), "");
-        } catch (Exception error) {
-            ThreadPools.log(error, "Spider JAR decode failed.");
-        }
-        return file;
+    public static byte[] getSpiderBytes(String url) {
+        return Base64.decode(extract(getData(url.substring(4))), Base64.DEFAULT);
     }
 
     private static String getData(String url) {

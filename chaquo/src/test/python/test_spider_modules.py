@@ -48,6 +48,37 @@ class SpiderModuleTest(unittest.TestCase):
     def get(self, url, **kwargs):
         return types.SimpleNamespace(content=self.sources[url].encode(), headers={}, status_code=200)
 
+    def test_cached_spider_and_dependency_survive_runtime_cleanup(self):
+        url = "https://source.example/spider.py"
+        self.sources[url] = SCRIPT.format(marker="old")
+        self.sources["https://source.example/helper.py"] = "VALUE = 42"
+        with tempfile.TemporaryDirectory() as store, tempfile.TemporaryDirectory() as fresh:
+            first = self.app.spider(self.cache.name, url, "a", store, 60000)
+            self.assertEqual(42, self.app.load_dependency(first, "helper").VALUE)
+            self.app.destroy(first)
+            self.sources.clear()
+            second = self.app.spider(fresh, url, "a", store, 60000)
+            self.assertEqual("old", second.homeContent(False)["marker"])
+            self.assertEqual(42, self.app.load_dependency(second, "helper").VALUE)
+            self.app.destroy(second)
+            with self.assertRaises(KeyError):
+                self.app.spider(fresh, url, "a", store, 0)
+
+    def test_expired_script_updates_only_next_instance(self):
+        url = "https://source.example/spider.py"
+        self.sources[url] = SCRIPT.format(marker="old")
+        with tempfile.TemporaryDirectory() as store:
+            self.app.destroy(self.app.spider(self.cache.name, url, "", store, 60000))
+            self.sources[url] = SCRIPT.format(marker="new")
+            with patch.object(self.app, "refresh", side_effect=lambda path, update: update()):
+                with patch.object(self.app.time, "time", return_value=0):
+                    old = self.app.spider(self.cache.name, url, "", store, 60000)
+            new = self.app.spider(self.cache.name, url, "", store, 60000)
+            self.assertEqual("old", old.homeContent(False)["marker"])
+            self.assertEqual("new", new.homeContent(False)["marker"])
+            self.app.destroy(old)
+            self.app.destroy(new)
+
     def test_http_error_preserves_the_last_good_file(self):
         path = pathlib.Path(self.cache.name) / "cached.py"
         path.write_text("GOOD = True\n")

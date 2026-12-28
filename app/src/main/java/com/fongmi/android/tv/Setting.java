@@ -7,6 +7,7 @@ import android.provider.Settings;
 import com.fongmi.android.tv.player.DecodeMode;
 import com.fongmi.android.tv.player.PlayerType;
 import com.fongmi.android.tv.utils.LanguageUtil;
+import com.github.catvod.utils.InterfaceCache;
 import com.github.catvod.utils.Prefers;
 
 public class Setting {
@@ -66,7 +67,7 @@ public class Setting {
     }
 
     public static int getConfigCache() {
-        return getOption("config_cache", 0, 3);
+        return InterfaceCache.option();
     }
 
     public static boolean isConfigCacheEnabled() {

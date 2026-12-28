@@ -253,6 +253,7 @@ public class OkHttp {
                 .addInterceptor(policy.selector.scopeSystemAuthentication())
                 .addInterceptor(policy.requestInterceptor)
                 .addInterceptor(new AuthInterceptor())
+                .addInterceptor(new ExtensionCache())
                 .addNetworkInterceptor(policy.responseInterceptor)
                 .addInterceptor(proxyRetry)
                 .connectTimeout(TIMEOUT, TimeUnit.MILLISECONDS)

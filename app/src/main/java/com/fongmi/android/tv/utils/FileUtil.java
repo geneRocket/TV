@@ -8,7 +8,10 @@ import android.text.TextUtils;
 import androidx.core.content.FileProvider;
 
 import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.api.loader.BaseLoader;
 import com.fongmi.android.tv.impl.Callback;
+import com.github.catvod.net.ExtensionCache;
+import com.github.catvod.utils.InterfaceCache;
 import com.github.catvod.utils.Path;
 import com.github.catvod.net.HttpCallScope;
 
@@ -164,16 +167,31 @@ public class FileUtil {
         if (parent != null && !parent.exists() && !parent.mkdirs()) throw new IOException("Create parent folder failed: " + parent);
     }
 
+    public static void clearRuntimeCache(Callback callback) {
+        clearCache(callback, false);
+    }
+
     public static void clearCache(Callback callback) {
+        clearCache(callback, true);
+    }
+
+    private static void clearCache(Callback callback, boolean removeInterfaces) {
         App.execute(() -> {
-            com.fongmi.quickjs.utils.Module.clearCache(() -> Path.clear(Path.cache()));
+            BaseLoader.get().clear();
+            ExtensionCache.clear();
+            com.fongmi.quickjs.utils.Module.clearCache(() -> {
+                Path.clear(Path.cache());
+                if (removeInterfaces) synchronized (InterfaceCache.class) {
+                    Path.clear(InterfaceCache.root());
+                }
+            });
             if (callback != null) App.post(callback::success);
         });
     }
 
     public static void getCacheSize(Callback callback) {
         App.execute(() -> {
-            String result = byteCountToDisplaySize(getFolderSize(Path.cache()));
+            String result = byteCountToDisplaySize(getFolderSize(Path.cache()) + getFolderSize(InterfaceCache.root()));
             App.post(() -> callback.success(result));
         });
     }

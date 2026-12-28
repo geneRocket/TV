@@ -9,6 +9,7 @@ import com.fongmi.android.tv.utils.UrlUtil;
 import com.github.catvod.crawler.Spider;
 import com.github.catvod.crawler.SpiderNull;
 import com.github.catvod.net.OkHttp;
+import com.github.catvod.utils.InterfaceCache;
 import com.github.catvod.utils.Path;
 import com.github.catvod.utils.Util;
 
@@ -67,6 +68,14 @@ public class JarLoader {
     }
 
     public synchronized void clearSites() {
+        // Reopen refreshed archives on configuration reload. Keep the loader and
+        // proxy of any live spider still running against the previous archive.
+        for (String key : loaders.keySet()) {
+            if (locks.keySet().stream().anyMatch(id -> id.startsWith(key + "live:"))) continue;
+            loaders.remove(key);
+            methods.remove(key);
+            locks.remove(key);
+        }
         for (String lockKey : locks.keySet()) {
             if (lockKey.length() > 32 && lockKey.substring(32).startsWith("site:")) {
                 locks.remove(lockKey);
@@ -151,16 +160,39 @@ public class JarLoader {
         return null;
     }
 
-    private void download(String url, File file, String md5) {
+    private boolean download(String key, Object lock, String url, File file, String descriptor, boolean enabled) {
         try {
-            try (Response response = OkHttp.newCall(url).execute()) {
-                if (response.isSuccessful() && response.body() != null) {
-                    JarCache.replace(file, response.body().bytes(), md5);
+            String checksum = resolveChecksum(descriptor);
+            if (!descriptor.isEmpty() && checksum.isEmpty()) return false;
+            if (enabled && !checksum.isEmpty()) {
+                if (checksum.equalsIgnoreCase(Util.md5(file))) {
+                    file.setLastModified(System.currentTimeMillis());
+                    return true;
+                }
+                if (!file.exists() && ownsLock(key, lock) && JarCache.promote(Path.jar(url), file, checksum)) return true;
+            }
+            byte[] bytes;
+            if (url.startsWith("img+")) {
+                bytes = Decoder.getSpiderBytes(url);
+            } else {
+                try (Response response = OkHttp.newCall(url).execute()) {
+                    if (response.code() != 200 || response.body() == null) return false;
+                    bytes = response.body().bytes();
                 }
             }
+            synchronized (this) {
+                if (!ownsLock(key, lock) || Thread.currentThread().isInterrupted()) return false;
+                JarCache.replace(file, bytes, checksum);
+            }
+            return true;
         } catch (Exception error) {
             ThreadPools.log(error, "JAR download failed.");
+            return false;
         }
+    }
+
+    private String resolveChecksum(String descriptor) {
+        return sanitizeRemoteMd5(descriptor.startsWith("http") ? OkHttp.string(descriptor, 5000) : descriptor);
     }
 
     public void parseJar(String key, String jar) {
@@ -171,29 +203,27 @@ public class JarLoader {
         String jarUrl = texts[0];
         Object lock = lockFor(key);
 
-        File file = Path.jar(jarUrl);
-        if (md5Url.isEmpty() && file.isFile() && file.length() > 0) {
-            synchronized (lock) {
-                if (!ownsLock(key, lock) || loaders.containsKey(key)) return;
-                load(key, file, lock);
-                if (!loaders.containsKey(key)) return;
-            }
-            // Only the thread that installed the loader refreshes the shared archive.
-            if (jarUrl.startsWith("http")) ThreadPools.loader().execute(() -> {
-                if (ownsLock(key, lock)) download(jarUrl, file, "");
-            });
-            return;
-        }
-
         synchronized (lock) {
-            if (!ownsLock(key, lock)) return;
-            if (Thread.currentThread().isInterrupted() || loaders.containsKey(key)) return;
-            String md5 = sanitizeRemoteMd5(md5Url.startsWith("http") ? OkHttp.string(md5Url, 5000) : md5Url);
-            if (jarUrl.startsWith("http")) {
-                loadHttpJar(key, jarUrl, md5Url, md5, file, lock);
-            } else if (jarUrl.startsWith("img+") || jarUrl.startsWith("file")) {
-                File local = jarUrl.startsWith("img+") ? Decoder.getSpider(jarUrl) : Path.local(jarUrl);
-                if (md5Url.isEmpty() || (!md5.isEmpty() && Util.md5(local).equalsIgnoreCase(md5))) {
+            if (!ownsLock(key, lock) || Thread.currentThread().isInterrupted() || loaders.containsKey(key)) return;
+            if (jarUrl.startsWith("http") || jarUrl.startsWith("img+")) {
+                long ttl = InterfaceCache.ttl();
+                File file = Path.jar(md5Url.isEmpty() ? jarUrl : jarUrl + ";md5;" + md5Url);
+                boolean pinned = !md5Url.isEmpty() && !md5Url.startsWith("http");
+                boolean remote = jarUrl.startsWith("http") || jarUrl.startsWith("img+http");
+                if (remote && ttl > 0 && file.length() > 0 && (!pinned || md5Url.equalsIgnoreCase(Util.md5(file)))) {
+                    load(key, file, lock);
+                    if (!pinned && loaders.containsKey(key) && InterfaceCache.expired(file, ttl)) {
+                        ThreadPools.loader().execute(() -> {
+                            if (ownsLock(key, lock) && InterfaceCache.ttl() > 0) download(key, lock, jarUrl, file, md5Url, true);
+                        });
+                    }
+                } else if (download(key, lock, jarUrl, file, md5Url, remote && ttl > 0)) {
+                    load(key, file, lock);
+                }
+            } else if (jarUrl.startsWith("file")) {
+                File local = Path.local(jarUrl);
+                String md5 = resolveChecksum(md5Url);
+                if (md5Url.isEmpty() || (!md5.isEmpty() && md5.equalsIgnoreCase(Util.md5(local)))) {
                     load(key, local, lock);
                 }
             } else {
@@ -209,38 +239,6 @@ public class JarLoader {
         if (value == null) return "";
         String trimmed = value.trim();
         return trimmed.matches("(?i)[0-9a-f]{32}") ? trimmed : "";
-    }
-
-    private void loadHttpJar(String key, String url, String checksumUrl, String checksum, File unpinned, Object lock) {
-        if (checksumUrl.isEmpty()) {
-            download(url, unpinned, "");
-            load(key, unpinned, lock);
-            return;
-        }
-        File verified = Path.jar(url + ";md5;" + checksumUrl);
-        if (checksum.isEmpty()) {
-            // Only the cache for this descriptor was previously checked against its digest.
-            load(key, verified, lock);
-            return;
-        }
-        if (Util.md5(verified).equalsIgnoreCase(checksum)) {
-            load(key, verified, lock);
-            return;
-        }
-        // Reuse a matching legacy archive before waiting on the network.
-        if (Util.md5(unpinned).equalsIgnoreCase(checksum)) {
-            try {
-                if (JarCache.promote(unpinned, verified, checksum)) {
-                    load(key, verified, lock);
-                    return;
-                }
-            } catch (IOException error) {
-                ThreadPools.log(error, "Cannot promote verified JAR cache.");
-            }
-        }
-        if (!ownsLock(key, lock) || Thread.currentThread().isInterrupted()) return;
-        download(url, verified, checksum);
-        if (Util.md5(verified).equalsIgnoreCase(checksum)) load(key, verified, lock);
     }
 
     public DexClassLoader dex(String jar) {

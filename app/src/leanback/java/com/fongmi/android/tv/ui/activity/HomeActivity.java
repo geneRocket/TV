@@ -667,7 +667,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
 
     @Override
     public void onRefresh() {
-        FileUtil.clearCache(new Callback() {
+        FileUtil.clearRuntimeCache(new Callback() {
             @Override
             public void success() {
                 showHomeProgress();

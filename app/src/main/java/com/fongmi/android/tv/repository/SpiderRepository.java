@@ -17,6 +17,7 @@ import com.fongmi.android.tv.player.Source;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Sniffer;
 import com.fongmi.android.tv.utils.UrlUtil;
+import com.github.catvod.net.ExtensionCache;
 import com.github.catvod.crawler.Spider;
 import com.github.catvod.crawler.SpiderDebug;
 import com.github.catvod.net.OkHttp;
@@ -265,12 +266,12 @@ public class SpiderRepository {
 
     private String call(Site site, ArrayMap<String, String> params, java.util.function.Consumer<Call> callTracker) throws IOException {
         String endpoint = site.getExt();
-        String extend = endpoint.startsWith("http") ? site.cachedExtension() : endpoint;
-        if (extend == null) {
+        String extend = endpoint;
+        if (endpoint.startsWith("http")) {
+            ExtensionCache.register(endpoint);
             Call extCall = OkHttp.newCall(endpoint, site.getHeaders());
             try {
                 extend = call(extCall, callTracker);
-                site.cacheExtension(endpoint, extend);
             } catch (IOException error) {
                 if (extCall.isCanceled() || Thread.currentThread().isInterrupted()) throw error;
                 extend = "";

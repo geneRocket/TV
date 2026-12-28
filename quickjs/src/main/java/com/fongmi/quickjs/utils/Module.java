@@ -6,6 +6,7 @@ import com.fongmi.android.tv.utils.BoundedCache;
 import com.fongmi.android.tv.utils.RemoteContentValidator;
 import com.github.catvod.net.HttpCallScope;
 import com.github.catvod.net.OkHttp;
+import com.github.catvod.utils.InterfaceCache;
 import com.github.catvod.utils.Asset;
 import com.github.catvod.utils.Path;
 import com.github.catvod.utils.Util;
@@ -28,6 +29,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 
 import okhttp3.Call;
 import okhttp3.Headers;
@@ -49,6 +51,7 @@ public class Module {
     private final ExecutorService executor;
     private final Function<String, File> cacheFile;
     private final Function<String, Call> newCall;
+    private final LongSupplier ttl;
     private volatile boolean closed;
     private final ConcurrentHashMap<String, CompletableFuture<String>> downloads = new ConcurrentHashMap<>();
 
@@ -74,10 +77,15 @@ public class Module {
 
     public Module() {
         this(createExecutor(), url -> Path.js(Util.md5(url).concat(".js")),
-                url -> OkHttp.newCall(url, Headers.of(HttpHeaders.USER_AGENT, "Mozilla/5.0")));
+                url -> OkHttp.newCall(url, Headers.of(HttpHeaders.USER_AGENT, "Mozilla/5.0")), InterfaceCache::ttl);
     }
 
     Module(ExecutorService executor, Function<String, File> cacheFile, Function<String, Call> newCall) {
+        this(executor, cacheFile, newCall, () -> CACHE_TTL);
+    }
+
+    Module(ExecutorService executor, Function<String, File> cacheFile, Function<String, Call> newCall, LongSupplier ttl) {
+        this.ttl = ttl;
         this.cache = new BoundedCache<>(MODULE_CACHE_BYTES, value -> value.length() * Character.BYTES);
         this.attempts = new BoundedCache<>(ATTEMPT_CACHE_SIZE);
         this.refreshing = ConcurrentHashMap.newKeySet();
@@ -114,6 +122,7 @@ public class Module {
     }
 
     public String getCached(String name) {
+        if (isRemote(name) && ttl.getAsLong() == 0) return null;
         String content = cache.get(name);
         if (content != null && isRemote(name)) refresh(name);
         return content;
@@ -130,6 +139,7 @@ public class Module {
     }
 
     private String request(String url) {
+        if (ttl.getAsLong() == 0) return download(url);
         String cached = cache.get(url);
         if (cached == null) {
             synchronized (CACHE_WRITE_LOCK) {
@@ -195,20 +205,25 @@ public class Module {
 
     private String downloadContent(String url) throws InterruptedIOException {
         try {
-            File file = file(url);
+            boolean enabled = ttl.getAsLong() > 0;
             Call call = newCall.apply(url);
             boolean cacheable = !"127.0.0.1".equals(call.request().url().host());
             try (okhttp3.Response response = call.execute()) {
                 HttpCallScope.throwIfCancelled();
-                if (!response.isSuccessful() || response.body() == null) return cache(url);
+                if (response.code() != 200 || response.body() == null) return cache(url);
                 byte[] data = response.body().bytes();
                 if (data.length == 0) return cache(url);
                 String content = new String(data, StandardCharsets.UTF_8);
-                if (RemoteContentValidator.isHtml(content)) return cache(url);
+                String trimmed = content.trim();
+                if (trimmed.isEmpty() || RemoteContentValidator.isHtml(content)
+                        || trimmed.startsWith("{\"") || trimmed.matches("(?i)([45][0-9]{2} *)?(not found|forbidden|bad gateway|service unavailable)")) {
+                    return cache(url);
+                }
                 synchronized (CACHE_WRITE_LOCK) {
                     if (closed) return "";
                     HttpCallScope.throwIfCancelled();
-                    if (cacheable) write(file, data);
+                    if (!enabled || ttl.getAsLong() == 0) return content;
+                    if (cacheable) write(file(url), data);
                     cache.put(url, content);
                 }
                 return content;
@@ -223,7 +238,7 @@ public class Module {
         if (closed) return;
         File file = file(url);
         long now = System.currentTimeMillis();
-        if (file.exists() && now - file.lastModified() < CACHE_TTL) return;
+        if (file.exists() && !InterfaceCache.expired(file, ttl.getAsLong())) return;
         Long attempt = attempts.get(url);
         if (attempt != null && now - attempt < RETRY_INTERVAL) return;
         if (!refreshing.add(url)) return;
@@ -258,6 +273,7 @@ public class Module {
     }
 
     private String cache(String url) {
+        if (ttl.getAsLong() == 0) return "";
         try {
             File file = file(url);
             return file.exists() ? Path.read(file) : "";

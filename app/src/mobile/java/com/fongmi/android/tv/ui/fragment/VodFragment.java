@@ -279,7 +279,7 @@ public class VodFragment extends BaseFragment implements SiteCallback, FilterCal
     }
 
     private boolean onRefresh(View view) {
-        FileUtil.clearCache(new Callback() {
+        FileUtil.clearRuntimeCache(new Callback() {
             @Override
             public void success() {
                 Notify.progress(getActivity());

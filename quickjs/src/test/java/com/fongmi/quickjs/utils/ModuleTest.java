@@ -36,6 +36,23 @@ public class ModuleTest {
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
 
     @Test
+    public void disabledCacheBypassesMemoryDiskAndFailureFallback() throws Exception {
+        File file = folder.newFile("index.js");
+        Files.write(file.toPath(), OLD_SCRIPT.getBytes(StandardCharsets.UTF_8));
+        AtomicInteger ttl = new AtomicInteger(60000);
+        OkHttpClient client = new OkHttpClient.Builder().addInterceptor(chain -> {
+            throw new IOException("offline");
+        }).build();
+        Module module = new Module(new InlineExecutor(), url -> file,
+                url -> client.newCall(new Request.Builder().url(url).build()), ttl::get);
+        assertEquals(OLD_SCRIPT, module.fetch(URL));
+        ttl.set(0);
+        assertEquals("", module.fetch(URL));
+        ttl.set(60000);
+        assertEquals(OLD_SCRIPT, module.fetch(URL));
+    }
+
+    @Test
     public void firstDiskHitCannotOverwriteACompletedRefresh() throws Exception {
         File file = folder.newFile("index.js");
         Files.write(file.toPath(), OLD_SCRIPT.getBytes(StandardCharsets.UTF_8));

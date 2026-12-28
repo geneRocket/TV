@@ -41,6 +41,8 @@
 -keep class com.github.catvod.Proxy { *; }
 # Chaquopy calls these methods by name.
 -keep class com.github.catvod.net.OkProxySelector { public *; }
+-keep class com.github.catvod.net.ExtensionCache { public static boolean registered(java.lang.String); }
+-keep class com.github.catvod.utils.InterfaceCache { public static *; }
 -keep class com.github.catvod.net.interceptor.ProxyRequestInterceptor { public static boolean shouldRetryWithProxy(int); }
 # Separately compiled spiders reference these host APIs by their original descriptors.
 -keep,includedescriptorclasses class com.github.catvod.net.OkHttp { public *; }

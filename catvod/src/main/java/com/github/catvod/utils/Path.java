@@ -71,7 +71,7 @@ public class Path {
     }
 
     public static File js() {
-        return mkdir(new File(cache() + File.separator + "js"));
+        return InterfaceCache.directory("js");
     }
 
     public static File py() {
@@ -79,7 +79,7 @@ public class Path {
     }
 
     public static File jar() {
-        return mkdir(new File(cache() + File.separator + "jar"));
+        return InterfaceCache.ttl() > 0 ? InterfaceCache.directory("jar") : mkdir(new File(cache(), "runtime-jar"));
     }
 
     public static File doh() {

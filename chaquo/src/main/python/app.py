@@ -6,6 +6,8 @@ import sys
 import shutil
 import tempfile
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urljoin
 from importlib.util import module_from_spec, spec_from_loader
 from importlib.machinery import SourceFileLoader
@@ -13,11 +15,79 @@ from importlib.machinery import SourceFileLoader
 import requests
 
 
-def spider(cache, api, key=""):
+_workers = ThreadPoolExecutor(max_workers=2)
+_pending = set()
+_guard = threading.Lock()
+
+
+def refresh(path, task):
+    def run():
+        try:
+            task()
+        finally:
+            with _guard:
+                _pending.discard(path)
+
+    with _guard:
+        if path in _pending or len(_pending) >= 64:
+            return
+        _pending.add(path)
+    _workers.submit(run)
+
+
+def script(path, api, store, ttl, main=False):
+    if not store or ttl <= 0 or not api.startswith(("http://", "https://")):
+        return download(path, api)
+    filename = os.path.basename(path) if main else hashlib.sha256(api.encode()).hexdigest() + ".dep"
+    saved = os.path.join(store, filename)
+    # Snapshot before scheduling refresh. A running spider keeps its own files.
+    try:
+        with open(saved, "rb") as f:
+            data = f.read()
+            age = (time.time() - os.fstat(f.fileno()).st_mtime) * 1000
+        validate(data, saved, main)
+    except (OSError, ValueError, SyntaxError):
+        data = source(api)
+        validate(data, saved, main)
+        try:
+            writeFile(saved, data)
+        except OSError:
+            pass
+    else:
+        if not 0 <= age < ttl:
+            def update():
+                content = source(api)
+                validate(content, saved, main)
+                writeFile(saved, content)
+            refresh(saved, update)
+    writeFile(path, data)
+
+
+def validate(content, path, main):
+    code = compile(content, path, 'exec')
+    if not content.strip() or (main and "Spider" not in code.co_names):
+        raise ValueError("Invalid spider source")
+    if not code.co_names and not any(inspect.iscode(item) for item in code.co_consts):
+        raise ValueError("Empty Python module")
+
+
+def dependency(context, path, name):
+    ttl = context["ttl"]
+    if context["store"]:
+        # A dependency can be requested long after the spider was initialized.
+        try:
+            from com.github.catvod.utils import InterfaceCache
+            ttl = InterfaceCache.ttl()
+        except ImportError:
+            pass
+    script(path, urljoin(context["api"], name + ".py"), context["store"], ttl)
+
+
+def spider(cache, api, key="", store=None, ttl=0):
     identity = hashlib.sha256(((key or "") + "\0" + api).encode("utf-8")).hexdigest()
     name = "_tv_spider_" + identity
     path = os.path.join(cache, identity + ".py")
-    download(path, api)
+    script(path, api, store, ttl, main=True)
     loader = SourceFileLoader(name, path)
     module = module_from_spec(spec_from_loader(name, loader))
     previous = sys.modules.get(name)
@@ -27,7 +97,7 @@ def spider(cache, api, key=""):
         # must not reuse a timestamp-based .pyc. A fresh module also isolates old instances.
         exec(loader.source_to_code(loader.get_data(path), path), module.__dict__)
         context = {"directory": tempfile.mkdtemp(prefix=identity + "-", dir=cache),
-                   "api": api, "modules": {}, "lock": threading.RLock()}
+                   "api": api, "store": store, "ttl": ttl, "modules": {}, "lock": threading.RLock()}
         module.Spider._tv_dependency_context = context
         instance = module.Spider()
         module.__dict__["_tv_spider_owner"] = id(instance)
@@ -43,11 +113,11 @@ def spider(cache, api, key=""):
         raise
 
 
-def download(path, api):
+def source(api):
     if api.startswith('http'):
         response = redirect(api)
         try:
-            if not 200 <= response.status_code < 300:
+            if response.status_code != 200:
                 raise IOError("Python script download failed: HTTP %s" % response.status_code)
             content = response.content
         finally:
@@ -55,6 +125,11 @@ def download(path, api):
                 response.close()
     else:
         content = str.encode(api)
+    return content
+
+
+def download(path, api):
+    content = source(api)
     compile(content, path, 'exec')
     writeFile(path, content)
 
@@ -96,7 +171,7 @@ def _load_dependency(context, name):
         return context["modules"][name]
     path = dependency_path(context, name)
     if not os.path.exists(path):
-        download(path, urljoin(context["api"], name + ".py"))
+        dependency(context, path, name)
     module_name = "_tv_spider_dep_" + hashlib.sha256(path.encode()).hexdigest()
     loader = SourceFileLoader(module_name, path)
     module = module_from_spec(spec_from_loader(module_name, loader))
@@ -153,7 +228,7 @@ def init(ru, extend):
     for name in ru.getDependence() or []:
         path = dependency_path(context, name)
         if not os.path.exists(path):
-            download(path, urljoin(context["api"], name + ".py"))
+            dependency(context, path, name)
     ru.init(extend)
 
 
