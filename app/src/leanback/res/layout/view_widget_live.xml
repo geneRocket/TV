@@ -168,7 +168,7 @@
                 android:layout_marginStart="4dp"
                 android:layout_marginEnd="4dp"
                 android:text="/"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="16sp"
                 tools:ignore="HardcodedText" />
 
@@ -177,7 +177,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFeatureSettings="tnum"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="16sp"
                 tools:text="00:00:00" />
 
@@ -206,7 +206,7 @@
             android:layout_height="wrap_content"
             android:layout_marginEnd="12dp"
             android:fontFeatureSettings="tnum"
-            android:textColor="@color/media_muted"
+            android:textColor="@color/white"
             android:textSize="18sp"
             tools:text="005" />
 
@@ -251,7 +251,7 @@
             android:maxWidth="160dp"
             android:singleLine="true"
             android:layout_marginEnd="14dp"
-            android:textColor="@color/media_muted"
+            android:textColor="@color/white"
             android:textSize="16sp"
             tools:text="來源 1" />
 
@@ -260,7 +260,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFeatureSettings="tnum"
-            android:textColor="@color/media_muted"
+            android:textColor="@color/white"
             android:textSize="16sp"
             tools:text="16:50" />
 

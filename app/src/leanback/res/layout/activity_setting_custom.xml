@@ -43,7 +43,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="High" />
 
@@ -72,7 +72,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="Medium" />
 
@@ -111,7 +111,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="單列" />
 
@@ -140,7 +140,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="x1" />
 
@@ -181,7 +181,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="簡潔風格" />
 
@@ -210,7 +210,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="開啟" />
 
@@ -299,7 +299,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="控制栏" />
 
@@ -328,7 +328,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="開啟" />
 
@@ -366,7 +366,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="返回" />
 
@@ -395,7 +395,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="Off" />
 
@@ -434,7 +434,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="切换站源" />
 
@@ -463,7 +463,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="開" />
 
@@ -503,7 +503,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="System" />
 
@@ -531,7 +531,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="中文" />
             </LinearLayout>
@@ -570,7 +570,7 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="middle"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     android:singleLine="true"
                     tools:text="/dir" />
@@ -600,7 +600,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="关闭" />
 
@@ -639,7 +639,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="end"
-                    android:textColor="@color/media_muted"
+                    android:textColor="@color/white"
                     android:textSize="@dimen/tv_setting_text_size"
                     tools:text="关闭" />
 

@@ -24,7 +24,7 @@
             android:layout_marginBottom="16dp"
             android:fontFamily="sans-serif-medium"
             android:text="@string/search_record"
-            android:textColor="@color/media_muted"
+            android:textColor="@color/white"
             android:textSize="@dimen/tv_setting_text_size" />
 
         <androidx.recyclerview.widget.RecyclerView
@@ -115,7 +115,7 @@
             android:layout_marginBottom="16dp"
             android:fontFamily="sans-serif-medium"
             android:text="@string/search_hot"
-            android:textColor="@color/media_muted"
+            android:textColor="@color/white"
             android:textSize="@dimen/tv_setting_text_size" />
 
         <androidx.recyclerview.widget.RecyclerView

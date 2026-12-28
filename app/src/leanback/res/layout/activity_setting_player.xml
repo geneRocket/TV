@@ -35,7 +35,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="EXO" />
 
@@ -64,7 +64,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="Hard" />
 
@@ -93,7 +93,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="Surface" />
 
@@ -122,7 +122,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="16:9" />
 
@@ -151,7 +151,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="開" />
 
@@ -180,7 +180,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="自動" />
 
@@ -209,7 +209,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="關" />
 
@@ -238,7 +238,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="OkHttp" />
 
@@ -268,7 +268,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="end"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="1" />
 
@@ -297,7 +297,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="UDP" />
 
@@ -330,7 +330,7 @@
                 android:ellipsize="middle"
                 android:gravity="end"
                 android:singleLine="true"
-                android:textColor="@color/media_muted"
+                android:textColor="@color/white"
                 android:textSize="@dimen/tv_setting_text_size"
                 tools:text="okhttp/4.11.0" />
 
