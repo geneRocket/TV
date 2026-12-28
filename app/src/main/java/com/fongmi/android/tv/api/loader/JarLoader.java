@@ -33,6 +33,7 @@ public class JarLoader {
     private final ConcurrentHashMap<String, Method> methods;
     private final ConcurrentHashMap<String, Spider> spiders;
     private final ConcurrentHashMap<String, Object> locks;
+    private volatile String routed;
 
     public JarLoader() {
         loaders = new ConcurrentHashMap<>();
@@ -157,13 +158,13 @@ public class JarLoader {
         try {
             String checksum = resolveChecksum(descriptor);
             if (!descriptor.isEmpty() && checksum.isEmpty()) return false;
-            if (enabled && !checksum.isEmpty()) {
-                if (checksum.equalsIgnoreCase(Util.md5(file))) {
-                    file.setLastModified(System.currentTimeMillis());
-                    return true;
-                }
-                if (!file.exists() && ownsLock(key, lock) && JarCache.promote(Path.jar(url), file, checksum)) return true;
+            // A file that matches the checksum is the requested content, whatever the cache setting.
+            if (!checksum.isEmpty() && checksum.equalsIgnoreCase(Util.md5(file))) {
+                file.setLastModified(System.currentTimeMillis());
+                return true;
             }
+            if (enabled && !checksum.isEmpty() && !file.exists() && ownsLock(key, lock)
+                    && JarCache.promote(Path.jar(url), file, checksum)) return true;
             byte[] bytes;
             if (url.startsWith("img+")) {
                 bytes = Decoder.getSpiderBytes(url);
@@ -308,7 +309,21 @@ public class JarLoader {
     }
 
     public Object[] proxyInvoke(String key, Map<String, String> params) {
-        return proxyInvoke(JarProxyRoute.resolve(methods, key), params);
+        if (key != null) {
+            routed = key;
+            return proxyInvoke(JarProxyRoute.resolve(methods, key), params);
+        }
+        // URLs a spider builds itself (playlist segments, subtitles, posters) carry no key.
+        // Try the last routed JAR first, then the others.
+        String preferred = routed;
+        Object[] result = preferred == null ? null : proxyInvoke(methods.get(preferred), params);
+        if (result != null) return result;
+        for (Map.Entry<String, Method> entry : methods.entrySet()) {
+            if (entry.getKey().equals(preferred)) continue;
+            result = proxyInvoke(entry.getValue(), params);
+            if (result != null) return result;
+        }
+        return null;
     }
 
     private Object[] proxyInvoke(Method method, Map<String, String> params) {
