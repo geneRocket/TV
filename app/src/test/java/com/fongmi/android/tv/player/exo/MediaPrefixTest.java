@@ -61,8 +61,9 @@ public class MediaPrefixTest {
     }
 
     @Test public void errorDocumentsNeverReachTheExtractor() {
-        for (String page : new String[]{"", "<!DOCTYPE html><html>", "<html>#EXTM3U</html>"}) {
-            assertThrows(IOException.class, () -> verify("", page.getBytes(StandardCharsets.UTF_8),
+        assertThrows(IOException.class, () -> verify("", new byte[0], "", 1));
+        for (String page : new String[]{"<!DOCTYPE html><html>", "<html>#EXTM3U</html>"}) {
+            assertThrows(MediaPrefix.HtmlResponseException.class, () -> verify("", page.getBytes(StandardCharsets.UTF_8),
                     MimeTypes.APPLICATION_M3U8, 1));
         }
     }

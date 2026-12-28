@@ -41,7 +41,9 @@ public final class PlaybackRecovery {
         attemptedPlayers.add(player);
         boolean unrecognized = exo && isUnrecognizedContainer(error) && error.getRetry() > 0;
         // Reloading with another format is its own step: an earlier network retry must not use it up.
-        if (unrecognized && !formatFallback) {
+        // HTTP already selected the extractor from the response. Reopening it with
+        // an HLS hint would run the same probe and select the same extractor.
+        if (unrecognized && !error.isFormatProbed() && !formatFallback) {
             formatFallback = true;
             return Action.RELOAD_EXO;
         }

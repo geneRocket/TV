@@ -131,7 +131,8 @@ public class ExoUtil {
     }
 
     public static int getRetry(int errorCode) {
-        if (errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED
+        if (errorCode == PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE
+                || errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED
                 || errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED) return 0;
         if (errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED) return 2;
         if (errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED) return 2;

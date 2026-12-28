@@ -1,5 +1,7 @@
 package com.fongmi.android.tv.player;
 
+import androidx.media3.common.PlaybackException;
+
 import com.fongmi.android.tv.event.ErrorEvent;
 
 import org.junit.Test;
@@ -7,6 +9,27 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 
 public class PlaybackRecoveryTest {
+
+    @Test public void htmlSkipsBothReloadAndPlayerSwitch() {
+        ErrorEvent error = PlaybackController.exoSourceError("https://example.org/play",
+                PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE);
+        assertEquals(PlaybackRecovery.Action.ADVANCE, new PlaybackRecovery().next(error, true, PlayerType.EXO, true, true));
+    }
+
+    @Test public void probedContainerFailureHonorsPlayerSwitchSettingWithoutGuessingHls() {
+        int code = PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED;
+        ErrorEvent error = PlaybackController.exoSourceError("HTTPS://example.org/play", code);
+        assertEquals(PlaybackRecovery.Action.SWITCH_PLAYER, new PlaybackRecovery().next(error, true, PlayerType.EXO, true, true));
+        assertEquals(PlaybackRecovery.Action.ADVANCE, new PlaybackRecovery().next(error, true, PlayerType.EXO, true, false));
+        ErrorEvent local = PlaybackController.exoSourceError("file:///playlist", code);
+        assertEquals(PlaybackRecovery.Action.RELOAD_EXO, new PlaybackRecovery().next(local, true, PlayerType.EXO, true, true));
+    }
+
+    @Test public void httpNetworkErrorsStillRetry() {
+        ErrorEvent error = PlaybackController.exoSourceError("http://example.org/play",
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT);
+        assertEquals(PlaybackRecovery.Action.RELOAD_EXO, new PlaybackRecovery().next(error, true, PlayerType.EXO, true, true));
+    }
 
     @Test
     public void decodeFallbackIsAttemptedOnlyOncePerPlayback() {

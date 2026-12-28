@@ -1041,7 +1041,14 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
             reportError(ErrorEvent.url(0, error.errorCode));
             return;
         }
-        reportError(ErrorEvent.url(ExoUtil.getRetry(error.errorCode), error.errorCode));
+        reportError(exoSourceError(url, error.errorCode));
+    }
+
+    static ErrorEvent exoSourceError(String url, int code) {
+        int retry = ExoUtil.getRetry(code);
+        boolean probed = url != null && (url.regionMatches(true, 0, "http://", 0, 7)
+                || url.regionMatches(true, 0, "https://", 0, 8));
+        return probed ? ErrorEvent.probedUrl(retry, code) : ErrorEvent.url(retry, code);
     }
 
     static int mapIjkErrorCode(int what, int extra) {

@@ -64,6 +64,7 @@ final class DetectingMediaSource extends CompositeMediaSource<Void> implements L
     @Override public void onLoadCanceled(Probe pending, long elapsed, long duration, boolean released) {}
 
     @Override public Loader.LoadErrorAction onLoadError(Probe failed, long elapsed, long duration, IOException error, int count) {
+        if (error instanceof HttpDataSource.InvalidContentTypeException) return Loader.DONT_RETRY_FATAL;
         // Retry like any other load; one dropped request must not end Exo playback.
         LoadErrorHandlingPolicy.LoadErrorInfo info = new LoadErrorHandlingPolicy.LoadErrorInfo(
                 new LoadEventInfo(LoadEventInfo.getNewId(), new DataSpec(failed.uri), elapsed),
@@ -128,7 +129,12 @@ final class DetectingMediaSource extends CompositeMediaSource<Void> implements L
                         type = entry.getValue().get(0);
                     }
                 }
-                mime = prefix.sniff(type);
+                try {
+                    mime = prefix.sniff(type);
+                } catch (MediaPrefix.HtmlResponseException html) {
+                    // Use the same non-retryable error even when the server mislabeled the page.
+                    throw new HttpDataSource.InvalidContentTypeException("text/html", spec);
+                }
             } catch (IOException | RuntimeException error) {
                 discard();
                 throw error;

@@ -8,6 +8,7 @@ public class ErrorEvent {
 
     private final Type type;
     private final int retry;
+    private final boolean formatProbed;
     private String msg;
     private int code;
 
@@ -17,6 +18,14 @@ public class ErrorEvent {
 
     public static ErrorEvent url(int retry, int code) {
         return new ErrorEvent(Type.URL, retry, code);
+    }
+
+    public static ErrorEvent probedUrl(int retry, int code) {
+        return new ErrorEvent(Type.URL, retry, code, null, true);
+    }
+
+    public boolean isFormatProbed() {
+        return formatProbed;
     }
 
     public static ErrorEvent flag() {
@@ -36,12 +45,15 @@ public class ErrorEvent {
     }
 
     public ErrorEvent(Type type, int retry, int code) {
-        this.type = type;
-        this.retry = retry;
-        this.code = code;
+        this(type, retry, code, null, false);
     }
 
     public ErrorEvent(Type type, int retry, int code, String msg) {
+        this(type, retry, code, msg, false);
+    }
+
+    private ErrorEvent(Type type, int retry, int code, String msg, boolean formatProbed) {
+        this.formatProbed = formatProbed;
         this.msg = msg;
         this.type = type;
         this.retry = retry;
