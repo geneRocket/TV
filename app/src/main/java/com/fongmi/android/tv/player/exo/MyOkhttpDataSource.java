@@ -340,7 +340,11 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         }
 
         String finalUrl = response.request().url().toString();
-        if (responseCode == 200 && shouldFilterM3u8(dataSpec, contentType, finalUrl)) {
+        // An extensionless playlist probed with "bytes=0-" comes back as a 206 holding the whole file.
+        boolean whole = responseCode == 200 || (responseCode == 206
+                && dataSpec.customData instanceof DetectingMediaSource.Probe
+                && isWholeRange(response.header(HttpHeaders.CONTENT_RANGE)));
+        if (whole && shouldFilterM3u8(dataSpec, contentType, finalUrl)) {
             byte[] bodyBytes;
             try {
                 // A probe can also open an arbitrarily large progressive file with a misleading URL.
@@ -460,6 +464,16 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         dataSpec = null;
     }
 
+    static boolean isWholeRange(String contentRange) {
+        if (contentRange == null || !contentRange.startsWith("bytes 0-")) return false;
+        String[] parts = contentRange.substring("bytes 0-".length()).trim().split("/");
+        try {
+            return parts.length == 2 && Long.parseLong(parts[0]) + 1 == Long.parseLong(parts[1]);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
     /**
      * Ad filtering needs the whole playlist, and "bytes=0-" makes range-capable servers answer 206.
      * Every other request keeps the range: some CDNs refuse media requests that have none.
@@ -533,7 +547,9 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         }
 
         boolean allowGzip = dataSpec.isFlagSet(DataSpec.FLAG_ALLOW_GZIP);
-        String range = needsWholePlaylist(position, length, Setting.isRemoveAd(), allowGzip, url.toString())
+        // The probe also opens plain media, so only its URL can say it needs the whole playlist.
+        boolean playlistLoad = allowGzip && !(dataSpec.customData instanceof DetectingMediaSource.Probe);
+        String range = needsWholePlaylist(position, length, Setting.isRemoveAd(), playlistLoad, url.toString())
                 ? null : buildRangeRequestHeader(position, length);
         applyHeaders(builder, defaultRequestProperties == null ? Collections.emptyMap() : defaultRequestProperties.getSnapshot(),
                 requestProperties.getSnapshot(), dataSpec.httpRequestHeaders, userAgent,

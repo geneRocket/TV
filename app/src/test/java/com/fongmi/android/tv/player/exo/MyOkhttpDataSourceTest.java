@@ -20,6 +20,9 @@ public class MyOkhttpDataSourceTest {
         assertTrue(MyOkhttpDataSource.needsWholePlaylist(0, C.LENGTH_UNSET, true, false, "https://cdn.test/a.m3u8"));
         assertFalse(MyOkhttpDataSource.needsWholePlaylist(0, C.LENGTH_UNSET, false, true, "https://cdn.test/a.m3u8"));
         assertFalse(MyOkhttpDataSource.needsWholePlaylist(10, C.LENGTH_UNSET, true, true, "https://cdn.test/a.m3u8"));
+        assertTrue(MyOkhttpDataSource.isWholeRange("bytes 0-99/100"));
+        assertFalse(MyOkhttpDataSource.isWholeRange("bytes 0-49/100"));
+        assertFalse(MyOkhttpDataSource.isWholeRange("bytes 0-99/*"));
     }
 
     @Test

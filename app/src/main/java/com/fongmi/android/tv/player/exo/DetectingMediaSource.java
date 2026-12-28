@@ -10,9 +10,13 @@ import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.datasource.TransferListener;
 import androidx.media3.exoplayer.source.CompositeMediaSource;
+import androidx.media3.exoplayer.source.LoadEventInfo;
+import androidx.media3.exoplayer.source.MediaLoadData;
 import androidx.media3.exoplayer.source.MediaPeriod;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.upstream.Allocator;
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
 import androidx.media3.exoplayer.upstream.Loader;
 
 import java.io.IOException;
@@ -26,6 +30,7 @@ final class DetectingMediaSource extends CompositeMediaSource<Void> implements L
     private final MediaItem item;
     private final HttpDataSource.Factory http;
     private final Function<DataSource.Factory, MediaSource.Factory> factory;
+    private final LoadErrorHandlingPolicy errors = new DefaultLoadErrorHandlingPolicy();
     private Loader loader;
     private Probe probe;
     private MediaSource child;
@@ -44,7 +49,7 @@ final class DetectingMediaSource extends CompositeMediaSource<Void> implements L
         loader = new Loader("MediaProbe");
         probe = new Probe(item.localConfiguration.uri, http.createDataSource());
         if (listener != null) probe.source.addTransferListener(listener);
-        loader.startLoading(probe, this, 0);
+        loader.startLoading(probe, this, errors.getMinimumLoadableRetryCount(C.DATA_TYPE_MANIFEST));
     }
 
     @Override public void onLoadCompleted(Probe loaded, long elapsed, long duration) {
@@ -59,7 +64,15 @@ final class DetectingMediaSource extends CompositeMediaSource<Void> implements L
     @Override public void onLoadCanceled(Probe pending, long elapsed, long duration, boolean released) {}
 
     @Override public Loader.LoadErrorAction onLoadError(Probe failed, long elapsed, long duration, IOException error, int count) {
-        return Loader.DONT_RETRY_FATAL;
+        // Retry like any other load; one dropped request must not end Exo playback.
+        LoadErrorHandlingPolicy.LoadErrorInfo info = new LoadErrorHandlingPolicy.LoadErrorInfo(
+                new LoadEventInfo(LoadEventInfo.getNewId(), new DataSpec(failed.uri), elapsed),
+                new MediaLoadData(C.DATA_TYPE_MANIFEST), error, count);
+        long delay = errors.getRetryDelayMsFor(info);
+        if (delay == C.TIME_UNSET || count > errors.getMinimumLoadableRetryCount(C.DATA_TYPE_MANIFEST)) {
+            return Loader.DONT_RETRY_FATAL;
+        }
+        return Loader.createRetryAction(false, delay);
     }
 
     @Override public void maybeThrowSourceInfoRefreshError() throws IOException {
@@ -91,7 +104,7 @@ final class DetectingMediaSource extends CompositeMediaSource<Void> implements L
     static final class Probe implements Loader.Loadable {
         final Uri uri;
         final HttpDataSource source;
-        final MediaPrefix prefix;
+        MediaPrefix prefix;
         private final AtomicBoolean available = new AtomicBoolean(true);
         long length;
         String mime;
@@ -99,10 +112,12 @@ final class DetectingMediaSource extends CompositeMediaSource<Void> implements L
         Probe(Uri uri, HttpDataSource source) {
             this.uri = uri;
             this.source = source;
-            prefix = new MediaPrefix(source);
         }
 
         @Override public void load() throws IOException {
+            // A retry starts over on the same loadable.
+            prefix = new MediaPrefix(source);
+            available.set(true);
             try {
                 DataSpec spec = new DataSpec.Builder().setUri(uri).setFlags(DataSpec.FLAG_ALLOW_GZIP)
                         .setCustomData(this).build();

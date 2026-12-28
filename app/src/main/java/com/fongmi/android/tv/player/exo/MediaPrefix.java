@@ -2,6 +2,7 @@ package com.fongmi.android.tv.player.exo;
 
 import androidx.media3.common.DataReader;
 import androidx.media3.common.MimeTypes;
+import androidx.media3.common.ParserException;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -40,7 +41,8 @@ final class MediaPrefix implements DataReader {
             if (SMOOTH.matcher(text).find()) return MimeTypes.APPLICATION_SS;
             if (text.regionMatches(true, 0, "<html", 0, 5)
                     || text.regionMatches(true, 0, "<!doctype html", 0, 14)) {
-                throw new IOException("Media endpoint returned HTML");
+                // Not a network failure: retrying would fetch the same page.
+                throw ParserException.createForMalformedContainer("Media endpoint returned HTML", null);
             }
             // Do not wait for a full buffer on live binary streams or slow connections.
             if (!text.isEmpty() && !text.startsWith("<") && !"\uFFFD".equals(text)
