@@ -30,6 +30,28 @@ public class Parse {
     @SerializedName("ext")
     private Ext ext;
 
+    private transient int sourceId;
+    private transient String sourceJar;
+    private transient String originalName;
+    private transient int occurrence;
+
+    public void bindSource(int id, String jar, int index) {
+        sourceId = id;
+        sourceJar = jar;
+        originalName = getName();
+        occurrence = index;
+    }
+
+    public int sourceId() { return sourceId; }
+
+    public String sourceJar() { return sourceJar == null ? "" : sourceJar; }
+
+    public String originalName() { return originalName == null ? getName() : originalName; }
+
+    public String selectionKey() {
+        return sourceId > 0 ? "parser@" + sourceId + ":" + occurrence + ":" + originalName() : getName();
+    }
+
     private boolean activated;
     private String click;
 
@@ -106,7 +128,12 @@ public class Parse {
     }
 
     public Parse copy() {
-        return App.gson().fromJson(App.gson().toJsonTree(this), Parse.class);
+        Parse copy = App.gson().fromJson(App.gson().toJsonTree(this), Parse.class);
+        copy.sourceId = sourceId;
+        copy.sourceJar = sourceJar;
+        copy.originalName = originalName;
+        copy.occurrence = occurrence;
+        return copy;
     }
 
     public Map<String, String> getHeaders() {

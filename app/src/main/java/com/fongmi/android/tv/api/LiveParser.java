@@ -4,6 +4,7 @@ import android.util.Base64;
 
 import androidx.media3.common.MimeTypes;
 
+import com.fongmi.android.tv.api.loader.JarProxyRoute;
 import com.fongmi.android.tv.bean.Catchup;
 import com.fongmi.android.tv.bean.Channel;
 import com.fongmi.android.tv.bean.ClearKey;
@@ -79,6 +80,14 @@ public class LiveParser {
         if (live.getType() == 0) text(live, getText(live));
         if (live.getType() == 1) json(live, getText(live));
         if (live.getType() == 3) spider(live, getText(live));
+        if (live.getApi().startsWith("csp_")) {
+            for (Group group : live.getGroups()) {
+                for (Channel channel : group.getChannel()) {
+                    channel.setUrl(JarProxyRoute.bind(channel.getUrl(), live.getJar()));
+                    channel.getUrls().replaceAll(url -> JarProxyRoute.bind(url, live.getJar()));
+                }
+            }
+        }
     }
 
     public static void text(Live live, String text) {
@@ -194,7 +203,7 @@ public class LiveParser {
     }
 
     private static String getText(Live live) throws Exception {
-        return getText(live.getUrl(), live.getHeaders());
+        return getText(JarProxyRoute.bind(live.getUrl(), live.getJar()), live.getHeaders());
     }
 
     private static String getText(String url, Map<String, String> header) throws Exception {

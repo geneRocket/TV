@@ -68,6 +68,7 @@ public class VodConfig {
     void document(ConfigDocument document) { this.document = document; }
     private Selection selection;
     private Parse parse;
+    private String pendingParse;
     private String wall;
     private Site home;
 
@@ -231,6 +232,7 @@ public class VodConfig {
         this.loadedObjects.clear();
         this.selectedConfigs.clear();
         this.parse = null;
+        this.pendingParse = null;
         this.ads.clear();
         this.doh.clear();
         this.hosts.clear();
@@ -359,6 +361,7 @@ public class VodConfig {
         copy.flags = new ArrayList<>(flags);
         copy.parses = new ArrayList<>(parses);
         copy.sites.addAll(sites); copy.siteMap.putAll(siteMap); copy.parseMap = new LinkedHashMap<>(parseMap);
+        copy.pendingParse = pendingParse;
         copy.parse = parse; copy.wall = wall; copy.loadLive = loadLive; copy.document = document;
         return copy;
     }
@@ -629,18 +632,45 @@ public class VodConfig {
 
     private void initParse(JsonObject object) {
         List<Parse> entries = new ArrayList<>();
-        for (JsonElement element : Json.safeListElement(object, "parses")) {
-            entries.add(Parse.objectFrom(element));
+        // The merged document has only one top-level spider. Bind each parser
+        // to its own document before assigning unique display names.
+        if (loadedObjects.isEmpty()) {
+            addParses(entries, object, config.getId());
+        } else {
+            for (Config selected : selectedConfigs) {
+                JsonObject source = loadedObjects.get(selected.getId());
+                if (source != null) addParses(entries, ConfigMerger.unwrap(source), selected.getId());
+            }
         }
         setParses(entries, Parse.god());
     }
 
+    private void addParses(List<Parse> entries, JsonObject source, int cid) {
+        String jar = Json.safeString(source, "spider");
+        Map<String, Integer> counts = new HashMap<>();
+        for (JsonElement element : Json.safeListElement(source, "parses")) {
+            Parse item = Parse.objectFrom(element);
+            item.bindSource(cid, jar, counts.merge(item.getName(), 1, Integer::sum));
+            entries.add(item);
+        }
+    }
+
     void setParses(List<Parse> entries, Parse god) {
         boolean retainSelection = parse != null;
-        String selected = retainSelection ? parse.getName() : config.getParse();
+        String selected = retainSelection ? parse.selectionKey() : config.getParse();
+        if (pendingParse != null) selected = pendingParse;
         Map<String, Parse> ordered = new LinkedHashMap<>();
-        for (Parse parse : entries) {
-            ordered.putIfAbsent(parse.getName(), parse);
+        Set<String> reserved = new LinkedHashSet<>();
+        for (Parse item : entries) reserved.add(item.originalName());
+        for (Parse item : entries) {
+            String base = item.originalName();
+            String name = base;
+            if (ordered.containsKey(name)) {
+                int suffix = 2;
+                do name = base + " (" + suffix++ + ")"; while (!reserved.add(name));
+            }
+            item.setName(name);
+            ordered.put(name, item);
         }
         List<Parse> updated = new ArrayList<>(ordered.values());
         if (!updated.isEmpty() && !ordered.containsKey(god.getName())) {
@@ -649,10 +679,31 @@ public class VodConfig {
         }
         parses = updated;
         parseMap = ordered;
-        Parse restored = ordered.get(selected);
-        if (restored != null && (retainSelection || restored.getType() > 1)) restoreParse(restored);
-        else if (!updated.isEmpty()) restoreParse(updated.get(0));
-        else parse = null;
+        Parse restored = findSelection(selected);
+        pendingParse = null;
+        boolean scoped = restored != null && restored.sourceId() > 0 && restored.selectionKey().equals(selected);
+        if (restored != null && (retainSelection || scoped || restored.getType() > 1)) restoreParse(restored);
+        else {
+            if (!updated.isEmpty()) restoreParse(updated.get(0));
+            else parse = null;
+            if (restored == null && selected != null && selected.startsWith("parser@")) {
+                pendingParse = selected;
+                config.setParse(selected);
+            }
+        }
+    }
+
+    private Parse findSelection(String key) {
+        for (Parse item : parses) if (item.selectionKey().equals(key)) return item;
+        return parseMap.get(key);
+    }
+
+    public Parse getParse(String name, String siteKey) {
+        int cid = siteCid(siteKey, config.getId());
+        for (Parse item : parses) {
+            if (item.sourceId() == cid && item.originalName().equals(name)) return item;
+        }
+        return getParse(name);
     }
 
     private void initOther(JsonObject object) {
@@ -816,15 +867,17 @@ public class VodConfig {
     }
 
     public void setParse(Parse parse) {
-        restoreParse(parse);
-        config.saveParse(this.parse.getName());
+        Parse current = findSelection(parse.selectionKey());
+        if (current == null) return;
+        pendingParse = null;
+        restoreParse(current);
+        config.saveParse(this.parse.selectionKey());
     }
 
     private void restoreParse(Parse parse) {
-        Parse current = parseMap.get(parse.getName());
-        this.parse = current == null ? parse : current;
+        this.parse = parse;
         this.parse.setActivated(true);
-        config.setParse(this.parse.getName());
+        config.setParse(this.parse.selectionKey());
         for (Parse item : getParses()) item.setActivated(this.parse);
     }
 

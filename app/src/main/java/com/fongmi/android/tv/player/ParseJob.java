@@ -6,6 +6,7 @@ import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.Constant;
 import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.api.loader.BaseLoader;
+import com.fongmi.android.tv.api.loader.JarProxyRoute;
 import com.fongmi.android.tv.bean.Parse;
 import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.impl.ParseCallback;
@@ -54,6 +55,8 @@ public class ParseJob implements ParseCallback {
     private volatile Runnable delivery;
     private ParseCallback callback;
     private Parse parse;
+    private String parserJar;
+    private List<Parse> parserEntries;
     private volatile boolean stopped;
     private final AtomicBoolean completed;
 
@@ -81,11 +84,19 @@ public class ParseJob implements ParseCallback {
     }
 
     private void setParse(Result result, boolean useParse) {
-        if (useParse) parse = VodConfig.get().getParse();
+        VodConfig config = VodConfig.get();
+        if (useParse) parse = config.getParse();
         if (result.getPlayUrl().startsWith("json:")) parse = Parse.get(1, result.getPlayUrl().substring(5));
-        if (result.getPlayUrl().startsWith("parse:")) parse = VodConfig.get().getParse(result.getPlayUrl().substring(6));
+        if (result.getPlayUrl().startsWith("parse:")) parse = config.getParse(result.getPlayUrl().substring(6), result.getKey());
         if (parse == null || parse.isEmpty()) parse = Parse.get(0, result.getPlayUrl());
         else parse = parse.copy();
+        if (parse.getType() == 2 || parse.getType() == 3) {
+            parserJar = parse.sourceJar();
+            if (parserJar.isEmpty() && parse.sourceId() == VodConfig.siteCid(result.getKey(), config.getConfig().getId())) {
+                parserJar = config.getSite(result.getKey()).getJar();
+            }
+            parserEntries = config.getParses();
+        }
         parse.getExt().setHeader(App.gson().toJsonTree(mergeHeaders(parse.getHeaders(), result.getHeaders())));
         parse.setClick(getClick(result));
     }
@@ -182,14 +193,20 @@ public class ParseJob implements ParseCallback {
 
     private void jsonExtend(String webUrl) throws Throwable {
         LinkedHashMap<String, String> jxs = new LinkedHashMap<>();
-        for (Parse item : VodConfig.get().getParses()) if (item.getType() == 1) jxs.put(item.getName(), item.extUrl());
-        checkResult(Result.fromObject(BaseLoader.get().jsonExt(parse.getUrl(), jxs, webUrl)));
+        for (Parse item : parserEntries) {
+            if (item.sourceId() == parse.sourceId() && item.getType() == 1) jxs.putIfAbsent(item.originalName(), item.extUrl());
+        }
+        checkResult(Result.fromObject(BaseLoader.get().jsonExt(parserJar, parse.getUrl(), jxs, webUrl)));
     }
 
     private void jsonMix(String webUrl, String flag) throws Throwable {
         LinkedHashMap<String, HashMap<String, String>> jxs = new LinkedHashMap<>();
-        for (Parse item : VodConfig.get().getParses()) jxs.put(item.getName(), item.mixMap());
-        checkResult(Result.fromObject(BaseLoader.get().jsonExtMix(flag, parse.getUrl(), parse.getName(), jxs, webUrl)));
+        for (Parse item : parserEntries) {
+            if (item.sourceId() != parse.sourceId()) continue;
+            if (item.selectionKey().equals(parse.selectionKey())) jxs.put(item.originalName(), item.mixMap());
+            else jxs.putIfAbsent(item.originalName(), item.mixMap());
+        }
+        checkResult(Result.fromObject(BaseLoader.get().jsonExtMix(parserJar, flag, parse.getUrl(), parse.originalName(), jxs, webUrl)));
     }
 
     private void godParse(String webUrl, String flag) throws Exception {
@@ -229,6 +246,7 @@ public class ParseJob implements ParseCallback {
     }
 
     private void checkResult(Result result) {
+        result.setUrl(JarProxyRoute.bind(result.getUrl().v(), parserJar));
         result.setHeader(App.gson().toJsonTree(mergeHeaders(parse.getHeaders(), result.getHeaders())));
         if (result.getUrl().isEmpty()) onParseError();
         else if (result.getParse() == 1) {

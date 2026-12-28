@@ -7,17 +7,40 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 public class VodConfigParseSelectionTest {
-    @Test public void delayedHigherPrioritySourceReplacesTheDuplicateDefinitionInOrder() {
+    @Test public void delayedHigherPrioritySourceKeepsBothDefinitionsAndOriginalSelection() {
         VodConfig owner = new VodConfig().config(new MemoryConfig("Shared"));
         Parse cached = parser("Shared"), cachedOnly = parser("Cached only");
         Parse priority = parser("Shared"), priorityOnly = parser("Priority only");
+        priority.bindSource(1, "one.jar", 1);
+        cached.bindSource(2, "two.jar", 1);
         Parse god = parser("Intelligent");
         owner.setParses(List.of(cached, cachedOnly), god);
         owner.setParses(List.of(priority, priorityOnly, cached, cachedOnly), god);
-        assertEquals(List.of(god, priority, priorityOnly, cachedOnly), owner.getParses());
+        assertEquals(List.of(god, priority, priorityOnly, cached, cachedOnly), owner.getParses());
         assertSame(priority, owner.getParses().get(1));
-        assertSame(priority, owner.getParse());
-        assertTrue(priority.isActivated());
+        assertSame(cached, owner.getParse());
+        assertEquals("Shared (2)", cached.getName());
+        assertSame(cached, owner.getParse("Shared", "2@site"));
+        assertSame(priority, owner.getParse("Shared", "1@site"));
+        assertEquals("two.jar", owner.getParse().sourceJar());
+        assertTrue(cached.isActivated());
+        assertFalse(priority.isActivated());
+    }
+
+    @Test public void storedSelectionSurvivesMissingSourceAndNameCollisions() {
+        Parse a = parser("Shared"), b = parser("Shared"), numbered = parser("Shared (2)");
+        a.bindSource(1, "a", 1);
+        b.bindSource(2, "b", 1);
+        numbered.bindSource(1, "a", 1);
+        VodConfig owner = new VodConfig().config(new MemoryConfig(b.selectionKey()));
+        owner.setParses(List.of(a, numbered), parser("Intelligent"));
+        owner.setParses(List.of(a, b, numbered), parser("Intelligent"));
+        assertSame(b, owner.getParse());
+        assertEquals("Shared (3)", b.getName());
+        assertEquals("Shared", b.originalName());
+        assertSame(numbered, owner.getParse("Shared (2)"));
+        owner.setParse(a);
+        assertEquals(a.selectionKey(), owner.getConfig().getParse());
     }
 
     @Test public void selectedDuplicateMustBeTheSameObjectAsTheFirstListedDefinition() {
@@ -62,6 +85,18 @@ public class VodConfigParseSelectionTest {
         assertSame(god, owner.getParse());
     }
 
+    @Test public void scopedWebSelectionRestoresTheMatchingDuplicateAfterRestart() {
+        Parse first = parser("Web"), second = parser("Web");
+        first.setType(0);
+        second.setType(0);
+        first.bindSource(1, "a", 1);
+        second.bindSource(2, "b", 1);
+        VodConfig owner = new VodConfig().config(new MemoryConfig(second.selectionKey()));
+        owner.setParses(List.of(first, second), parser("Intelligent"));
+        assertSame(second, owner.getParse());
+        assertEquals("Web (2)", owner.getParse().getName());
+    }
+
     @Test public void configuredIntelligentParserTakesPrecedenceOverTheSyntheticEntry() {
         VodConfig owner = new VodConfig().config(new MemoryConfig("Intelligent"));
         Parse configured = parser("Intelligent");
@@ -92,12 +127,13 @@ public class VodConfigParseSelectionTest {
     }
 
     private static class PureParse extends Parse {
-        private final String name;
+        private String name;
         PureParse(String name) {
             this.name = name;
             setType(2);
         }
         @Override public String getName() { return name; }
+        @Override public void setName(String value) { name = value; }
     }
 
     private static class MemoryConfig extends Config {

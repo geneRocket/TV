@@ -8,6 +8,7 @@ import androidx.collection.ArrayMap;
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.api.config.VodConfig;
+import com.fongmi.android.tv.api.loader.JarProxyRoute;
 import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Flag;
@@ -177,6 +178,10 @@ public class SpiderRepository {
         if (result.getFlag().isEmpty()) result.setFlag(flag);
         result.setHeader(site.getHeader());
         result.getUrl().normalize(site.getApi());
+        if (site.getApi().startsWith("csp_")) {
+            result.getUrl().getValues().forEach(value -> value.setV(JarProxyRoute.bind(value.getV(), site.getJar())));
+            result.setPlayUrl(JarProxyRoute.bind(result.getPlayUrl(), site.getJar()));
+        }
         result.setUrl(UrlUtil.normalize((download ? Source.get().fetchForDownload(result) : Source.get().fetch(result)), site.getApi()));
         result.setKey(key);
         return result;

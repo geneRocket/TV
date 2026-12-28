@@ -115,10 +115,8 @@ public class BaseLoader {
     public void setRecent(String key, String api, String jar) {
         boolean js = api.contains(".js");
         boolean py = api.contains(".py");
-        boolean csp = api.startsWith("csp_");
         if (js) jsLoader.setRecent(key);
         else if (py) pyLoader.setRecent(key);
-        else if (csp) jarLoader.setRecent(Util.md5(jar));
     }
 
     public void setSiteRecent(String key, String api, String ext, String jar) {
@@ -131,10 +129,15 @@ public class BaseLoader {
 
     public Object[] proxyLocal(Map<String, String> params) {
         try {
+            String jarKey = params.get(JarProxyRoute.PARAM);
+            if (jarKey != null) {
+                params = new HashMap<>(params);
+                params.remove(JarProxyRoute.PARAM);
+            }
             if (params.containsKey("siteKey")) return getSpider(params.get("siteKey")).proxy(params);
             if ("js".equals(params.get("do"))) return jsLoader.proxyInvoke(params);
             if ("py".equals(params.get("do"))) return pyLoader.proxyInvoke(params);
-            return jarLoader.proxyInvoke(params);
+            return jarLoader.proxyInvoke(jarKey, params);
         } catch (Throwable e) {
             e.printStackTrace();
             return null;
@@ -142,26 +145,19 @@ public class BaseLoader {
     }
 
     public void parseJar(String jar) {
-        parseJar(jar, false);
-    }
-
-    public void parseJar(String jar, boolean recent) {
         if (TextUtils.isEmpty(jar)) return;
-        ThreadPools.loader().execute(() -> {
-            jarLoader.parseJar(Util.md5(jar), jar);
-            if (recent) jarLoader.setRecent(Util.md5(jar));
-        });
+        ThreadPools.loader().execute(() -> jarLoader.parseJar(Util.md5(jar), jar));
     }
 
     public DexClassLoader dex(String jar) {
         return jarLoader.dex(jar);
     }
 
-    public JSONObject jsonExt(String key, LinkedHashMap<String, String> jxs, String url) throws Throwable {
-        return jarLoader.jsonExt(key, jxs, url);
+    public JSONObject jsonExt(String jar, String key, LinkedHashMap<String, String> jxs, String url) throws Throwable {
+        return jarLoader.jsonExt(jar, key, jxs, url);
     }
 
-    public JSONObject jsonExtMix(String flag, String key, String name, LinkedHashMap<String, HashMap<String, String>> jxs, String url) throws Throwable {
-        return jarLoader.jsonExtMix(flag, key, name, jxs, url);
+    public JSONObject jsonExtMix(String jar, String flag, String key, String name, LinkedHashMap<String, HashMap<String, String>> jxs, String url) throws Throwable {
+        return jarLoader.jsonExtMix(jar, flag, key, name, jxs, url);
     }
 }

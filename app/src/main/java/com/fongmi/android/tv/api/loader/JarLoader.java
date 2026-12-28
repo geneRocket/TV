@@ -22,7 +22,6 @@ import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 import dalvik.system.DexClassLoader;
@@ -34,7 +33,6 @@ public class JarLoader {
     private final ConcurrentHashMap<String, Method> methods;
     private final ConcurrentHashMap<String, Spider> spiders;
     private final ConcurrentHashMap<String, Object> locks;
-    private volatile String recent;
 
     public JarLoader() {
         loaders = new ConcurrentHashMap<>();
@@ -49,7 +47,6 @@ public class JarLoader {
         methods.clear();
         spiders.clear();
         locks.clear();
-        recent = null;
     }
 
     public synchronized void clear(String key) {
@@ -88,10 +85,6 @@ public class JarLoader {
             ThreadPools.loader().execute(spider::destroy);
             return true;
         });
-    }
-
-    public void setRecent(String recent) {
-        this.recent = recent;
     }
 
     private synchronized Object lockFor(String key) {
@@ -298,31 +291,24 @@ public class JarLoader {
         return api.substring(index + 4).trim();
     }
 
-    public JSONObject jsonExt(String key, LinkedHashMap<String, String> jxs, String url) throws Throwable {
-        DexClassLoader loader = loaders.get(recent);
-        if (loader == null) throw new IllegalStateException("Missing jar loader for recent key: " + recent);
+    public JSONObject jsonExt(String jar, String key, LinkedHashMap<String, String> jxs, String url) throws Throwable {
+        DexClassLoader loader = dex(jar);
+        if (loader == null) throw new IllegalStateException("Missing parser JAR");
         Class<?> clz = loader.loadClass("com.github.catvod.parser.Json" + key);
         Method method = clz.getMethod("parse", LinkedHashMap.class, String.class);
         return (JSONObject) method.invoke(null, jxs, url);
     }
 
-    public JSONObject jsonExtMix(String flag, String key, String name, LinkedHashMap<String, HashMap<String, String>> jxs, String url) throws Throwable {
-        DexClassLoader loader = loaders.get(recent);
-        if (loader == null) throw new IllegalStateException("Missing jar loader for recent key: " + recent);
+    public JSONObject jsonExtMix(String jar, String flag, String key, String name, LinkedHashMap<String, HashMap<String, String>> jxs, String url) throws Throwable {
+        DexClassLoader loader = dex(jar);
+        if (loader == null) throw new IllegalStateException("Missing parser JAR");
         Class<?> clz = loader.loadClass("com.github.catvod.parser.Mix" + key);
         Method method = clz.getMethod("parse", LinkedHashMap.class, String.class, String.class, String.class);
         return (JSONObject) method.invoke(null, jxs, name, flag, url);
     }
 
-    public Object[] proxyInvoke(Map<String, String> params) {
-        Method method = recent != null ? methods.get(recent) : null;
-        Object[] result = proxyInvoke(method, params);
-        if (result != null) return result;
-        return tryOthers(params);
-    }
-
-    private Object[] tryOthers(Map<String, String> params) {
-        return methods.entrySet().stream().filter(e -> !e.getKey().equals(recent)).map(e -> proxyInvoke(e.getValue(), params)).filter(Objects::nonNull).findFirst().orElse(null);
+    public Object[] proxyInvoke(String key, Map<String, String> params) {
+        return proxyInvoke(JarProxyRoute.resolve(methods, key), params);
     }
 
     private Object[] proxyInvoke(Method method, Map<String, String> params) {
