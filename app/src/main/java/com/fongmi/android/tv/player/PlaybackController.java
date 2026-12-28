@@ -826,7 +826,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
             // Its observer may even have started another attempt with a new timeout.
             if (session != engines.session() || (previousId >= 0 && session.state().getSessionId() != previousId)) return;
             removeTimeoutCheck();
-            reportError(ErrorEvent.url(ExoUtil.getRetry(PlaybackException.ERROR_CODE_UNSPECIFIED), PlaybackException.ERROR_CODE_UNSPECIFIED));
+            reportError(ErrorEvent.url(ExoUtil.getRetry(PlaybackException.ERROR_CODE_UNSPECIFIED), PlaybackException.ERROR_CODE_UNSPECIFIED), e);
             return;
         }
     }
@@ -1012,7 +1012,16 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     }
 
     public void reportError(ErrorEvent error) {
+        reportError(error, null);
+    }
+
+    private void reportError(ErrorEvent error, Throwable cause) {
+        recordError(error, cause);
         errors.report(error);
+    }
+
+    public void recordError(ErrorEvent error, Throwable cause) {
+        PlaybackDiagnostics.record(player, decode, url, headers, format, error, cause);
     }
 
     public void command(PlaybackCommand command) {
@@ -1025,23 +1034,23 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
                     (com.fongmi.android.tv.player.engine.IjkPlayerEngine.IjkPlaybackException) throwable;
             int code = mapIjkErrorCode(ijk.getWhat(), ijk.getExtra());
             if (code != PlaybackException.ERROR_CODE_UNSPECIFIED) {
-                reportError(ErrorEvent.url(1, code));
+                reportError(ErrorEvent.url(1, code), throwable);
                 return;
             }
-            reportError(ErrorEvent.url(1));
+            reportError(ErrorEvent.url(1), throwable);
             return;
         }
         if (!(throwable instanceof PlaybackException)) {
-            reportError(ErrorEvent.url(1));
+            reportError(ErrorEvent.url(1), throwable);
             return;
         }
         PlaybackException error = (PlaybackException) throwable;
         Logger.t(TAG).e("Playback failed: " + error.errorCode);
         if (isPlaylistStuck(error)) {
-            reportError(ErrorEvent.url(0, error.errorCode));
+            reportError(ErrorEvent.url(0, error.errorCode), throwable);
             return;
         }
-        reportError(exoSourceError(url, error.errorCode));
+        reportError(exoSourceError(url, error.errorCode), throwable);
     }
 
     static ErrorEvent exoSourceError(String url, int code) {

@@ -32,6 +32,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
         void finish();
         default void saveBeforeStop() {}
         default void onAutoSkip(boolean opening, long positionMs) {}
+        default void recordError(ErrorEvent event, Throwable cause) {}
         default boolean errorAlreadyReported(Throwable error) { return false; }
     }
 
@@ -79,7 +80,9 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
                 }
                 if (value.getPhase() == VodPlaybackPhase.ERROR && generation == coordinator.generation()
                         && !port.errorAlreadyReported(value.getError())) {
-                    onError(toErrorEvent(value.getError()));
+                    ErrorEvent event = toErrorEvent(value.getError());
+                    port.recordError(event, value.getError());
+                    onError(event);
                 }
                 if (value.getPhase() == VodPlaybackPhase.ENDED && generation != endedGeneration) {
                     endedGeneration = generation;

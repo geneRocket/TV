@@ -2,6 +2,7 @@ package com.fongmi.android.tv.server;
 
 import com.fongmi.android.tv.api.config.LiveConfig;
 import com.fongmi.android.tv.bean.Device;
+import com.fongmi.android.tv.player.PlaybackDiagnostics;
 import com.fongmi.android.tv.repository.DeviceRepository;
 import com.fongmi.android.tv.server.process.Action;
 import com.fongmi.android.tv.server.process.Cache;
@@ -74,11 +75,27 @@ public class Nano extends NanoHTTPD {
         Map<String, String> files = new HashMap<>();
         if (session.getMethod() == Method.POST) parse(session, files);
         if (url.contains("?")) url = url.substring(0, url.indexOf('?'));
+        if (url.equals("/playback-errors")) return playbackErrors(session);
         if (url.startsWith("/go")) return go();
         if (url.startsWith("/tvbus")) return success(LiveConfig.getResp());
         if (url.startsWith("/device")) return success(DeviceRepository.get().current().toString());
         for (Process process : process) if (process.isRequest(session, url)) return process.doResponse(session, url, files);
         return getAssets(url.substring(1));
+    }
+
+    private Response playbackErrors(IHTTPSession session) {
+        Map<String, String> headers = session.getHeaders();
+        String origin = headers.get("origin");
+        if (!"1".equals(headers.get("x-tv-diagnostics"))
+                || (origin != null && !origin.equalsIgnoreCase("http://" + headers.get("host")))) {
+            return error(Response.Status.FORBIDDEN, "Use the TV control page");
+        }
+        if (session.getMethod() == Method.POST) PlaybackDiagnostics.clear();
+        else if (session.getMethod() != Method.GET) return error(Response.Status.METHOD_NOT_ALLOWED, "GET or POST required");
+        Response response = success(PlaybackDiagnostics.snapshot());
+        response.addHeader("Cache-Control", "no-store");
+        response.addHeader("X-Content-Type-Options", "nosniff");
+        return response;
     }
 
     private void parse(IHTTPSession session, Map<String, String> files) {

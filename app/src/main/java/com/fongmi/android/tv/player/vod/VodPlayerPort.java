@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.player.vod;
 
 import com.fongmi.android.tv.bean.Sub;
+import com.fongmi.android.tv.event.ErrorEvent;
 import com.fongmi.android.tv.player.PlaybackController;
 
 /** Shared platform effects. Pages implement presentation and navigation, never engine replacement ordering. */
@@ -14,6 +15,7 @@ public abstract class VodPlayerPort implements VodPlaybackFlow.Port {
     @Override public boolean isCurrent() { return players.isCurrent(); }
     @Override public boolean isEmpty() { return players.isEmpty(); }
     @Override public float speed() { return players.getSpeed(); }
+    @Override public void recordError(ErrorEvent event, Throwable cause) { players.recordError(event, cause); }
     @Override public boolean errorAlreadyReported(Throwable error) {
         return error != null && players.session().state().getError() == error;
     }
