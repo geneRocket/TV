@@ -316,12 +316,12 @@ public class VodConfig {
     private List<VodConfigLoader.Result> loadConfigResults(List<Config> unique, boolean cache) {
         if (unique.isEmpty()) return Collections.emptyList();
         boolean editing = unique.stream().anyMatch(Config::isUrlEdit);
-        if (cache && !editing) return CacheFirstLoader.load(unique,
-                item -> item.isCache() ? readCachedConfig(item) : null,
-                item -> false, this::fetchMissingConfig, () -> loadConfigResults(unique, false));
+        if (cache && !editing) return CacheFirstLoader.load(unique, this::readCachedConfig,
+                item -> !item.isCache(), item -> ConfigLoadTask.background(() -> refreshDepotCache(item)),
+                this::fetchMissingConfig, () -> loadConfigResults(unique, false));
         try {
             return OrderedParallelMapper.map(ThreadPools.config(), unique, ConfigLoadTask.bind(item -> {
-                VodConfigLoader.Result cached = cache && item.isCache() ? readCachedConfig(item) : null;
+                VodConfigLoader.Result cached = cache ? readCachedConfig(item) : null;
                 return cached == null ? loadConfigResult(item) : cached;
             }), error -> ThreadPools.log(error, "VOD config operation failed."));
         } catch (InterruptedException error) {
@@ -447,11 +447,13 @@ public class VodConfig {
 
     private void loadConfigCache(Callback callback) {
         if (config.isEmpty()) config = Config.vod();
-        if (config.isCache() && hasUsableCachedConfig(config)) {
+        if (hasUsableCachedConfig(config)) {
+            Config target = config;
+            boolean expired = !config.isCache();
             setPersistCache(false);
             parseConfig(config.getJson(), callback);
+            if (expired) ConfigLoadTask.background(() -> refreshDepotCache(target));
         } else {
-            // Fetch expired or disabled caches now. loadConfig still falls back offline.
             loadConfig(callback);
         }
     }
@@ -503,21 +505,17 @@ public class VodConfig {
     }
 
     private JsonObject loadDepotObject(Config target) throws Throwable {
-        boolean available = hasUsableCachedConfig(target);
-        if (!available || !target.isCache()) {
-            try {
-                JsonObject loaded = loadObject(target.getUrl(), 0);
-                cacheConfig(target, loaded);
-                return loaded;
-            } catch (Throwable failure) {
-                ConfigLoadTask.check();
-                if (!available || failure instanceof java.util.concurrent.CancellationException) throw failure;
-            }
+        if (hasUsableCachedConfig(target)) {
+            setPersistCache(false);
+            if (!target.isCache()) ConfigLoadTask.background(() -> refreshDepotCache(target));
+            return Json.parse(target.getJson()).getAsJsonObject();
         }
-        setPersistCache(false);
-        return Json.parse(target.getJson()).getAsJsonObject();
+        JsonObject loaded = loadObject(target.getUrl(), 0);
+        cacheConfig(target, loaded);
+        return loaded;
     }
 
+    private void refreshDepotCache(Config target) { documents.refreshDepotCache(target); }
 
     private void parseConfig(String text, Callback callback) {
         try {

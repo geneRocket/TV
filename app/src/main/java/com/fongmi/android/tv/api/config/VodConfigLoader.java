@@ -88,6 +88,13 @@ final class VodConfigLoader {
         return new ConfigJsonLoader(reader::read, ConfigPayloadValidator::vod, register).load(url, depth);
     }
 
+    void refreshDepotCache(Config target) {
+        try {
+            cacheConfig(target, loadObject(target.getUrl(), 0));
+        } catch (Throwable ignored) {
+        }
+    }
+
     static class Result {
 
         final Config config;
