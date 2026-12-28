@@ -103,7 +103,7 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
             mpv.setOptionString("scale", "bilinear");
             mpv.setOptionString("cscale", "bilinear");
             mpv.setOptionString("dscale", "bilinear");
-            mpv.setOptionString("framedrop", "vo");
+            mpv.setOptionString("framedrop", frameDropForSpeed(speed));
             mpv.setOptionString("audio-pitch-correction", "yes");
             mpv.setOptionString("vd-lavc-threads", "0");
             mpv.setOptionString("hwdec", decode == DecodeMode.HARDWARE ? "mediacodec-copy,mediacodec" : "no");
@@ -252,7 +252,21 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         mpv.command(new String[]{"stop"});
         emit(null);
     }
-    @Override public void setSpeed(float speed) { requireActive(); this.speed = speed; mpv.setPropertyDouble("speed", speed); }
+    static String frameDropForSpeed(float speed) {
+        // Allow the decoder to skip late frames while fast-forwarding.
+        return speed >= 2.5f ? "decoder+vo" : "vo";
+    }
+
+    @Override public void setSpeed(float speed) {
+        requireActive();
+        String mode = frameDropForSpeed(speed);
+        if (!mode.equals(frameDropForSpeed(this.speed))) {
+            mpv.setPropertyString("framedrop", mode);
+        }
+        this.speed = speed;
+        mpv.setPropertyDouble("speed", speed);
+    }
+
     public void setScale(int scale) {
         if (released) return;
         String keepAspect = scale == 3 ? "no" : "yes";
