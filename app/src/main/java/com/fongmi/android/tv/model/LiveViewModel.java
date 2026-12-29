@@ -21,6 +21,7 @@ import com.fongmi.android.tv.bean.EpgData;
 import com.fongmi.android.tv.bean.Group;
 import com.fongmi.android.tv.bean.Live;
 import com.fongmi.android.tv.player.Source;
+import com.fongmi.android.tv.player.live.LiveFallback;
 import com.fongmi.android.tv.player.extractor.JianPian;
 import com.fongmi.android.tv.utils.AppTaskScheduler;
 import com.fongmi.android.tv.utils.ThreadPools;
@@ -57,6 +58,7 @@ public class LiveViewModel extends ViewModel {
     private final MutableLiveData<Live> live;
     private final MutableLiveData<Epg> epg;
 
+    private final List<String> fallbackTasks = new ArrayList<>();
     private final TaskScope tasks;
     private final TaskScope urlTasks;
     private final ExecutorService executor;
@@ -75,10 +77,21 @@ public class LiveViewModel extends ViewModel {
     }
 
     public void getLive(Live item) {
-        submitLive(() -> {
-            LiveParser.start(item.recent());
-            verify(item);
-            return item;
+        getLive(item, false);
+    }
+
+    public void getLive(Live item, boolean refresh) {
+        Live draft = item.playlistCopy(refresh && (!item.getUrl().isEmpty() || item.getType() == 3));
+        submitLive(item, () -> {
+            LiveParser.start(draft);
+            verify(draft);
+            for (Group group : draft.getGroups()) {
+                if (group.isKeep()) continue;
+                for (Channel channel : group.getChannel()) {
+                    for (String url : channel.getUrls()) if (url != null && !url.trim().isEmpty()) return draft;
+                }
+            }
+            throw new IOException("Empty live playlist");
         });
     }
 
@@ -99,6 +112,7 @@ public class LiveViewModel extends ViewModel {
     }
 
     public void getXml(Live item) {
+        if (item.getGroups().isEmpty()) return;
         submitXml(() -> EpgParser.start(item));
     }
 
@@ -200,7 +214,43 @@ public class LiveViewModel extends ViewModel {
         }
     }
 
+    public void cancelFallback() {
+        for (String key : fallbackTasks) tasks.cancel(key);
+        fallbackTasks.clear();
+    }
+
+    /** Prefer playlists already in memory. Resolve unopened subscriptions off the UI thread. */
+    public void findFallback(Channel selected, java.util.Set<String> visited, Consumer<Channel> done) {
+        cancelFallback();
+        LiveConfig config = LiveConfig.get();
+        List<Live> sources = config.getLives();
+        sources.removeIf(source -> source == config.getHome() || visited.contains(source.getName()));
+        if (sources.isEmpty()) {
+            done.accept(null);
+            return;
+        }
+        sources.sort(java.util.Comparator.comparing(source -> source.getGroups().isEmpty()));
+        for (Live source : sources) {
+            String key = "fallback:" + source.getName();
+            fallbackTasks.add(key);
+            Live draft = source.playlistCopy(false);
+            HttpCallScope calls = new HttpCallScope();
+            tasks.submit(key, () -> calls.call(() -> {
+                LiveParser.start(draft);
+                return LiveFallback.find(selected, draft);
+            }), 5000, result -> {
+                fallbackTasks.remove(key);
+                visited.add(source.getName());
+                if (result != null) {
+                    cancelFallback();
+                    done.accept(result);
+                } else if (fallbackTasks.isEmpty()) done.accept(null);
+            }, error -> null, calls::close);
+        }
+    }
+
     public void getUrl(Channel item) {
+        cancelFallback();
         Channel request = snapshot(item);
         request.setReplay(false);
         submitUrl(() -> {
@@ -211,6 +261,7 @@ public class LiveViewModel extends ViewModel {
     }
 
     public void getUrl(Channel item, EpgData data) {
+        cancelFallback();
         Channel request = snapshot(item);
         TimeZone timeZone = epgTimeZone(request);
         request.setReplay(true);
@@ -280,11 +331,16 @@ public class LiveViewModel extends ViewModel {
         LiveConfig.get().setKeep(item.getGroups());
     }
 
-    private void submitLive(java.util.concurrent.Callable<Live> task) {
+    private void submitLive(Live target, java.util.concurrent.Callable<Live> task) {
         HttpCallScope calls = new HttpCallScope();
         tasks.submit("live", () -> calls.call(task), Constant.TIMEOUT_LIVE, item -> {
-            sourceTimeZone = resolveTimeZone(item.getTimeZone(), item.getEpg(), null);
-            live.setValue(item);
+            if (item.getGroups().isEmpty()) {
+                live.setValue(item);
+                return;
+            }
+            target.acceptPlaylist(item);
+            sourceTimeZone = resolveTimeZone(target.getTimeZone(), target.getEpg(), null);
+            live.setValue(target.recent());
         }, error -> {
             Live failed = new Live();
             if (error instanceof com.fongmi.android.tv.exception.ExtractException) failed.setLoadError(error.getMessage());

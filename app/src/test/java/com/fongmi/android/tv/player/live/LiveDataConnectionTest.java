@@ -52,6 +52,21 @@ public class LiveDataConnectionTest {
         assertTrue(f.urls.observers.isEmpty());
     }
 
+    @Test public void fallbackResultsFollowPlaybackWithoutReplacingSelection() {
+        Fixture f = new Fixture(false);
+        f.data.connect();
+        f.alternate = new TestChannel();
+        f.alternate.group = new Group("alternate");
+        f.urls.emit(f.current);
+        assertEquals(0, f.played);
+        f.urls.emit(f.alternate);
+        assertEquals(1, f.played);
+        TestChannel stale = f.alternate;
+        f.alternate = null;
+        f.urls.emit(stale);
+        assertEquals(1, f.played);
+    }
+
     @Test public void staleUrlFromPreviousGroupLineOrChannelCannotReplacePlayback() {
         Fixture f = new Fixture(false); f.data.connect();
         TestChannel result = new TestChannel();
@@ -129,6 +144,8 @@ public class LiveDataConnectionTest {
         final Stream<Channel> urls = new Stream<>(); final Stream<Epg> epgs = new Stream<>();
         final Stream<Boolean> xmls = new Stream<>(); final Stream<Live> lives = new Stream<>();
         TestChannel current = new TestChannel();
+        TestChannel alternate;
+        @Override public Channel playback() { return alternate == null ? current : alternate; }
         final LiveDataConnection data;
         int played, epgRenders, liveRenders, urlRequests, epgRequests, xmlRequests;
         EpgData lastReplay;

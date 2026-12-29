@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.player;
 
 import com.fongmi.android.tv.event.ErrorEvent;
+import com.fongmi.android.tv.player.live.LiveStallMonitor;
 import com.fongmi.android.tv.player.session.PlaybackPhase;
 import com.fongmi.android.tv.player.session.PlaybackState;
 import com.fongmi.android.tv.player.session.PlaybackObserver;
@@ -36,6 +37,7 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
         void advance(ErrorEvent error);
         void error(ErrorEvent error);
         void ended();
+        default boolean monitorLive() { return false; }
         default void stablePlayback() {}
         default void userPlayback(boolean playing) {}
         default boolean allowPlayerSwitch() { return true; }
@@ -52,6 +54,8 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
     private boolean recovering;
     private final TaskScheduler stabilityScheduler;
     private Runnable stable;
+    private final LiveStallMonitor monitor;
+    private boolean foreground = true;
     private volatile long generation;
     private long endedSession = -1;
     private volatile PlaybackState state = PlaybackState.IDLE;
@@ -66,6 +70,9 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
         this.engine = engine;
         this.port = port;
         this.delivery = new SerialExecutor(delivery, error -> ThreadPools.log(error, "Direct playback input failed."));
+        monitor = stabilityScheduler == null ? null : new LiveStallMonitor(stabilityScheduler, engine::snapshot, () -> {
+            if (canMonitor()) onError(new ErrorEvent(ErrorEvent.Type.TIMEOUT, 1, -1));
+        });
         subscription = engine.observe(value -> {
             long expected = generation;
             enqueue(() -> {
@@ -75,6 +82,7 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
                     awaitStablePlayback();
                     endedSession = -1;
                 } else cancelStability();
+                updateMonitor();
                 port.render(value);
                 if (value.getPhase() == PlaybackPhase.ENDED && value.getSessionId() != endedSession) {
                     enqueue(() -> {
@@ -86,6 +94,23 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
                 }
             });
         });
+    }
+
+    private boolean canMonitor() {
+        return foreground && playWhenReady(true) && engine.isCurrent() && port.monitorLive();
+    }
+
+    private void updateMonitor() {
+        if (monitor == null) return;
+        if (canMonitor()) monitor.update(state.getPhase());
+        else if (state.getPhase() == PlaybackPhase.PAUSED || state.getPhase() == PlaybackPhase.READY
+                || state.getPhase() == PlaybackPhase.BUFFERING) monitor.suspend();
+        else monitor.reset();
+    }
+
+    public void setForeground(boolean value) {
+        foreground = value;
+        updateMonitor();
     }
 
     private void awaitStablePlayback() {
@@ -122,6 +147,7 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
     /** A user-selected channel/program/cast URI is a new source; retries keep the current budget. */
     public void beginSource() {
         cancelStability();
+        if (monitor != null) monitor.reset();
         generation++;
         if (!recovering) recovery.reset();
         endedSession = -1;
@@ -131,6 +157,7 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
     public void setPlaybackAllowed(boolean value) {
         enqueue(() -> {
             allowed = value;
+            updateMonitor();
             engine.executeInput(PlaybackInput.action(value && wantsPlayback ? PlaybackInput.Type.PLAY : PlaybackInput.Type.PAUSE));
         });
     }
@@ -140,6 +167,7 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
         if (closed) return;
         allowed = false;
         cancelStability();
+        if (monitor != null) monitor.reset();
         generation++;
         delivery.clear();
         recovery.reset();
@@ -167,6 +195,7 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
                 case PAUSE:
                     wantsPlayback = input.getType() == PlaybackInput.Type.PLAY;
                     engine.executeInput(PlaybackInput.action(wantsPlayback && allowed ? PlaybackInput.Type.PLAY : PlaybackInput.Type.PAUSE));
+                    updateMonitor();
                     port.userPlayback(wantsPlayback);
                     break;
                 case SEEK:
@@ -190,11 +219,22 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
         });
     }
 
+    /** Async alternate-source lookup must preserve the automatic channel traversal budget. */
+    public void continueRecovery(long expected, Runnable action) {
+        enqueue(() -> {
+            if (!accepts(expected) || !wantsPlayback) return;
+            recovering = true;
+            try { action.run(); }
+            finally { recovering = false; }
+        });
+    }
+
     public void onError(ErrorEvent error) {
         long expected = generation;
         enqueue(() -> {
             if (expected != generation || error == null) return;
             cancelStability();
+            if (monitor != null) monitor.reset();
             recovering = true;
             try {
                 switch (recovery.next(error, engine.getPlayer() == PlayerType.EXO, engine.getPlayer(), port.hasPlayableItem(), port.allowPlayerSwitch())) {
@@ -218,6 +258,7 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
     @Override public void close() {
         closed = true;
         cancelStability();
+        if (monitor != null) monitor.reset();
         generation++;
         subscription.cancel();
         delivery.close();

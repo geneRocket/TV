@@ -31,7 +31,24 @@ import java.util.Map;
 import java.util.Objects;
 
 @Entity
-public class Live {
+public class Live implements Cloneable {
+
+    /** Parsing owns the new list until the latest request has succeeded. */
+    public synchronized Live playlistCopy(boolean refresh) {
+        try {
+            Live copy = (Live) super.clone();
+            copy.groups = refresh ? new ArrayList<>() : new ArrayList<>(getGroups());
+            copy.loadError = null;
+            return copy;
+        } catch (CloneNotSupportedException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
+    public synchronized void acceptPlaylist(Live parsed) {
+        groups = parsed.groups;
+        epg = parsed.epg;
+    }
 
     @Ignore
     private transient String loadError;

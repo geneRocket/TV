@@ -17,11 +17,26 @@ public final class LiveRecovery {
     private final SourceHealthRegistry health = SourceHealthRegistry.get();
     private final Set<Channel> exhausted = new HashSet<>();
     private final Set<Integer> attempted = new HashSet<>();
+    private final Set<String> visited = new HashSet<>();
+    private Channel fallback;
     private EpgData program;
+
     private long replayPosition;
     private String current = "";
     private long started;
     private long latency = -1;
+
+    public Set<String> visitedSources() { return visited; }
+
+    public Channel playback(Channel selected) {
+        return fallback == null ? selected : fallback;
+    }
+
+    public void useFallback(Channel channel) {
+        attempted.clear();
+        fallback = channel;
+        channel.setLine(health.bestIndex(keys(channel), channel.getLine()));
+    }
 
     public boolean beginChannel(Channel channel, boolean automatic) {
         if (automatic && exhausted.contains(channel)) return false;
@@ -34,6 +49,8 @@ public final class LiveRecovery {
     public void reset(boolean automatic) {
         if (!automatic) exhausted.clear();
         attempted.clear();
+        visited.clear();
+        fallback = null;
         program = null;
         replayPosition = 0;
         current = "";
@@ -56,32 +73,35 @@ public final class LiveRecovery {
 
     // The same endpoint can require different inline headers. Keep their
     // measurements separate without putting the header values in saved scores.
-    private static String key(String line) {
+    private static String key(Channel channel, int index) {
+        String line = channel.getLineUrl(index);
         String url = UrlUtil.stripTag(line);
-        if (url.isEmpty() || url.equals(line)) return url;
-        return url + (url.contains("#") ? "&" : "#") + "line=" + Integer.toHexString(line.hashCode());
+        if (url.isEmpty()) return url;
+        int headers = channel.headersFor(index).hashCode();
+        if (headers == 0 && url.equals(line)) return url;
+        return url + (url.contains("#") ? "&" : "#") + "line=" + Integer.toHexString(31 * line.hashCode() + headers);
     }
 
     private static List<String> keys(Channel channel) {
         List<String> urls = new ArrayList<>(channel.getUrls().size());
         for (int i = 0; i < channel.getUrls().size(); i++) {
-            urls.add(key(channel.getLineUrl(i)));
+            urls.add(key(channel, i));
         }
         return urls;
     }
 
     public void load(Channel channel, Executor probes) {
-        current = key(channel.getCurrent());
+        current = key(channel, channel.getLine());
         started = 0;
         latency = -1;
         if (channel.getUrls().size() < 2) return;
         Set<String> scheduled = new HashSet<>();
         for (int i = 0; i < channel.getUrls().size(); i++) {
             String line = channel.getLineUrl(i);
-            String key = key(line);
+            String key = key(channel, i);
             // Playback measures the current line; a second connection could also be refused.
             if (key.isEmpty() || key.equals(current) || !scheduled.add(key)) continue;
-            health.probeLine(key, UrlUtil.stripTag(line), channel.headersFor(line), 3000, probes);
+            health.probeLine(key, UrlUtil.stripTag(line), channel.headersFor(i), 3000, probes);
         }
     }
 

@@ -25,6 +25,7 @@ public final class LiveDataConnection implements AutoCloseable {
     }
     public interface Port {
         Channel channel();
+        default Channel playback() { return channel(); }
         void play(Channel channel);
         void renderEpg();
         void renderLive(Live live);
@@ -83,7 +84,7 @@ public final class LiveDataConnection implements AutoCloseable {
 
     private void url(Channel result) {
         if (closed) return;
-        Channel current = port.channel();
+        Channel current = port.playback();
         if (result == null || current == null) return;
         if (result.getGroup() == current.getGroup() && result.getLine() == current.getLine()
                 && Objects.equals(result.getCurrent(), current.getCurrent())) port.play(result);
@@ -113,7 +114,7 @@ public final class LiveDataConnection implements AutoCloseable {
 
     public void loadChannel() {
         if (closed) return;
-        Channel current = port.channel();
+        Channel current = port.playback();
         if (current != null) source.loadUrl(current, null);
     }
 

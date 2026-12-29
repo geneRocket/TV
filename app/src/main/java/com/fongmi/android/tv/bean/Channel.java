@@ -1,6 +1,6 @@
 package com.fongmi.android.tv.bean;
 
-import android.text.TextUtils;
+import com.fongmi.android.tv.utils.TextValues;
 import android.view.View;
 import android.widget.ImageView;
 
@@ -64,6 +64,8 @@ public class Channel {
     @SerializedName("drm")
     private Drm drm;
 
+    private transient Map<Integer, Map<String, String>> lineHeaders;
+    private transient Map<String, String> sourceHeaders;
     private boolean selected;
     private transient boolean replay;
     private Group group;
@@ -106,7 +108,7 @@ public class Channel {
     }
 
     public String getTvgName() {
-        return TextUtils.isEmpty(tvgName) ? getName() : tvgName;
+        return TextValues.isEmpty(tvgName) ? getName() : tvgName;
     }
 
     public String getTvgId() {
@@ -134,7 +136,7 @@ public class Channel {
     }
 
     public String getNumber() {
-        return TextUtils.isEmpty(number) ? "" : number;
+        return TextValues.isEmpty(number) ? "" : number;
     }
 
     public void setNumber(String number) {
@@ -142,7 +144,7 @@ public class Channel {
     }
 
     public String getLogo() {
-        return TextUtils.isEmpty(logo) ? "" : logo;
+        return TextValues.isEmpty(logo) ? "" : logo;
     }
 
     public void setLogo(String logo) {
@@ -150,7 +152,7 @@ public class Channel {
     }
 
     public String getEpg() {
-        return TextUtils.isEmpty(epg) ? "" : epg;
+        return TextValues.isEmpty(epg) ? "" : epg;
     }
 
     public void setEpg(String epg) {
@@ -158,7 +160,7 @@ public class Channel {
     }
 
     public String getName() {
-        return TextUtils.isEmpty(name) ? "" : name;
+        return TextValues.isEmpty(name) ? "" : name;
     }
 
     public void setName(String name) {
@@ -166,7 +168,7 @@ public class Channel {
     }
 
     public String getUa() {
-        return TextUtils.isEmpty(ua) ? "" : ua;
+        return TextValues.isEmpty(ua) ? "" : ua;
     }
 
     public void setUa(String ua) {
@@ -174,7 +176,7 @@ public class Channel {
     }
 
     public String getClick() {
-        return TextUtils.isEmpty(click) ? "" : click;
+        return TextValues.isEmpty(click) ? "" : click;
     }
 
     public void setClick(String click) {
@@ -190,7 +192,7 @@ public class Channel {
     }
 
     public String getOrigin() {
-        return TextUtils.isEmpty(origin) ? "" : origin;
+        return TextValues.isEmpty(origin) ? "" : origin;
     }
 
     public void setOrigin(String origin) {
@@ -198,7 +200,7 @@ public class Channel {
     }
 
     public String getReferer() {
-        return TextUtils.isEmpty(referer) ? "" : referer;
+        return TextValues.isEmpty(referer) ? "" : referer;
     }
 
     public void setReferer(String referer) {
@@ -214,7 +216,21 @@ public class Channel {
     }
 
     public Map<String, String> getHeader() {
-        return header == null ? new HashMap<>() : header;
+        Map<String, String> fields = baseHeaders();
+        if (lineHeaders != null && lineHeaders.containsKey(line)) fields.putAll(lineHeaders.get(line));
+        return fields;
+    }
+
+    public void setLineHeaders(int index, Map<String, String> fields) {
+        if (lineHeaders == null) lineHeaders = new HashMap<>();
+        lineHeaders.put(index, fixHeaders(fields));
+    }
+
+    private Map<String, String> baseHeaders() {
+        Map<String, String> fields = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        if (sourceHeaders != null) fields.putAll(sourceHeaders);
+        if (header != null) fields.putAll(fixHeaders(header));
+        return fields;
     }
 
     public void setHeader(Map<String, String> header) {
@@ -246,7 +262,7 @@ public class Channel {
     }
 
     public String getUrl() {
-        return TextUtils.isEmpty(url) ? "" : url;
+        return TextValues.isEmpty(url) ? "" : url;
     }
 
     public void setUrl(String url) {
@@ -258,7 +274,7 @@ public class Channel {
     }
 
     public String getMsg() {
-        return TextUtils.isEmpty(msg) ? "" : msg;
+        return TextValues.isEmpty(msg) ? "" : msg;
     }
 
     public void setMsg(String msg) {
@@ -356,12 +372,9 @@ public class Channel {
     }
 
     public void live(Live live) {
-        if (!live.getUa().isEmpty() && getUa().isEmpty()) setUa(live.getUa());
-        if (live.getHeader() != null && getHeader().isEmpty()) setHeader(Json.toMap(live.getHeader()));
+        sourceHeaders = live.getHeaders();
         if (!live.getClick().isEmpty() && getClick().isEmpty()) setClick(live.getClick());
-        if (!live.getOrigin().isEmpty() && getOrigin().isEmpty()) setOrigin(live.getOrigin());
         if (!live.getCatchup().isEmpty() && getCatchup().isEmpty()) setCatchup(live.getCatchup());
-        if (!live.getReferer().isEmpty() && getReferer().isEmpty()) setReferer(live.getReferer());
         if (live.getEpg().contains("{") && !getEpg().startsWith("http")) setEpg(live.getEpgApi().replace("{id}", getTvgId()).replace("{name}", getTvgName()).replace("{epg}", getEpg()));
         if (live.getLogo().contains("{") && !getLogo().startsWith("http")) setLogo(live.getLogo().replace("{id}", getTvgId()).replace("{name}", getTvgName()).replace("{logo}", getLogo()));
     }
@@ -408,16 +421,19 @@ public class Channel {
     }
 
     public Map<String, String> getHeaders() {
-        return headersFor(getUrl().isEmpty() ? getCurrent() : getUrl());
+        Map<String, String> fields = headersFor(getLine());
+        if (!getUrl().isEmpty()) fields.putAll(UrlUtil.getTagHeaders(getUrl()));
+        return fields;
     }
 
-    public Map<String, String> headersFor(String lineUrl) {
-        Map<String, String> headers = fixHeaders(new HashMap<>(getHeader()));
-        if (!getUa().isEmpty()) headers.put(HttpHeaders.USER_AGENT, getUa());
-        if (!getOrigin().isEmpty()) headers.put(HttpHeaders.ORIGIN, getOrigin());
-        if (!getReferer().isEmpty()) headers.put(HttpHeaders.REFERER, getReferer());
-        headers.putAll(UrlUtil.getTagHeaders(lineUrl));
-        return headers;
+    public Map<String, String> headersFor(int index) {
+        Map<String, String> fields = baseHeaders();
+        if (!getUa().isEmpty()) fields.put(HttpHeaders.USER_AGENT, getUa());
+        if (!getOrigin().isEmpty()) fields.put(HttpHeaders.ORIGIN, getOrigin());
+        if (!getReferer().isEmpty()) fields.put(HttpHeaders.REFERER, getReferer());
+        if (lineHeaders != null && lineHeaders.containsKey(index)) fields.putAll(lineHeaders.get(index));
+        fields.putAll(UrlUtil.getTagHeaders(index == getLine() ? getCurrent() : getLineUrl(index)));
+        return fields;
     }
 
     private Map<String, String> fixHeaders(Map<String, String> headers) {
@@ -431,7 +447,9 @@ public class Channel {
         setReferer(item.getReferer());
         setTvgId(item.hasTvgId() ? item.getTvgId() : null);
         setTvgName(item.getTvgName());
-        setHeader(item.getHeader());
+        setHeader(item.header);
+        sourceHeaders = item.sourceHeaders;
+        lineHeaders = item.lineHeaders;
         setNumber(item.getNumber());
         setOrigin(item.getOrigin());
         setFormat(item.getFormat());
@@ -458,7 +476,7 @@ public class Channel {
         result.setDrm(getDrm());
         result.setParse(getParse());
         result.setFormat(getFormat());
-        result.setUrl(TextUtils.isEmpty(getUrl()) ? getCurrent() : getUrl());
+        result.setUrl(TextValues.isEmpty(getUrl()) ? getCurrent() : getUrl());
         result.setClick(getClick());
         result.setHeader(Json.toObject(getHeaders()));
         return result;

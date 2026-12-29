@@ -18,6 +18,47 @@ import static org.junit.Assert.assertNull;
 
 public class LiveParserTest {
 
+    @Test public void sameAddressKeepsSeparateHeadersThroughSnapshot() throws Exception {
+        Live live = new Live() {
+            @Override public String getEpg() { return ""; }
+        };
+        Method parse = LiveParser.class.getDeclaredMethod("m3u", Live.class, String.class);
+        parse.setAccessible(true);
+        parse.invoke(null, live, "#EXTM3U\n#EXTINF:-1 group-title=\"News\",First\n"
+                + "#EXTVLCOPT:http-referrer=https://one/\nhttps://host/live|User-Agent=A&Cookie=id=1\n"
+                + "#EXTINF:-1 group-title=\"News\",First\n#EXTVLCOPT:http-referer=https://two/\n"
+                + "https://host/live|User-Agent=B\n");
+        Channel channel = live.getGroups().get(0).getChannel().get(0);
+        assertEquals("https://one/", channel.headersFor(0).get("Referer"));
+        assertEquals("id=1", channel.headersFor(0).get("Cookie"));
+        assertEquals("A", channel.headersFor(0).get("User-Agent"));
+        Channel copy = Channel.create(channel);
+        copy.setLine(1);
+        assertEquals("https://two/", copy.getHeaders().get("Referer"));
+        assertEquals("B", copy.getHeaders().get("User-Agent"));
+        assertNull(copy.getHeaders().get("Cookie"));
+    }
+
+    @Test public void sourceDefaultsSurvivePartialLineOverrides() {
+        Live live = new Live() {
+            @Override public String getEpg() { return ""; }
+            @Override public String getLogo() { return ""; }
+            @Override public String getClick() { return ""; }
+            @Override public Map<String, String> getHeaders() {
+                Map<String, String> map = new java.util.HashMap<>();
+                map.put("Authorization", "shared");
+                map.put("User-Agent", "default");
+                return map;
+            }
+        };
+        LiveParser.text(live, "#EXTM3U\n#EXTINF:-1 group-title=\"News\",First\n"
+                + "https://host/one|user-agent=override\n#EXTINF:-1 group-title=\"News\",First\nhttps://host/two\n");
+        Channel channel = live.getGroups().get(0).getChannel().get(0);
+        assertEquals("shared", channel.headersFor(0).get("Authorization"));
+        assertEquals("override", channel.headersFor(0).get("User-Agent"));
+        assertEquals("default", channel.headersFor(1).get("User-Agent"));
+    }
+
     @Test public void proxyHttpErrorDoesNotBecomePlaylistData() throws Exception {
         okhttp3.OkHttpClient client = new okhttp3.OkHttpClient.Builder().addInterceptor(chain ->
                 new okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)

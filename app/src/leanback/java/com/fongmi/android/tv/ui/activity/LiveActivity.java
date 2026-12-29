@@ -317,6 +317,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
         mViewModel = new ViewModelProvider(this).get(LiveViewModel.class);
         mLiveData = new LiveDataConnection(this, LiveDataConnection.source(mViewModel), false, new LiveDataConnection.Port() {
             @Override public Channel channel() { return mChannel; }
+            @Override public Channel playback() { return mLiveRecovery.playback(mChannel); }
             @Override public void play(Channel channel) {
                 if (channel.isReplay() != (mLiveRecovery.program() != null)) return;
                 if (channel.isReplay() && mLiveRecovery.replayPosition() > 0) {
@@ -327,6 +328,21 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
             @Override public void renderEpg() { setEpg(); }
             @Override public void renderLive(Live live) {
                 hideProgress();
+                if (live.getGroups().isEmpty()) {
+                    String message = live.getLoadError() == null ? getString(R.string.error_config_get) : live.getLoadError();
+                    if (mChannel == null) showError(message);
+                    else Notify.show(message);
+                    return;
+                }
+                if (live != getHome()) LiveConfig.get().setHome(live);
+                mPlaybackFlow.beginSource();
+                mPlayers.reset();
+                mPlayers.stop();
+                resetAdapter();
+                mBinding.control.home.setText(live.getName());
+                mPlayers.setPlayer(Setting.getLivePlayer());
+                setPlayerView();
+                setDecodeView();
                 setGroup(live);
                 mListLayout.render(live);
                 if (live.getLoadError() != null) showError(live.getLoadError());
@@ -826,7 +842,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
             return;
         }
         mHistoricalReplay = false;
-        mLiveRecovery.load(mChannel, mProbes.replace());
+        mLiveRecovery.load(mLiveRecovery.playback(mChannel), mProbes.replace());
         LiveConfig.get().setKeep(mChannel);
         mLiveData.loadChannel();
         mPlayers.clear();
@@ -835,6 +851,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     }
 
     private void resetAdapter() {
+        mViewModel.cancelFallback();
         mProbes.clear();
         mListLayout.reset();
         mListSelection.reset();
@@ -867,13 +884,9 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
 
     @Override
     public void setLive(Live item) {
-        if (item.isActivated()) item.getGroups().clear();
-        LiveConfig.get().setHome(item);
-        mPlayers.reset();
-        mPlayers.stop();
-        resetAdapter();
         hideControl();
-        getLive();
+        mViewModel.getLive(item, item.isActivated());
+        if (mChannel == null) showProgress();
     }
 
     @Override
@@ -983,6 +996,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
             @Override public void selectPlayer(int player) { selectPlaybackPlayer(player); }
             @Override public void decode(boolean persist) { applyDecode(persist); }
             @Override public boolean hasPlayableItem() { return mChannel != null; }
+            @Override public boolean monitorLive() { return mChannel != null && mLiveRecovery.program() == null; }
             @Override public void stablePlayback() { mLiveRecovery.stable(); }
             @Override public void retry() { fetch(); }
             @Override public void reloadExo(ErrorEvent error) {
@@ -1035,17 +1049,30 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     private void onError(ErrorEvent event) {
         mLiveRecovery.failed(event);
         if (Setting.isChange() && mChannel != null && mLiveRecovery.program() == null) {
-            if (mLiveRecovery.advance(mChannel)) {
+            if (mLiveRecovery.advance(mLiveRecovery.playback(mChannel))) {
                 mPlayers.reset();
                 mPlayers.stop();
                 showInfo();
                 fetch();
                 return;
-            } else if (mLiveRecovery.exhaust(mChannel)) {
-                mPlayers.reset();
-                mPlayers.stop();
-                if (nextRecoverableChannel()) return;
             }
+            Channel selected = mChannel;
+            long generation = mPlaybackFlow.generation();
+            mPlayers.reset();
+            mPlayers.stop();
+            showProgress();
+            mViewModel.findFallback(selected, mLiveRecovery.visitedSources(), alternate ->
+                    mPlaybackFlow.continueRecovery(generation, () -> {
+                        if (selected != mChannel) return;
+                        if (alternate != null && Setting.isChange()) {
+                            mLiveRecovery.useFallback(alternate);
+                            fetch();
+                            return;
+                        }
+                        if (Setting.isChange() && mLiveRecovery.exhaust(selected) && nextRecoverableChannel()) return;
+                        onErrorPlayer(event);
+                    }));
+            return;
         }
         onErrorPlayer(event);
     }
@@ -1250,6 +1277,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
     @Override
     protected void onResume() {
         super.onResume();
+        mPlaybackFlow.setForeground(true);
         mPlaybackLifecycle.resume();
         mClock.start();
     }
@@ -1261,6 +1289,7 @@ public class LiveActivity extends BaseActivity implements Clock.Callback, GroupP
         if (mSeekRunnable != null) mUiCallbacks.remove(mSeekRunnable);
         mSeekRunnable = null;
         mSeekGesture.reset();
+        mPlaybackFlow.setForeground(false);
         super.onPause();
         mPlaybackLifecycle.pause();
         mClock.stop();

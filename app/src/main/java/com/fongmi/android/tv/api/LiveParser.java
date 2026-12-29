@@ -18,7 +18,6 @@ import com.github.catvod.net.OkHttp;
 import com.github.catvod.utils.Json;
 import com.github.catvod.utils.Path;
 
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Locale;
@@ -128,7 +127,7 @@ public class LiveParser {
         Scanner scanner = new Scanner(text);
         while (scanner.hasNextLine()) {
             String line = scanner.nextLine();
-            if (Thread.interrupted()) break;
+            if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
             if (setting.find(line)) {
                 setting.check(line);
             } else if (line.startsWith("#EXTM3U")) {
@@ -166,7 +165,7 @@ public class LiveParser {
                 channel.setCatchup(Catchup.decide(unknown, catchup));
             } else if (!line.startsWith("#") && line.contains("://")) {
                 String[] split = line.split("\\|");
-                if (split.length > 1) setting.headers(Arrays.copyOfRange(split, 1, split.length));
+                for (int i = 1; i < split.length; i++) setting.headers(split[i].split("&(?=[A-Za-z0-9_-]+=)"));
                 channel.getUrls().add(split[0].trim());
                 setting.copy(channel).clear();
             }
@@ -179,7 +178,7 @@ public class LiveParser {
         Scanner scanner = new Scanner(text);
         while (scanner.hasNextLine()) {
             String line = scanner.nextLine();
-            if (Thread.interrupted()) break;
+            if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException();
             String[] split = line.split(",");
             int index = line.indexOf(",") + 1;
             if (setting.find(line)) setting.check(line);
@@ -196,8 +195,10 @@ public class LiveParser {
                     group.getChannel().add(channel);
                     channels.put(channelName, channel);
                 }
-                channel.addUrls(line.substring(index).split("#"));
-                setting.copy(channel);
+                for (String url : line.substring(index).split("#")) {
+                    channel.addUrls(url);
+                    setting.copy(channel);
+                }
             }
         }
     }
@@ -262,7 +263,7 @@ public class LiveParser {
             else if (line.startsWith("#EXTVLCOPT:http-cookie=")) cookie(line);
             else if (line.startsWith("#EXTVLCOPT:http-origin")) origin(line);
             else if (line.startsWith("#EXTVLCOPT:http-user-agent")) ua(line);
-            else if (line.startsWith("#EXTVLCOPT:http-referrer")) referer(line);
+            else if (line.startsWith("#EXTVLCOPT:http-referrer=") || line.startsWith("#EXTVLCOPT:http-referer=")) referer(line);
             else if (line.startsWith("#KODIPROP:inputstream.adaptive.license_key")) key(line);
             else if (line.startsWith("#KODIPROP:inputstream.adaptive.license_type")) type(line);
             else if (line.startsWith("#KODIPROP:inputstream.adaptive.manifest_type")) format(line);
@@ -270,13 +271,15 @@ public class LiveParser {
         }
 
         public Setting copy(Channel channel) {
-            if (ua != null) channel.setUa(ua);
+            Map<String, String> fields = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            if (ua != null) fields.put("User-Agent", ua);
+            if (origin != null) fields.put("Origin", origin);
+            if (referer != null) fields.put("Referer", referer);
+            if (header != null) fields.putAll(header);
+            if (!fields.isEmpty()) channel.setLineHeaders(channel.getUrls().size() - 1, fields);
             if (parse != null) channel.setParse(parse);
             if (click != null) channel.setClick(click);
             if (format != null) channel.setFormat(format);
-            if (origin != null) channel.setOrigin(origin);
-            if (referer != null) channel.setReferer(referer);
-            if (header != null) channel.setHeader(new HashMap<>(header));
             if (key != null && type != null) channel.setDrm(Drm.create(key, type));
             return this;
         }
@@ -292,7 +295,7 @@ public class LiveParser {
 
         private void referer(String line) {
             try {
-                referer = extractValue(line, "referer=");
+                referer = extractValue(line, line.startsWith("#EXTVLCOPT:http-referrer=") ? "referrer=" : "referer=");
             } catch (Exception e) {
                 referer = null;
             }
@@ -382,6 +385,7 @@ public class LiveParser {
                 String key = param.substring(0, index).trim();
                 String value = param.substring(index + 1).trim().replace("\"", "");
                 if (key.isEmpty()) continue;
+                header.keySet().removeIf(key::equalsIgnoreCase);
                 header.put(key, value);
             }
         }
