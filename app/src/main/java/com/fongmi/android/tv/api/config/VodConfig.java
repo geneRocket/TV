@@ -283,7 +283,11 @@ public class VodConfig {
         JsonObject merged = new JsonObject();
         Throwable error = null;
         int success = 0;
-        for (VodConfigLoader.Result result : loadConfigResults(selectedConfigs, cache && Setting.isConfigCacheEnabled())) {
+        boolean useCache = cache && Setting.isConfigCacheEnabled();
+        Config owner = homeOwner(config, selectedConfigs);
+        List<VodConfigLoader.Result> initial = owner == null ? loadConfigResults(selectedConfigs, useCache)
+                : Collections.singletonList(loadSelectedConfig(owner, useCache));
+        for (VodConfigLoader.Result result : initial) {
             try {
                 if (result.error != null) throw result.error;
                 if (result.cacheable) cacheConfig(result.config, result.object);
@@ -305,8 +309,13 @@ public class VodConfig {
         setLoadUrls(cache || selectedConfigs.size() > 1 ? getConfigUrls(selectedConfigs) : urls);
         if (success > 0) {
             parseConfig(merged, callback);
+            if (owner != null && get() == this) {
+                for (Config item : selectedConfigs) {
+                    if (item != owner) ConfigLoadTask.background(() -> acceptLateConfig(loadSelectedConfig(item, useCache)));
+                }
+            }
         }
-        else if (hasUsableCachedConfig(config)) {
+        else if (owner == null && hasUsableCachedConfig(config)) {
             setPersistCache(false);
             checkJson(Json.parse(config.getJson()).getAsJsonObject(), callback);
         }
@@ -314,6 +323,22 @@ public class VodConfig {
             Throwable cause = error == null ? new Throwable("No valid config") : error;
             if (callback != null) ConfigLoadTask.post(() -> callback.error(Notify.getError(R.string.error_config_get, cause)));
         }
+    }
+
+    // Unscoped home keys belong to the primary configuration. An explicit URL edit
+    // still needs validation of the edited documents before committing the selection.
+    static Config homeOwner(Config primary, List<Config> selected) {
+        if (selected.size() < 2 || primary.getHome().isEmpty() || selected.stream().anyMatch(Config::isUrlEdit)) return null;
+        int cid = siteCid(primary.getHome(), primary.getId());
+        for (Config item : selected) if (item.getId() == cid) return item;
+        return null;
+    }
+
+    private VodConfigLoader.Result loadSelectedConfig(Config item, boolean cache) {
+        VodConfigLoader.Result cached = cache ? readCachedConfig(item) : null;
+        if (cached == null) return loadConfigResult(item);
+        if (!item.isCache()) ConfigLoadTask.background(() -> refreshDepotCache(item));
+        return cached;
     }
 
     private List<VodConfigLoader.Result> loadConfigResults(List<Config> unique, boolean cache) {
@@ -572,6 +597,9 @@ public class VodConfig {
     private ConfigDocument buildConfig(JsonObject object) {
         ConfigPayloadValidator.vod(object);
         initSite(object);
+        if (home == null && homeOwner(config, selectedConfigs) != null) {
+            throw new IllegalStateException("Configured home site is unavailable");
+        }
         initParse(object);
         initOther(object);
         config.logo(Json.safeString(object, "logo"));

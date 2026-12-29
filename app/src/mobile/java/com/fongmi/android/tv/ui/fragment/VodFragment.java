@@ -76,6 +76,7 @@ public class VodFragment extends BaseFragment implements SiteCallback, FilterCal
     private FragmentVodBinding mBinding;
     private SiteViewModel mViewModel;
     private String mHomeRequestToken;
+    private String mPendingHomeKey;
     private TypeAdapter mAdapter;
     private Runnable mRunnable;
     private List<String> mHots;
@@ -340,7 +341,8 @@ public class VodFragment extends BaseFragment implements SiteCallback, FilterCal
             mBinding.pager.setAdapter(new PageAdapter(getChildFragmentManager()));
         }
         mHomeRequestToken = com.fongmi.android.tv.model.SearchRequestToken.next("home");
-        mViewModel.homeContent(getSite().getKey(), mHomeRequestToken);
+        mPendingHomeKey = getSite().getKey();
+        mViewModel.homeContent(mPendingHomeKey, mHomeRequestToken);
     }
 
     private boolean hasCurrentHomeContent() {
@@ -460,7 +462,8 @@ public class VodFragment extends BaseFragment implements SiteCallback, FilterCal
             case CONFIG:
                 setAppBarView();
                 setLogo();
-                if (!getSite().isEmpty() && (mResult == null || !getSite().getKey().equals(mResult.getKey()))) homeContent();
+                if (!getSite().isEmpty() && (mHomeRequestToken == null || !TextUtils.equals(mPendingHomeKey, getSite().getKey()))
+                        && (mResult == null || !getSite().getKey().equals(mResult.getKey()))) homeContent();
                 break;
         }
     }

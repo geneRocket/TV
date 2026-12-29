@@ -96,6 +96,7 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
     private int mLastPagePosition;
     private long mHomeRequestSeed;
     private String mPendingHomeToken;
+    private String mPendingHomeKey;
     private final Runnable mCoolDownReset = () -> coolDown = false;
     private final Runnable mConfirmReset = () -> confirm = false;
     private final Runnable mEnableTitleFocus = () -> {
@@ -256,7 +257,8 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
         mFocus = getCurrentFocus();
         showHomeProgress();
         mPendingHomeToken = nextHomeRequestToken();
-        mViewModel.homeContent(getKey(), mPendingHomeToken);
+        mPendingHomeKey = getKey();
+        mViewModel.homeContent(mPendingHomeKey, mPendingHomeToken);
     }
 
     private String nextHomeRequestToken() {
@@ -701,7 +703,8 @@ public class HomeActivity extends BaseActivity implements CustomTitleView.Listen
         switch (event.getType()) {
             case CONFIG:
                 setLogo();
-                if (!VodConfig.get().getHome().isEmpty() && (mResult == null || !TextUtils.equals(mResult.getKey(), getKey()))) homeContent();
+                if (!VodConfig.get().getHome().isEmpty() && (mPendingHomeToken == null || !TextUtils.equals(mPendingHomeKey, getKey()))
+                        && (mResult == null || !TextUtils.equals(mResult.getKey(), getKey()))) homeContent();
                 if (fragment != null && fragment.inited) {
                     fragment.getHistory();
                     fragment.getKeep();
