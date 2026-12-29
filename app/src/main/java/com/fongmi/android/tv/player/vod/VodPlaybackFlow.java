@@ -146,7 +146,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
             return;
         }
         PlaybackWatchdog.Action action = watchdog.sample(java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()),
-                snapshot, coordinator.state().getPhase() == VodPlaybackPhase.BUFFERING);
+                coordinator.observed(snapshot), coordinator.state().getPhase() == VodPlaybackPhase.BUFFERING);
         if (action == PlaybackWatchdog.Action.RECOVER) {
             if (recovery.mayRecover()) coordinator.stalled();
             else watchdog.reset();

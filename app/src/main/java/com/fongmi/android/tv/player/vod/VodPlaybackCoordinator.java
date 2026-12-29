@@ -143,6 +143,14 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
                 position, state.getDuration(), new java.util.concurrent.TimeoutException("Playback timed out")));
     }
 
+    /** Stall detection needs what the player really does, not the protected resume target. */
+    synchronized VodPlaybackCheckpoint observed(VodPlaybackCheckpoint snapshot) {
+        long position = resumeGuard.pending() ? sessionSnapshotPosition() : -1;
+        if (position < 0) return snapshot;
+        return new VodPlaybackCheckpoint(snapshot.getEpisode(), position, snapshot.getDuration(),
+                snapshot.getSpeed(), snapshot.wantsPlayback());
+    }
+
     synchronized boolean awaitingResume() { return resumeGuard.pending(); }
 
     synchronized boolean confirmResume(long duration) {

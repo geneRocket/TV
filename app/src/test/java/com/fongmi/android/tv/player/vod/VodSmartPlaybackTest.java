@@ -107,4 +107,12 @@ public class VodSmartPlaybackTest {
         assertEquals(Arrays.asList(best, earlier, remake), VodAggregationService.collapse(Arrays.asList(best, same, earlier, remake)));
         assertEquals(2, VodAggregationService.collapse(Arrays.asList(film("a", "电影", ""), film("b", "电影", ""))).size());
     }
+
+    @Test public void resumeTargetIsReleasedWhenTheRouteCannotReachIt() {
+        VodResumeGuard guard = new VodResumeGuard();
+        guard.start(600000, 0, false);
+        for (int second = 0; second < 30; second++) assertFalse(guard.confirm(second * 1000L));
+        assertTrue(guard.confirm(30000));
+        assertFalse(guard.pending());
+    }
 }
