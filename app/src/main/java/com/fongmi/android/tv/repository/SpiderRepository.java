@@ -15,6 +15,7 @@ import com.fongmi.android.tv.bean.Flag;
 import com.fongmi.android.tv.bean.Url;
 import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.player.Source;
+import com.fongmi.android.tv.player.extractor.JianPian;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Sniffer;
 import com.fongmi.android.tv.utils.UrlUtil;
@@ -155,7 +156,8 @@ public class SpiderRepository {
         } else {
             Result result = new Result();
             Url url = Url.create().add(UrlUtil.normalize(id, site.getApi()));
-            String type = Uri.parse(id).getQueryParameter("type");
+            boolean jianPian = JianPian.supports(UrlUtil.scheme(id));
+            String type = jianPian ? null : Uri.parse(id).getQueryParameter("type");
             if ("json".equals(type)) {
                 result = Result.fromJson(call(OkHttp.newCall(id, site.getHeaders())));
                 url = result.getUrl().normalize(site.getApi());
@@ -166,7 +168,7 @@ public class SpiderRepository {
             if (result.getPlayUrl().isEmpty()) result.setPlayUrl(site.getPlayUrl());
             result.setKey(key);
             result.setUrl(UrlUtil.normalize((download ? Source.get().fetchForDownload(result) : Source.get().fetch(result)), site.getApi()));
-            if (!"json".equals(type)) result.setParse(Sniffer.isVideoFormat(url.v()) && result.getPlayUrl().isEmpty() ? 0 : 1);
+            if (!jianPian && !"json".equals(type)) result.setParse(Sniffer.isVideoFormat(url.v()) && result.getPlayUrl().isEmpty() ? 0 : 1);
             SpiderDebug.log(result.toString());
             return result;
         }

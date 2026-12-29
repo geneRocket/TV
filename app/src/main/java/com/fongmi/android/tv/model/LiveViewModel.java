@@ -21,6 +21,7 @@ import com.fongmi.android.tv.bean.EpgData;
 import com.fongmi.android.tv.bean.Group;
 import com.fongmi.android.tv.bean.Live;
 import com.fongmi.android.tv.player.Source;
+import com.fongmi.android.tv.player.extractor.JianPian;
 import com.fongmi.android.tv.utils.AppTaskScheduler;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.fongmi.android.tv.utils.UrlUtil;
@@ -203,7 +204,7 @@ public class LiveViewModel extends ViewModel {
         Channel request = snapshot(item);
         request.setReplay(false);
         submitUrl(() -> {
-            Source.get().stop();
+            if (!JianPian.supports(UrlUtil.scheme(request.getCurrent()))) Source.get().stop();
             request.setUrl(UrlUtil.normalize(Source.get().fetch(request), ""));
             return request;
         }, error -> urlFallback(request, error));

@@ -396,6 +396,12 @@ public class Result implements Parcelable {
         return code == null ? 0 : code;
     }
 
+    public void useLocalPlayback() {
+        playUrl = "";
+        parse = 0;
+        jx = 0;
+    }
+
     public Integer getJx() {
         return jx == null ? 0 : jx;
     }

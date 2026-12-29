@@ -190,7 +190,10 @@ public class Source {
     }
 
     public String fetch(Result result) throws Exception {
-        return fetch(result.getUrl().v(), result::setParse);
+        String url = result.getUrl().v();
+        String resolved = fetch(url, result::setParse);
+        if (JianPian.supports(UrlUtil.scheme(url))) result.useLocalPlayback();
+        return resolved;
     }
 
     public String fetchForDownload(Result result) throws Exception {
@@ -217,9 +220,13 @@ public class Source {
 
     private String fetch(String url, java.util.function.Consumer<Integer> parseSetter) throws Exception {
         if (TextUtils.isEmpty(url)) return "";
-        com.github.catvod.net.HttpCallScope.throwIfCancelled();
+        HttpCallScope.throwIfCancelled();
         Extractor extractor = getExtractor(url);
-        prepare(extractor);
+        long generation = prepare(extractor);
+        if (extractor instanceof JianPian) {
+            parseSetter.accept(0);
+            return ((JianPian) extractor).fetch(url, () -> generation == playbackGeneration.get());
+        }
         return extract(extractor, url, parseSetter);
     }
 
@@ -228,12 +235,15 @@ public class Source {
         return extractor == null ? url : extractor.fetch(url);
     }
 
-    void prepare(Extractor extractor) {
+    long prepare(Extractor extractor) throws java.io.InterruptedIOException {
         synchronized (playbackLock) {
-            playbackGeneration.incrementAndGet();
+            HttpCallScope.throwIfCancelled();
+            long generation = playbackGeneration.incrementAndGet();
             Extractor previous = activeExtractor;
-            if (previous != null) previous.stop();
+            // Only JianPian knows whether two differently wrapped URLs share the same task.
+            if (previous != null && !(previous == extractor && extractor instanceof JianPian)) previous.stop();
             activeExtractor = extractor;
+            return generation;
         }
     }
 

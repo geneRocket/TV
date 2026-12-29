@@ -4,49 +4,90 @@ import android.net.Uri;
 
 import com.fongmi.android.tv.player.Source;
 import com.fongmi.android.tv.utils.UrlUtil;
+import com.github.catvod.net.HttpCallScope;
 import com.github.catvod.utils.Path;
 import com.p2p.P2PClass;
 
+import java.io.InterruptedIOException;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.function.BooleanSupplier;
 
 public class JianPian implements Source.Extractor {
 
     private P2PClass p2p;
     private String path;
-    private Map<String, Boolean> pathPaused;
+    private enum State { PLAYING, PAUSED, STOPPED }
+    private State state = State.STOPPED;
 
     @Override
     public boolean match(Uri uri) {
-        String scheme = UrlUtil.scheme(uri);
-        return "tvbox-xg".equals(scheme) || "jianpian".equals(scheme) || "ftp".equals(scheme);
+        return supports(UrlUtil.scheme(uri));
     }
 
-    private void init() {
-        if (p2p == null) p2p = new P2PClass();
-        if (pathPaused == null) pathPaused = new HashMap<>();
+    public static boolean supports(String scheme) {
+        return "tvbox-xg".equals(scheme) || "jianpian".equals(scheme) || "ftp".equals(scheme)
+                || "xg".equals(scheme) || "xgplay".equals(scheme);
     }
 
     @Override
     public String fetch(String url) throws Exception {
-        init();
-        stop();
-        start(url);
-        String name = Uri.parse(path).getLastPathSegment();
-        return "http://127.0.0.1:" + p2p.port + "/" + URLEncoder.encode(name == null ? "" : name, "GBK");
+        return fetch(url, () -> true);
     }
 
-    private void start(String url) throws Exception {
-        String lastPath = path;
-        path = decodePath(url);
-        boolean isDiff = lastPath != null && !lastPath.equals(path);
-        if (isDiff) p2p.P2Pdoxdel(lastPath.getBytes("GBK"));
-        p2p.P2Pdoxstart(path.getBytes("GBK"));
-        if (lastPath == null || isDiff) p2p.P2Pdoxadd(path.getBytes("GBK"));
-        if (isDiff && pathPaused.containsKey(lastPath)) pathPaused.remove(lastPath);
-        pathPaused.put(path, false);
+    public synchronized String fetch(String url, BooleanSupplier current) throws Exception {
+        checkCurrent(current);
+        String next = decodePath(UrlUtil.stripTag(url));
+        boolean reuse = next.equals(path);
+        if (!reuse && path != null) {
+            stop();
+            remove(path);
+            path = null;
+        } else if (reuse && state == State.PLAYING) {
+            // A retry or player switch resumes the registered task without evicting its data.
+            pause(path);
+            state = State.PAUSED;
+        }
+        checkCurrent(current);
+        start(next, !reuse);
+        path = next;
+        state = State.PLAYING;
+        try {
+            String local = playbackUrl(next);
+            checkCurrent(current);
+            return local;
+        } catch (Exception failure) {
+            // Cancellation can arrive during a native call. Pause before releasing
+            // this lock so cleanup can never touch the replacement episode.
+            pause(path);
+            state = State.PAUSED;
+            throw failure;
+        }
+    }
+
+    private static void checkCurrent(BooleanSupplier current) throws InterruptedIOException {
+        HttpCallScope.throwIfCancelled();
+        if (!current.getAsBoolean()) throw new InterruptedIOException("Superseded JianPian request");
+    }
+
+    void start(String next, boolean register) throws Exception {
+        if (p2p == null) p2p = new P2PClass();
+        byte[] encoded = next.getBytes("GBK");
+        p2p.P2Pdoxstart(encoded);
+        if (register) p2p.P2Pdoxadd(encoded);
+    }
+
+    void pause(String value) throws Exception {
+        p2p.P2Pdoxpause(value.getBytes("GBK"));
+    }
+
+    void remove(String value) throws Exception {
+        p2p.P2Pdoxdel(value.getBytes("GBK"));
+    }
+
+    String playbackUrl(String value) throws Exception {
+        String name = Uri.parse(value).getLastPathSegment();
+        return "http://127.0.0.1:" + p2p.port + "/" + URLEncoder.encode(name == null ? "" : name, "GBK");
     }
 
     static String decodePath(String url) throws java.io.UnsupportedEncodingException {
@@ -59,20 +100,23 @@ public class JianPian implements Source.Extractor {
     }
 
     @Override
-    public void stop() {
+    public synchronized void stop() {
         try {
-            if (p2p == null || path == null) return;
-            if (Boolean.TRUE.equals(pathPaused.get(path))) return;
-            p2p.P2Pdoxpause(path.getBytes("GBK"));
-            pathPaused.put(path, true);
-            Path.clear(Path.jpa());
+            if (path == null || state == State.STOPPED) return;
+            if (state == State.PLAYING) pause(path);
+            state = State.STOPPED;
+            clearCache();
         } catch (Exception e) {
             e.printStackTrace();
         }
     }
 
-    @Override
-    public void exit() {
+    void clearCache() {
         Path.clear(Path.jpa());
+    }
+
+    @Override
+    public synchronized void exit() {
+        clearCache();
     }
 }
