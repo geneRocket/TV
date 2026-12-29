@@ -7,6 +7,11 @@ import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
 
@@ -15,6 +20,44 @@ public class ConfigSourceSelectionTest {
         Config item = new Config();
         item.setId(id);
         return item.url(url);
+    }
+
+    @Test(timeout = 5000) public void cachedHomeWaitsForNetworkAndKeepsConfiguredOrder() throws Exception {
+        Config slow = source(7, "slow").home("8@home");
+        Config home = source(8, "home").json("{'sites':[{'key':'home'}]}");
+        Config offline = source(9, "offline");
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch others = new CountDownLatch(2);
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            VodConfigLoader loader = new VodConfigLoader(url -> {
+                if ("offline".equals(url)) {
+                    others.countDown();
+                    throw new java.io.IOException();
+                }
+                assertEquals("slow", url);
+                release.await();
+                return "{'sites':[{'key':'slow'}]}";
+            });
+            Future<List<VodConfigLoader.Result>> batch = pool.submit(() -> loader.loadAll(pool,
+                    Arrays.asList(slow, home, offline), true, true, item -> {
+                        assertSame(home, item);
+                        others.countDown();
+                    }, error -> { throw new AssertionError(error); }));
+            assertTrue(others.await(2, TimeUnit.SECONDS));
+            assertFalse(batch.isDone());
+            release.countDown();
+            List<VodConfigLoader.Result> results = batch.get(2, TimeUnit.SECONDS);
+            assertEquals(3, results.size());
+            assertSame(slow, results.get(0).config);
+            assertTrue(results.get(0).cacheable);
+            assertSame(home, results.get(1).config);
+            assertFalse(results.get(1).cacheable);
+            assertNotNull(results.get(2).error);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
     }
 
     @Test public void disabledCacheDoesNotHideNetworkFailures() {

@@ -179,7 +179,7 @@ public class SiteViewModel extends BaseSiteViewModel {
         Result result;
         long start = System.nanoTime();
         try {
-            result = SiteSearchDeadline.run(calls, () -> SpiderRepository.get().searchTitles(site, query, quick, "1", call -> trackSearchCall(ownerToken, call)));
+            result = SiteSearchDeadline.run(site, calls, () -> SpiderRepository.get().searchTitles(site, query, quick, "1", call -> trackSearchCall(ownerToken, call)));
             long elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
             throwIfInterrupted();
             if (!ownsSearch(ownerToken, calls)) return;

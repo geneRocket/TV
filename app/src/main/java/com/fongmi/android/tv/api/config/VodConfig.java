@@ -15,10 +15,7 @@ import com.fongmi.android.tv.bean.Rule;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.repository.SiteRepository;
 import com.fongmi.android.tv.impl.Callback;
-import com.fongmi.android.tv.event.RefreshEvent;
 import com.fongmi.android.tv.utils.Notify;
-import com.fongmi.android.tv.utils.OrderedParallelMapper;
-import com.fongmi.android.tv.utils.CacheFirstLoader;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.fongmi.android.tv.utils.UrlUtil;
@@ -59,7 +56,6 @@ public class VodConfig {
     private boolean loadLive = true;
     private boolean persistCache = true;
     private String depotUrlToDelete;
-    private Object loadIdentity = new Object();
     private final Map<Integer, JsonObject> loadedObjects = new HashMap<>();
     private List<Config> selectedConfigs = new ArrayList<>();
     private final VodConfigLoader documents = new VodConfigLoader();
@@ -283,11 +279,7 @@ public class VodConfig {
         JsonObject merged = new JsonObject();
         Throwable error = null;
         int success = 0;
-        boolean useCache = cache && Setting.isConfigCacheEnabled();
-        Config owner = homeOwner(config, selectedConfigs);
-        List<VodConfigLoader.Result> initial = owner == null ? loadConfigResults(selectedConfigs, useCache)
-                : Collections.singletonList(loadSelectedConfig(owner, useCache));
-        for (VodConfigLoader.Result result : initial) {
+        for (VodConfigLoader.Result result : loadConfigResults(selectedConfigs, cache)) {
             try {
                 if (result.error != null) throw result.error;
                 if (result.cacheable) cacheConfig(result.config, result.object);
@@ -307,15 +299,8 @@ public class VodConfig {
         }
         ConfigLoadTask.check();
         setLoadUrls(cache || selectedConfigs.size() > 1 ? getConfigUrls(selectedConfigs) : urls);
-        if (success > 0) {
-            parseConfig(merged, callback);
-            if (owner != null && get() == this) {
-                for (Config item : selectedConfigs) {
-                    if (item != owner) ConfigLoadTask.background(() -> acceptLateConfig(loadSelectedConfig(item, useCache)));
-                }
-            }
-        }
-        else if (owner == null && hasUsableCachedConfig(config)) {
+        if (success > 0) parseConfig(merged, callback);
+        else if (hasUsableCachedConfig(config)) {
             setPersistCache(false);
             checkJson(Json.parse(config.getJson()).getAsJsonObject(), callback);
         }
@@ -325,121 +310,16 @@ public class VodConfig {
         }
     }
 
-    // Unscoped home keys belong to the primary configuration. An explicit URL edit
-    // still needs validation of the edited documents before committing the selection.
-    static Config homeOwner(Config primary, List<Config> selected) {
-        if (selected.size() < 2 || primary.getHome().isEmpty() || selected.stream().anyMatch(Config::isUrlEdit)) return null;
-        int cid = siteCid(primary.getHome(), primary.getId());
-        for (Config item : selected) if (item.getId() == cid) return item;
-        return null;
-    }
-
-    private VodConfigLoader.Result loadSelectedConfig(Config item, boolean cache) {
-        VodConfigLoader.Result cached = cache ? readCachedConfig(item) : null;
-        if (cached == null) return loadConfigResult(item);
-        if (!item.isCache()) ConfigLoadTask.background(() -> refreshDepotCache(item));
-        return cached;
-    }
-
     private List<VodConfigLoader.Result> loadConfigResults(List<Config> unique, boolean cache) {
-        if (unique.isEmpty()) return Collections.emptyList();
-        boolean editing = unique.stream().anyMatch(Config::isUrlEdit);
-        if (cache && !editing) return CacheFirstLoader.load(unique, this::readCachedConfig,
-                item -> !item.isCache(), item -> ConfigLoadTask.background(() -> refreshDepotCache(item)),
-                this::fetchMissingConfig, () -> loadConfigResults(unique, false));
+        boolean enabled = Setting.isConfigCacheEnabled();
         try {
-            if (!editing && unique.size() > 1) {
-                List<VodConfigLoader.Result> batch = FirstUsable.load(ThreadPools.config(), unique, ConfigLoadTask.bind(this::loadConfigResult),
-                        result -> result.error == null && !Json.safeListElement(ConfigMerger.unwrap(result.object), "sites").isEmpty(),
-                        ConfigLoadTask::background, this::acceptLateConfig,
-                        error -> ThreadPools.log(error, "VOD config operation failed."));
-                batch.sort(java.util.Comparator.comparingInt(result -> unique.indexOf(result.config)));
-                return batch;
-            }
-            return OrderedParallelMapper.map(ThreadPools.config(), unique, ConfigLoadTask.bind(item -> {
-                VodConfigLoader.Result cached = cache ? readCachedConfig(item) : null;
-                return cached == null ? loadConfigResult(item) : cached;
-            }), error -> ThreadPools.log(error, "VOD config operation failed."));
+            return documents.loadAll(ThreadPools.config(), unique, cache && enabled, enabled, item -> {
+                if (!item.isCache()) ConfigLoadTask.background(() -> refreshDepotCache(item));
+            }, error -> ThreadPools.log(error, "VOD config operation failed."));
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
-            return Collections.emptyList();
+            throw new java.util.concurrent.CancellationException("VOD configuration load interrupted");
         }
-    }
-
-    private void fetchMissingConfig(Config item) {
-        ConfigLoadTask.background(() -> acceptLateConfig(loadConfigResult(item)));
-    }
-
-    private void acceptLateConfig(VodConfigLoader.Result result) {
-        ConfigLoadTask.check();
-        if (result.error != null) {
-            ThreadPools.log(result.error, "Missing config fetch failed.");
-            return;
-        }
-        if (result.cacheable) cacheConfig(result.config, result.object);
-        ConfigLoadTask.continueLoad(() -> appendMissingConfig(result));
-    }
-
-    private synchronized VodConfig forkForAppend() {
-        VodConfig copy = new VodConfig();
-        copy.config = config.copy(); copy.home = home; copy.persistCache = false;
-        copy.loadIdentity = loadIdentity;
-        copy.selectedConfigs = new ArrayList<>(selectedConfigs);
-        for (Map.Entry<Integer, JsonObject> entry : loadedObjects.entrySet()) copy.loadedObjects.put(entry.getKey(), entry.getValue().deepCopy());
-        copy.doh = new ArrayList<>(doh);
-        copy.rules = new ArrayList<>(rules);
-        copy.ads = new ArrayList<>(ads);
-        copy.headers = new ArrayList<>(headers);
-        copy.proxy = new ArrayList<>(proxy);
-        copy.hosts = new ArrayList<>(hosts);
-        copy.ruleHosts = new ArrayList<>(ruleHosts);
-        copy.loadUrls = new ArrayList<>(loadUrls);
-        copy.flags = new ArrayList<>(flags);
-        copy.parses = new ArrayList<>(parses);
-        copy.sites.addAll(sites); copy.siteMap.putAll(siteMap); copy.parseMap = new LinkedHashMap<>(parseMap);
-        copy.pendingParse = pendingParse;
-        copy.parse = parse; copy.wall = wall; copy.loadLive = loadLive; copy.document = document;
-        return copy;
-    }
-
-    private void appendMissingConfig(VodConfigLoader.Result result) {
-        ConfigLoadTask.commit(() -> {
-            VodConfig active = get();
-            if (active.loadIdentity != loadIdentity) return;
-            active.forkForAppend().appendResult(result);
-        });
-    }
-
-    private synchronized void appendResult(VodConfigLoader.Result result) {
-        ConfigLoadTask.check();
-        try {
-            loadedObjects.put(result.config.getId(), result.object.deepCopy());
-            JsonObject added = new JsonObject();
-            mergeConfig(added, result.object, result.config);
-            initSite(added);
-            Map<Integer, Integer> order = new HashMap<>();
-            for (int index = 0; index < selectedConfigs.size(); index++) order.put(selectedConfigs.get(index).getId(), index);
-            sites.sort(java.util.Comparator.comparingInt(site -> order.getOrDefault(siteCid(site.getKey(), config.getId()), Integer.MAX_VALUE)));
-            JsonObject merged = new JsonObject();
-            for (Config item : selectedConfigs) {
-                JsonObject object = loadedObjects.get(item.getId());
-                if (object != null) mergeConfig(merged, object, item);
-            }
-            // Rebuild parser priority and global rules while retaining existing Site instances.
-            initParse(merged);
-            initOther(merged);
-            ConfigApplicationService.extendVod(this, new ConfigDocument(merged, getLoadUrls()));
-            ConfigLoadTask.post(RefreshEvent::config);
-        } catch (Throwable error) {
-            ConfigLoadTask.check();
-            ThreadPools.log(error, "Missing config load failed.");
-        }
-    }
-
-    private VodConfigLoader.Result readCachedConfig(Config item) { return documents.readCachedConfig(item); }
-
-    private VodConfigLoader.Result loadConfigResult(Config item) {
-        return documents.loadResult(item, Setting.isConfigCacheEnabled());
     }
 
     private List<Config> getUniqueConfigs(List<Config> configs) { return documents.getUniqueConfigs(configs); }
@@ -597,9 +477,6 @@ public class VodConfig {
     private ConfigDocument buildConfig(JsonObject object) {
         ConfigPayloadValidator.vod(object);
         initSite(object);
-        if (home == null && homeOwner(config, selectedConfigs) != null) {
-            throw new IllegalStateException("Configured home site is unavailable");
-        }
         initParse(object);
         initOther(object);
         config.logo(Json.safeString(object, "logo"));
@@ -607,19 +484,13 @@ public class VodConfig {
     }
 
     void persistSelection(ConfigDocument document) {
-        persistSelection(document, true);
-    }
-
-    void persistSelection(ConfigDocument document, boolean persistMeta) {
         if (config.isUrlEdit() && persistCache) config.json(document.object().toString()).time(System.currentTimeMillis());
         ConfigApplicationService.commitUrlEdit(config, selectedConfigs);
         if (persistCache) config.json(document.object().toString()).update();
         if (selection != null) selection.commit(config);
-        if (persistMeta) {
-            config.saveHome(config.getHome());
-            config.saveParse(config.getParse());
-            config.activate();
-        }
+        config.saveHome(config.getHome());
+        config.saveParse(config.getParse());
+        config.activate();
         String deleteUrl = depotUrlToDelete;
         depotUrlToDelete = null;
         if (deleteUrl != null && !deleteUrl.equals(config.getUrl())) {
@@ -646,11 +517,19 @@ public class VodConfig {
             site.setKey(key);
             addSite(site, spider, cache);
         }
-        for (Site site : sites) {
-            if (site.getKey().equals(config.getHome()) || site.getKey().equals(siteKey(config.getId(), config.getHome()))) {
+        selectHome(sites);
+    }
+
+    void selectHome(List<Site> available) {
+        String saved = config.getHome();
+        String scoped = siteKey(config.getId(), saved);
+        for (Site site : available) {
+            if (site.getKey().equals(saved) || site.getKey().equals(scoped)) {
                 restoreHome(site);
+                return;
             }
         }
+        if (!available.isEmpty()) fallbackHome(available.get(0));
     }
 
     void addSite(Site site, String spider, Map<String, Site> cache) {
@@ -750,7 +629,6 @@ public class VodConfig {
     }
 
     private void initOther(JsonObject object) {
-        if ((home == null || home.isEmpty()) && !sites.isEmpty()) fallbackHome(sites.get(0));
         if ((parse == null || parse.isEmpty()) && !parses.isEmpty()) restoreParse(parses.get(0));
         setHeaders(Header.arrayFrom(object.get("headers")));
         setProxy(Proxy.arrayFrom(object.get("proxy")));

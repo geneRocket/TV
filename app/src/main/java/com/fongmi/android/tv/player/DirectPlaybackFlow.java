@@ -124,6 +124,13 @@ public final class DirectPlaybackFlow implements PlaybackInput.Handler, AutoClos
                 if (stable != this) return;
                 stable = null;
                 if (closed || !engine.isCurrent() || state.getPhase() != PlaybackPhase.READY) return;
+                if (port.monitorLive()) {
+                    if (!canMonitor()) return;
+                    if (!monitor.advancing()) {
+                        awaitStablePlayback();
+                        return;
+                    }
+                }
                 recovery.reset();
                 port.stablePlayback();
             }

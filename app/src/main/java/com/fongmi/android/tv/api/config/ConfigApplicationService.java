@@ -16,24 +16,14 @@ final class ConfigApplicationService {
     private static final Object APPLY_LOCK = new Object();
     private ConfigApplicationService() {}
 
-    private enum VodChange { REPLACE, EXTEND }
-
     static void replaceVod(VodConfig candidate, ConfigDocument document) {
-        applyVod(candidate, document, VodChange.REPLACE);
-    }
-
-    static void extendVod(VodConfig candidate, ConfigDocument document) {
-        applyVod(candidate, document, VodChange.EXTEND);
-    }
-
-    private static void applyVod(VodConfig candidate, ConfigDocument document, VodChange change) {
         ConfigLoadTask.commit(() -> {
             synchronized (APPLY_LOCK) {
                 ConfigRuntime.Snapshot previous = ConfigRuntime.snapshot();
                 LinkedLive linked = prepareLinkedLive(candidate, document.object(), previous);
-                candidate.persistSelection(document, change == VodChange.REPLACE);
+                candidate.persistSelection(document);
                 if (linked != null) linked.candidate.persistSelection();
-                if (change == VodChange.REPLACE) BaseLoader.get().clearSites();
+                BaseLoader.get().clearSites();
                 candidate.document(document);
                 ConfigRuntime.publish(candidate, linked == null ? previous.live : linked.candidate);
                 candidate.preloadJars(document.object());

@@ -53,6 +53,18 @@ public class SubtitleSearchControllerTest {
         for (Subtitle item : last().items) assertFalse(item.getName(), item.isCurrentEpisode());
     }
 
+    @Test public void episodeSeparatorsDatesAndDimensionsAreNotEpisodeRanges() {
+        SubtitleEpisode current = SubtitleEpisode.playback("Show", "S02E05");
+        for (String name : Arrays.asList("Show.S02-E05.srt", "Show.S02E05.2026-01-15.srt",
+                "Show.S02E05.1920-1080.ass")) {
+            assertTrue(name, current.isCurrent(SubtitleEpisode.candidate(sub(name), "Show S02")));
+        }
+        for (String name : Arrays.asList("Show.S02E05-E12.srt", "Show.S02E05-12.srt",
+                "Show 第05至12集.ass", "01-05.srt", "Show.S01-E05.ass")) {
+            assertFalse(name, current.isCurrent(SubtitleEpisode.candidate(sub(name), "Show S02")));
+        }
+    }
+
     @Test public void wrongSeasonPackAndTechnicalNumbersAreNotCurrent() {
         controller.playback("Title", "S02E12");
         controller.search("Title", 1);

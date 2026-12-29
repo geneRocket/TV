@@ -15,6 +15,7 @@ public final class LiveStallMonitor {
     private PlaybackPhase phase;
     private boolean ready;
     private long position = -1;
+    private long buffered = -1;
     private boolean advancing;
     private int stationary;
 
@@ -29,7 +30,7 @@ public final class LiveStallMonitor {
         pending = null;
         phase = null;
         ready = advancing = false;
-        position = -1;
+        position = buffered = -1;
         stationary = 0;
     }
 
@@ -62,16 +63,21 @@ public final class LiveStallMonitor {
         scheduler.post(pending, rebuffer ? 8000 : 2000);
     }
 
+    public boolean advancing() {
+        return advancing;
+    }
+
     private boolean stalled(EngineSnapshot value) {
         long current = value.getPosition();
-        if (!value.isPlaying() || current == 0) {
-            advancing = false;
-            stationary = 0;
-        } else if (current != position) {
-            if (position >= 0 && current > position) advancing = true;
-            stationary = 0;
-        } else if (advancing && ++stationary >= 6) return true;
+        long buffer = value.getBufferedPosition();
+        // Some live streams expose only a moving buffer, with no playback clock.
+        boolean bufferOnly = current == 0 && position == 0 && buffered >= 0 && buffer > buffered;
+        advancing = value.isPlaying() && position >= 0 && (current > position || bufferOnly);
+        if (advancing) stationary = 0;
+        else if (position >= 0) stationary++;
         position = current;
-        return false;
+        buffered = buffer;
+        // Allow longer for an initial zero clock, but never wait indefinitely in READY.
+        return stationary >= (current == 0 && value.isPlaying() ? 10 : 6);
     }
 }

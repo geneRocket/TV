@@ -1,5 +1,6 @@
 package com.fongmi.android.tv.api.config;
 
+import com.fongmi.android.tv.utils.OrderedParallelMapper;
 import com.fongmi.android.tv.utils.TextValues;
 
 import com.fongmi.android.tv.api.Decoder;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
 
 /** Downloads and validates documents; has no access to the active runtime configuration. */
@@ -26,6 +28,17 @@ final class VodConfigLoader {
         this.reader = reader;
         this.register = register;
     }
+    /** Resolve every subscription before publishing one ordered configuration. */
+    List<Result> loadAll(ExecutorService executor, List<Config> configs, boolean cacheFirst, boolean allowFallback,
+                         Consumer<Config> onCacheHit, Consumer<Throwable> log) throws InterruptedException {
+        return OrderedParallelMapper.map(executor, configs, ConfigLoadTask.bind(item -> {
+            Result cached = cacheFirst ? readCachedConfig(item) : null;
+            if (cached == null) return loadResult(item, allowFallback);
+            onCacheHit.accept(item);
+            return cached;
+        }), log);
+    }
+
     Result readCachedConfig(Config item) {
         ConfigLoadTask.check();
         if (TextValues.isEmpty(item.getJson())) return null;

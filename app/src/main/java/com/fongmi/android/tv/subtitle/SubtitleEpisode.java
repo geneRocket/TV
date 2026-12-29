@@ -12,7 +12,10 @@ final class SubtitleEpisode {
     private static final Pattern FILE_NUMBER = Pattern.compile(
             "(?i)^(?:.*[ .\\-])?\\[?(\\d{1,3})\\]?(?:[ .-](?:chs|cht|zh|cn|eng|sc|tc|简体|繁体|双语))*(?:\\.(?:srt|ass|ssa|vtt|sub))$");
     private static final Pattern PACK = Pattern.compile(
-            "(?i)(?:全|共)\\s*[0-9一二三四五六七八九十百]+\\s*[集话話]|(?:E[P]?|第)?\\d+\\s*[-~至–]\\s*(?:S\\d+)?E?\\d+\\s*[集话話]?");
+            "(?i)(?:全|共)\\s*[0-9一二三四五六七八九十百]+\\s*[集话話]"
+                    + "|(?:EP?|第)\\s*\\d{1,4}\\s*[集话話]?\\s*[-~至–]\\s*(?:S\\d+)?(?:EP?|第)?\\s*\\d{1,4}(?!\\d)"
+                    + "|(?<![a-z0-9])\\d{1,4}\\s*[-~至–]\\s*\\d{1,4}\\s*[集话話]");
+    private static final Pattern NUMBER_RANGE = Pattern.compile("\\d+\\s*[-~至–]\\s*\\d+");
     private static final Pattern ATTACHED = Pattern.compile("(?i)(?<=[一-龥])(?=[SE]\\d|EP\\d)");
     private static final Pattern NUMBER = Pattern.compile("[0-9零〇一二兩两三四五六七八九十百千]+");
     final Integer season;
@@ -46,7 +49,7 @@ final class SubtitleEpisode {
         Integer foundEpisode = null;
         if (!PACK.matcher(name).find() && !EpisodeMatcher.isPreview(name)) {
             foundEpisode = NUMBER.matcher(name).matches() && archive == null ? null : EpisodeMatcher.episodeNumber(name);
-            if (foundEpisode == null && archive != null) {
+            if (foundEpisode == null && archive != null && !NUMBER_RANGE.matcher(name).find()) {
                 Matcher file = FILE_NUMBER.matcher(name);
                 if (file.matches()) foundEpisode = Integer.valueOf(file.group(1));
             }
