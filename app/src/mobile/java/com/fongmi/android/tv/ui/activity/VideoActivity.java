@@ -100,7 +100,6 @@ import com.fongmi.android.tv.player.vod.DefaultPlaybackItemFactory;
 import com.fongmi.android.tv.player.vod.SourceSwitchCarryOver;
 import com.fongmi.android.tv.player.vod.VodEpisodeCatalog;
 import com.fongmi.android.tv.player.vod.VodLineRecovery;
-import com.fongmi.android.tv.player.vod.VodSourceMatcher;
 import com.fongmi.android.tv.player.vod.VodAggregationService;
 import com.fongmi.android.tv.player.vod.VodPlaybackCoordinator;
 import com.fongmi.android.tv.player.vod.VodPlaybackPhase;
@@ -230,6 +229,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         });
         mPlaybackFlow = new VodPlaybackFlow(mPlaybackCoordinator, new VodPlayerPort(mPlayers, mSessionAdapter) {
             @Override public void seekPresentation(long position) { mPlayers.syncDanmakuPosition(position); }
+            @Override public void resetLineAttempts() { mLineRecovery.reset(); }
             @Override public void navigated(boolean next, boolean moved) {
                 setR1Callback();
                 if (!moved) Notify.show(next ? R.string.error_play_next : R.string.error_play_prev);
@@ -1947,16 +1947,20 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private final class RecoveryPort implements VodRecoveryFlow.Port {
         @Override public void prepareBackups() {
             if (mVodResolver == null) return;
-            mPlaybackFlow.sources().prepareBackups(mVodResolver.backups(), getKey(), getFlag(), mPage.flags(),
+            mPlaybackFlow.sources().prepareBackups(mVodResolver.backups(), getKey(), getFlag(), backupLine(),
                     getCurrentSwitchEpisode(), mBinding.name.getText().toString(), canAutoSwitch(), mAutoSearchExhausted);
         }
         @Override public void cancelBackups() {
             if (mVodResolver != null) mVodResolver.backups().cancel();
             if (mPlaybackFlow != null) mPlaybackFlow.sources().cancelWarm();
         }
+        private Flag backupLine() {
+            return mLineRecovery.peek(mPage.flags(), getFlag(), getCurrentSwitchEpisode(),
+                    line -> mHealthTracker.isFlagCircuitOpen(getKey(), line));
+        }
         @Override public boolean hasAlternative() {
-            return VodSourceMatcher.hasAlternative(mPage.flags(), getFlag(), getCurrentSwitchEpisode())
-                    || (canAutoSwitch() && !mQuickAdapter.isEmpty());
+            return backupLine() != null || (canAutoSwitch() && mVodResolver != null
+                    && mPlaybackFlow.sources().hasStandby(mVodResolver.backups(), getCurrentSwitchEpisode()));
         }
         @Override public void stablePlayback() {
             mHealthTracker.onStable(mPlayers.getVideoHeight(), mPlayers.getPlayer());

@@ -17,6 +17,20 @@ public class VodLineRecoveryTest {
         return flag;
     }
 
+    @Test public void checksNeverReserveAndFailedOrCoolingLinesDoNotShortenBuffering() {
+        Flag a = line("a", "12");
+        Flag b = line("b", "第12集");
+        Flag c = line("c", "12");
+        List<Flag> lines = Arrays.asList(a, b, c, line("wrong", "13"));
+        VodLineRecovery recovery = new VodLineRecovery();
+        assertSame(b, recovery.peek(lines, a, "12", f -> f == c));
+        assertSame(b, recovery.peek(lines, a, "12", f -> f == c));
+        assertSame(b, recovery.next(lines, a, "12", f -> f == c));
+        assertNull(recovery.peek(lines, b, "第12集", f -> f == c));
+        assertSame(c, recovery.next(lines, b, "第12集", f -> f == c));
+        assertNull(recovery.peek(lines, c, "12", f -> false));
+    }
+
     @Test public void resumesFromLastLineWithoutCycling() {
         Flag fast = line("a", "12");
         Flag slow = line("b", "第12集");

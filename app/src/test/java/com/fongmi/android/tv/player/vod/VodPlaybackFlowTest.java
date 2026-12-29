@@ -356,7 +356,56 @@ public class VodPlaybackFlowTest {
         assertFalse(f.flow.acceptsRequest(f.flow.requestGeneration()));
     }
 
+    @Test public void episodeChangesResetLineAttemptsButRetryAndBoundaryDoNot() {
+        Fixture f = new Fixture();
+        f.coordinator.setEpisodes(java.util.Arrays.asList(new VodEpisode("one", "site", "flag", "one", "one"),
+                new VodEpisode("two", "site", "flag", "two", "two")));
+        f.start();
+        f.flow.reload();
+        f.flow.dispatch(PlaybackInput.action(PlaybackInput.Type.PREVIOUS));
+        assertEquals(0, f.lineResets);
+        f.flow.dispatch(PlaybackInput.action(PlaybackInput.Type.NEXT));
+        assertEquals(1, f.lineResets);
+        f.flow.dispatch(PlaybackInput.action(PlaybackInput.Type.PREVIOUS));
+        assertEquals(2, f.lineResets);
+        f.flow.playEpisode(1, StartPolicy.RESUME_SAVED);
+        assertEquals(3, f.lineResets);
+        f.flow.playEpisode(1, StartPolicy.KEEP_CURRENT_POSITION);
+        assertEquals(3, f.lineResets);
+    }
+
+    @Test public void firstSelectionAlsoProtectsTheHistoryFallback() {
+        Fixture f = new Fixture();
+        f.coordinator.setResumePosition("one", 80000, 100000);
+        f.flow.playEpisode(0, StartPolicy.KEEP_CURRENT_POSITION);
+        f.resolve();
+        f.engine.emit(EnginePhase.READY, 0);
+        assertFalse(f.flow.canCommitHistory());
+        assertEquals(80000, f.coordinator.currentPosition());
+    }
+
+    @Test public void actualProgressStillMovesWhileHistoryIsProtectedUntilManualSeek() {
+        Fixture f = new Fixture();
+        f.coordinator.setResumePosition("one", 80000, 100000);
+        f.flow.playEpisode(0, StartPolicy.RESUME_SAVED);
+        f.resolve();
+        for (int second = 0; second < 45; second++) {
+            f.engine.emit(EnginePhase.READY, second * 1000L);
+            assertFalse(f.coordinator.confirmResume(100000));
+            assertFalse(f.flow.canCommitHistory());
+            VodPlaybackCheckpoint snapshot = f.coordinator.checkpoint();
+            assertEquals(80000, snapshot.getPosition());
+            assertEquals(second * 1000L, f.coordinator.observed(snapshot).getPosition());
+        }
+        f.flow.dispatch(PlaybackInput.seek(20000));
+        f.engine.emit(EnginePhase.READY, 20000);
+        assertTrue(f.flow.canCommitHistory());
+        assertEquals(20000, f.coordinator.currentPosition());
+    }
+
     private static class Fixture implements VodPlaybackFlow.Port {
+        int lineResets;
+        @Override public void resetLineAttempts() { lineResets++; }
         Engine engine = new Engine();
         DefaultPlayerSession delegate = new DefaultPlayerSession(engine.proxy);
         final SwitchablePlayerSession session = new SwitchablePlayerSession(delegate);

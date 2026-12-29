@@ -1,12 +1,12 @@
 package com.fongmi.android.tv.player.vod;
 
-import com.fongmi.android.tv.bean.Flag;
-import com.fongmi.android.tv.player.resolver.VodBackupResolver;
-
 import com.fongmi.android.tv.api.config.VodConfig;
+import com.fongmi.android.tv.bean.Flag;
 import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Vod;
+import com.fongmi.android.tv.player.SourceHealthRegistry;
+import com.fongmi.android.tv.player.resolver.VodBackupResolver;
 import com.fongmi.android.tv.utils.SearchRecords;
 import com.fongmi.android.tv.utils.SearchSorter;
 
@@ -97,7 +97,11 @@ public final class VodSourceSearch implements AutoCloseable {
         port.mergeCandidates(accepted, result.getRequestToken());
         if (standby != null) {
             accepted.sort(SearchSorter.comparator(keyword, ""));
-            standby.accept(accepted.get(0));
+            for (Vod item : accepted) {
+                if (!eligible(item)) continue;
+                standby.accept(item);
+                break;
+            }
             return;
         }
         port.cancelEmptyFallback();
@@ -115,22 +119,37 @@ public final class VodSourceSearch implements AutoCloseable {
         port.openDetail(item);
     }
 
-    public void prepareBackups(VodBackupResolver backups, String site, Flag current, List<Flag> flags,
+    public boolean hasStandby(VodBackupResolver backups, String episode) {
+        if (closed || port.switching() || !backups.ready(episode)) return false;
+        for (Vod item : port.candidates()) {
+            if (backups.matches(item) && eligible(item)) return true;
+        }
+        return false;
+    }
+
+    private boolean eligible(Vod item) {
+        if (item.getSite() == null || !item.getSite().isChangeable()) return false;
+        String key = port.sourceKey(item);
+        return key != null && !key.isEmpty() && !key.equals(port.currentSourceKey()) && !port.isBrokenSource(key)
+                && !SourceHealthRegistry.get().isCircuitOpen(item.getSiteKey());
+    }
+
+    public void prepareBackups(VodBackupResolver backups, String site, Flag current, Flag alternate,
                                String episode, String title, boolean allowOtherSites, boolean exhausted) {
         if (closed || current == null || episode == null || episode.isEmpty()) return;
         Vod candidate = null;
         if (allowOtherSites && !port.switching()) {
             String expected = SearchSorter.matchTitle(title, port.sourceYear());
             for (Vod item : port.candidates()) {
-                if (item.getSite() == null || !item.getSite().isChangeable() || port.isBrokenSource(port.sourceKey(item))) continue;
+                if (!eligible(item)) continue;
                 if (!SearchSorter.matchesDetailFallback(expected, item.getVodName(), item.getVodYear())) continue;
                 if (candidate == null || SearchSorter.compare(item, candidate, title, "") < 0) candidate = item;
             }
             if (candidate == null && !exhausted) {
-                warm(title, item -> backups.prepare(site, current, flags, episode, item));
+                warm(title, item -> backups.prepareOther(current, episode, item));
             }
         }
-        backups.prepare(site, current, flags, episode, candidate);
+        backups.prepare(site, current, alternate, episode, candidate);
     }
 
     /** Discover alternatives without letting arrival of a result replace a playing video. */

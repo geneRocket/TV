@@ -7,14 +7,12 @@ import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.player.SourceHealthRegistry;
-import com.fongmi.android.tv.player.vod.VodSourceMatcher;
 import com.fongmi.android.tv.player.vod.VodSourceSwitchState;
 import com.fongmi.android.tv.repository.SpiderRepository;
 import com.fongmi.android.tv.utils.SearchSorter;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.github.catvod.net.HttpCallScope;
 
-import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -30,13 +28,14 @@ public final class VodBackupResolver implements AutoCloseable {
         final HttpCallScope calls = new HttpCallScope();
         final long created = System.nanoTime();
         final Site site;
-        final String id;
+        final String id, episode;
         Future<?> task;
         volatile Result detail;
         String flag, url;
         volatile Callable<Result> player;
 
-        Slot(Site site, String id) {
+        Slot(Site site, String id, String episode) {
+            this.episode = episode;
             this.site = site;
             this.id = id;
         }
@@ -56,7 +55,7 @@ public final class VodBackupResolver implements AutoCloseable {
             if (episode == null) return false;
             flag = target.getFlag();
             url = episode.getUrl();
-            return !url.isEmpty();
+            return url != null && !url.trim().isEmpty();
         }
 
         void resolve() throws Exception {
@@ -65,27 +64,32 @@ public final class VodBackupResolver implements AutoCloseable {
         }
     }
 
-    public synchronized void prepare(String key, Flag current, List<Flag> flags, String name, Vod candidate) {
+    public synchronized void prepare(String key, Flag current, Flag alternate, String name, Vod candidate) {
         if (pool.isShutdown() || current == null || name == null || name.isEmpty()) return;
-        if (line == null || !line.current()) {
-            if (line != null) line.cancel(pool);
+        if (line != null && (alternate == null || !line.current() || !line.site.getKey().equals(key)
+                || !line.episode.equals(name) || !line.flag.equals(alternate.getFlag()))) {
+            line.cancel(pool);
             line = null;
-            for (Flag flag : flags) {
-                if (!VodSourceMatcher.isAlternative(flag, current, name)
-                        || SourceHealthRegistry.get().isFlagCircuitOpen(key, flag.getFlag())) continue;
-                Slot slot = new Slot(VodConfig.get().getSite(key), "");
-                if (!slot.select(flag, name)) continue;
+        }
+        if (line == null && alternate != null) {
+            Slot slot = new Slot(VodConfig.get().getSite(key), "", name);
+            if (slot.select(alternate, name)) {
                 line = slot;
                 slot.task = pool.submit(() -> slot.calls.call(() -> {
                     slot.resolve();
                     return null;
                 }));
-                break;
             }
         }
-        if (candidate == null || other != null && other.current()) return;
+        prepareOther(current, name, candidate);
+    }
+
+    public synchronized void prepareOther(Flag current, String name, Vod candidate) {
+        if (pool.isShutdown() || candidate == null) return;
+        if (other != null && other.current() && other.episode.equals(name)
+                && (!other.task.isDone() || other.detail != null)) return;
         if (other != null) other.cancel(pool);
-        Slot slot = new Slot(candidate.getSite(), candidate.getVodId());
+        Slot slot = new Slot(candidate.getSite(), candidate.getVodId(), name);
         other = slot;
         VodSourceSwitchState match = new VodSourceSwitchState();
         match.search(name, current);
@@ -105,6 +109,23 @@ public final class VodBackupResolver implements AutoCloseable {
             slot.resolve();
             return null;
         }));
+    }
+
+    /** Search hits alone cannot shorten the buffering window. Require a matching, live detail slot. */
+    public synchronized boolean ready(String episode) {
+        if (other == null || other.detail == null || !other.episode.equals(episode) || !other.current()) return false;
+        return usable(other.site, other.flag, other.player != null, SourceHealthRegistry.get());
+    }
+
+    static boolean usable(Site site, String flag, boolean hasPlayerResult, SourceHealthRegistry health) {
+        String key = site.getKey();
+        if (!site.isChangeable() || health.isCircuitOpen(key) || health.isFlagCircuitOpen(key, flag)) return false;
+        // API types 3 and 4 need spider output. Other sites supply the URL in the episode list.
+        return hasPlayerResult || (site.getType() != 3 && site.getType() != 4);
+    }
+
+    public synchronized boolean matches(Vod item) {
+        return other != null && other.site == item.getSite() && other.id.equals(item.getVodId());
     }
 
     public synchronized Result takeDetail(String site, String id, String token) {

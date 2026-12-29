@@ -1,20 +1,13 @@
 package com.fongmi.android.tv.player.vod;
 
-/**
- * Keep the requested position authoritative until a new route really advances. A route that
- * cannot reach it (no seeking, early keyframe, shorter cut) is accepted after enough playback.
- */
+/** A moving stream may still be far behind the saved point. Only arrival or a user seek releases it. */
 final class VodResumeGuard {
     private long target, previous = -1, originalDuration;
     private boolean adjust;
-    private int advanced;
-    // Confirmation runs once per second, so this is about half a minute of real playback.
-    private static final int ACCEPT_AFTER = 30;
 
     void start(long position, long duration, boolean changed) {
         target = position;
         previous = -1;
-        advanced = 0;
         originalDuration = duration;
         adjust = changed && duration > 0 && position > 0;
     }
@@ -36,8 +29,7 @@ final class VodResumeGuard {
 
     boolean confirm(long position) {
         if (!pending()) return false;
-        if (previous >= 0 && position > previous
-                && (previous >= Math.max(0, target - 2000) || ++advanced >= ACCEPT_AFTER)) {
+        if (previous >= Math.max(0, target - 2000) && position > previous) {
             start(0, 0, false);
             return true;
         }

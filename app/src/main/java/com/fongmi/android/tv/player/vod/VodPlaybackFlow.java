@@ -29,6 +29,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
         void seekPresentation(long position);
         void navigated(boolean next, boolean moved);
         default boolean reversePlayback() { return false; }
+        default void resetLineAttempts() {}
         default void clearForNewEpisode() {}
         void finish();
         default void saveBeforeStop() {}
@@ -187,6 +188,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
             StartPolicy normalized = coordinator.normalizeStartPolicy(index, policy);
             if (normalized != StartPolicy.KEEP_CURRENT_POSITION) {
                 if (recovery != null) recovery.reset();
+                port.resetLineAttempts();
                 port.clearForNewEpisode();
             }
             coordinator.play(index, normalized);
@@ -343,6 +345,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
             return;
         }
         if (recovery != null) recovery.takeControl();
+        port.resetLineAttempts();
         coordinator.replay();
     }
 
@@ -350,6 +353,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
         if (recovery != null) recovery.takeControl();
         boolean forward = next != port.reversePlayback();
         boolean moved = forward ? coordinator.next() : coordinator.previous();
+        if (moved) port.resetLineAttempts();
         port.navigated(next, moved);
     }
 

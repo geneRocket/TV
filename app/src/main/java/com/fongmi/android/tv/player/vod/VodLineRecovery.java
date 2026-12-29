@@ -15,22 +15,26 @@ public final class VodLineRecovery {
         tried.clear();
     }
 
+    /** A probe must not reserve a route. Cooling lines remain a last resort after a real error. */
+    public Flag peek(List<Flag> ranked, Flag current, String episode, Predicate<Flag> cooling) {
+        return choose(ranked, current, episode, cooling, false);
+    }
+
     public Flag next(List<Flag> ranked, Flag current, String episode, Predicate<Flag> cooling) {
         if (current == null) return null;
         tried.add(current.getFlag());
-        boolean single = current.getEpisodes().size() == 1;
-        Flag fallback = null;
-        for (Flag line : ranked) {
-            if (line == null || line.isActivated() || tried.contains(line.getFlag())) continue;
-            if (!VodSourceMatcher.canResume(line, episode, single)) continue;
-            if (!cooling.test(line)) return reserve(line);
-            if (fallback == null) fallback = line;
-        }
-        return fallback == null ? null : reserve(fallback);
+        Flag selected = choose(ranked, current, episode, cooling, true);
+        if (selected != null) tried.add(selected.getFlag());
+        return selected;
     }
 
-    private Flag reserve(Flag line) {
-        tried.add(line.getFlag());
-        return line;
+    private Flag choose(List<Flag> ranked, Flag current, String episode, Predicate<Flag> cooling, boolean allowFallback) {
+        Flag fallback = null;
+        for (Flag line : ranked) {
+            if (line == null || tried.contains(line.getFlag()) || !VodSourceMatcher.isAlternative(line, current, episode)) continue;
+            if (!cooling.test(line)) return line;
+            if (allowFallback && fallback == null) fallback = line;
+        }
+        return fallback;
     }
 }

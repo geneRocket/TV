@@ -260,7 +260,9 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         boolean changed = state.getEpisode() != null && (!episode.getSiteKey().equals(state.getEpisode().getSiteKey())
                 || !episode.getFlag().equals(state.getEpisode().getFlag()));
         boolean keep = policy == StartPolicy.KEEP_CURRENT_POSITION;
-        boolean saved = policy == StartPolicy.RESUME_SAVED && resumePosition(episode) > 0 && resumeDuration > 0;
+        // On first selection KEEP_CURRENT_POSITION falls back to history when there is no engine yet.
+        boolean fromHistory = policy == StartPolicy.RESUME_SAVED || (keep && preserved < 0 && currentPosition < 0);
+        boolean saved = fromHistory && resumePosition(episode) > 0 && resumeDuration > 0;
         boolean protect = saved || keep && (changed || resumeGuard.pending());
         resumeGuard.start(protect ? startPosition : 0, saved ? resumeDuration : lastDuration, saved || changed);
         if (!keep) lastDuration = 0;
