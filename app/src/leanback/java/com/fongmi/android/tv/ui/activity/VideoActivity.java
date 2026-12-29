@@ -425,6 +425,10 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             if (mVodResolver != null) mVodResolver.backups().cancel();
             if (mPlaybackFlow != null) mPlaybackFlow.sources().cancelWarm();
         }
+        @Override public boolean hasAlternative() {
+            return VodSourceMatcher.hasAlternative(mPage.flags(), getFlag(), getCurrentSwitchEpisode())
+                    || (canAutoSwitch() && mSourceCandidates.hasItems());
+        }
         @Override public void stablePlayback() {
             mHealthTracker.onStable(mPlayers.getVideoHeight(), mPlayers.getPlayer());
         }

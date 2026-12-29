@@ -103,6 +103,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
         if (recovery != null) throw new IllegalStateException("recovery already installed");
         recovery = new VodRecoveryFlow(coordinator, port, scheduler);
         recovery.networkStatus(this.port::offline);
+        coordinator.patientBuffering(() -> !recovery.hasAlternative());
         recovery.onPhase(state.getPhase());
     }
 
@@ -145,8 +146,9 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
             watchdog.reset();
             return;
         }
+        boolean waiting = coordinator.state().getPhase() == VodPlaybackPhase.BUFFERING;
         PlaybackWatchdog.Action action = watchdog.sample(java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()),
-                coordinator.observed(snapshot), coordinator.state().getPhase() == VodPlaybackPhase.BUFFERING);
+                coordinator.observed(snapshot), waiting, waiting && !recovery.hasAlternative());
         if (action == PlaybackWatchdog.Action.RECOVER) {
             if (recovery.mayRecover()) coordinator.stalled();
             else watchdog.reset();

@@ -32,6 +32,13 @@ public class VodSmartPlaybackTest {
         assertEquals(RESUMED, monitor.sample(16000, snapshot(36000, true, 1), false));
     }
 
+    @Test public void bufferingWaitsLongerWithoutAnAlternative() {
+        for (int i = 0; i <= 60; i++) {
+            assertEquals(i == 8 ? PREPARE : i == 60 ? RECOVER : NONE,
+                    monitor.sample(i * 1000L, snapshot(35000, true, 1), true, true));
+        }
+    }
+
     @Test public void pauseCallbackGapSpeedAndSeekBreakTheStallWindow() {
         for (int i = 0; i <= 16; i++) {
             assertEquals(NONE, monitor.sample(i * 1000L, snapshot(i < 12 ? 30000 : 15000, i != 4, i < 8 ? 1 : 3), false));

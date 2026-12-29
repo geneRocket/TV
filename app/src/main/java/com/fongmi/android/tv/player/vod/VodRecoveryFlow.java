@@ -10,6 +10,8 @@ import com.fongmi.android.tv.utils.TaskScheduler;
 public final class VodRecoveryFlow implements AutoCloseable {
     public interface Port {
         boolean mayRecover();
+        /** Whether another line or source can take over a slow one. */
+        default boolean hasAlternative() { return true; }
         default void prepareBackups() {}
         default void cancelBackups() {}
         default void stablePlayback() {}
@@ -108,6 +110,7 @@ public final class VodRecoveryFlow implements AutoCloseable {
     }
 
     boolean mayRecover() { return !closed && port.mayRecover(); }
+    boolean hasAlternative() { return port.hasAlternative(); }
 
     void onSample(PlaybackWatchdog.Action action) {
         if (closed || action == PlaybackWatchdog.Action.NONE) return;

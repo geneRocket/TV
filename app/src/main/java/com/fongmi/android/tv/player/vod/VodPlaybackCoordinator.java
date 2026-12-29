@@ -106,6 +106,10 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         clearTimeout();
         long timeoutMillis = resolving ? resolveTimeoutMillis : prepareTimeoutMillis.getAsLong();
         if (timeoutMillis <= 0) return;
+        // Rebuffering a line that already played gets longer when it is the only one.
+        if (!resolving && played && patientBuffering.getAsBoolean()) {
+            timeoutMillis = Math.max(timeoutMillis, PlaybackWatchdog.PATIENT_BUFFERING_MS);
+        }
         resolveDeadline = resolving;
         long expected = requestId;
         long timer = timeoutGeneration;
@@ -117,6 +121,11 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         };
         timeoutScheduler.post(timeoutTask, timeoutMillis);
     }
+
+    private java.util.function.BooleanSupplier patientBuffering = () -> false;
+    private boolean played;
+
+    synchronized void patientBuffering(java.util.function.BooleanSupplier patient) { patientBuffering = patient; }
 
     synchronized boolean monitoringAllowed() {
         return !closed && playbackAllowed && playWhenReady && acceptingSession
@@ -234,6 +243,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         }
         long currentPosition = state.getEpisode() == null ? -1 : currentPosition();
         long currentRequest = ++requestId;
+        played = false;
         pendingRequestId = currentRequest;
         parsing = false;
         acceptingSession = false;
@@ -656,6 +666,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     private void publish(VodPlaybackState next) {
         next = withCurrentEpisodeIndex(next);
         state = next;
+        if (next.getPhase() == VodPlaybackPhase.READY) played = true;
         if (next.getPhase() == VodPlaybackPhase.READY && next.getDuration() > 0 && !resumeGuard.pending()) lastDuration = next.getDuration();
         updateTimeout(next.getPhase());
         for (VodPlaybackObserver observer : new LinkedHashSet<>(observers)) {
