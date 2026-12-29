@@ -71,6 +71,7 @@ public final class HistoryStorage {
         history.setKey(key);
         history.setCid(cid);
         history.setVodName(vod.getVodName());
+        history.setVodPic(vod.getVodPic());
         findEpisode(history, vod.getVodFlags(), scope);
         history.setSpeed(speed);
         return history;
@@ -84,7 +85,10 @@ public final class HistoryStorage {
         // create() has already resolved the episode for a new history entry.
         if (history != null) findEpisode(prepared, vod.getVodFlags(), scope);
         if (!TextValues.isEmpty(mark)) applyEpisodeMark(prepared, vod.getVodFlags(), mark);
-        prepared.setVodPic(vod.getVodPic());
+        // A progress match can belong to another site with a different image base URL.
+        if (history != null && (!vod.getVodPic().isEmpty() || history.getCid() != cid || !key.equals(history.getKey()))) {
+            prepared.setVodPic(vod.getVodPic());
+        }
         return prepared;
     }
 

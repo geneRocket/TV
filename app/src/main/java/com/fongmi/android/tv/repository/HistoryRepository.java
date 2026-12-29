@@ -69,9 +69,10 @@ public final class HistoryRepository {
         PersistenceScope scope = scopes.get();
         History prepared = storage.prepare(storage.find(key, scope.currentId()), key, cid, vod, speed, mark, scope);
         History matched = storage.findBestMatch(prepared, scope);
-        return History.isNewerOrBetterSameVersion(matched, prepared)
-                ? storage.prepare(matched, key, cid, vod, speed, mark, scope)
-                : prepared;
+        if (!History.isNewerOrBetterSameVersion(matched, prepared)) return prepared;
+        History resumed = storage.prepare(matched, key, cid, vod, speed, mark, scope);
+        resumed.setVodPic(prepared.getVodPic());
+        return resumed;
     }
 
     public History save(History history) {

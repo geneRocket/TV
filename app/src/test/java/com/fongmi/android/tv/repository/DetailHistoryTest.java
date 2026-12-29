@@ -46,6 +46,19 @@ public class DetailHistoryTest {
         assertEquals("Episode 2", marked.getVodRemarks());
     }
 
+    @Test
+    public void missingDetailPosterKeepsOnlyTheOriginalEntryArtwork() {
+        HistoryRepository repo = repository(new MemoryPersistence());
+        History saved = MemoryPersistence.entry(7, "show", 120_000L);
+        saved.setVodPic("/images/show.jpg");
+        Vod vod = detail();
+        assertEquals("/images/show.jpg", repo.prepare(saved, saved.getKey(), 7, vod, 1, null).getVodPic());
+        assertEquals("", repo.prepare(saved, "other@@@show@@@7", 7, vod, 1, null).getVodPic());
+        vod.setVodPic("/images/new.jpg");
+        assertEquals("/images/new.jpg", repo.prepare(saved, saved.getKey(), 7, vod, 1, null).getVodPic());
+        assertEquals("/images/new.jpg", repo.prepare(null, saved.getKey(), 7, vod, 1, null).getVodPic());
+    }
+
     private static HistoryRepository repository(MemoryPersistence db) {
         HistoryStorage storage = new HistoryStorage(() -> db.history, key -> {}, () -> {},
                 Runnable::run, Runnable::run, () -> 5_000L, value -> value);

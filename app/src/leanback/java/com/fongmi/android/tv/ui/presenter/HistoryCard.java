@@ -3,6 +3,7 @@ package com.fongmi.android.tv.ui.presenter;
 import android.view.View;
 
 import com.fongmi.android.tv.R;
+import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.databinding.AdapterVodBinding;
 import com.fongmi.android.tv.utils.ImgUtil;
@@ -30,6 +31,6 @@ public final class HistoryCard {
         boolean visible = !delete && percent > 0;
         binding.watchProgress.getBackground().setLevel(visible ? percent * 100 : 0);
         binding.watchProgress.setVisibility(visible ? View.VISIBLE : View.GONE);
-        ImgUtil.loadVod(item.getVodName(), item.getVodPic(), binding.image);
+        ImgUtil.rect(item.getVodName(), item.getVodPic(), VodConfig.get().getSite(item.getSiteKey()), binding.image);
     }
 }

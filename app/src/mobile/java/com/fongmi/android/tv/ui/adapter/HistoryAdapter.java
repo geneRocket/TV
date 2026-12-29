@@ -132,7 +132,7 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.ViewHold
         boolean visible = !delete && percent > 0;
         holder.binding.watchProgress.getBackground().setLevel(visible ? percent * 100 : 0);
         holder.binding.watchProgress.setVisibility(visible ? View.VISIBLE : View.GONE);
-        ImgUtil.loadVod(item.getVodName(), item.getVodPic(), holder.binding.image);
+        ImgUtil.rect(item.getVodName(), item.getVodPic(), VodConfig.get().getSite(item.getSiteKey()), holder.binding.image);
         setClickListener(holder);
     }
 
