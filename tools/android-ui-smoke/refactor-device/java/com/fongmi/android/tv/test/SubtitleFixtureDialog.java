@@ -23,11 +23,11 @@ public final class SubtitleFixtureDialog extends SearchSubtitleDialog {
                     int secondAttempts;
                     public Request search(com.fongmi.android.tv.subtitle.SubtitleSource source,String keyword,int page,Callback<Page> callback) {
                         searches++;
-                        if (source != com.fongmi.android.tv.subtitle.SubtitleSource.SUBHD) return search(keyword,page,callback);
-                        Subtitle traditional = new Subtitle("Movie traditional","https://subhd.me/a/traditional",false);
-                        traditional.setMovieTitle("Movie");traditional.setSource("SubHD");traditional.setLanguage("繁体");traditional.setExternal(true);
-                        Subtitle cantonese = new Subtitle("Movie Cantonese","https://subhd.me/a/cantonese",false);
-                        cantonese.setMovieTitle("Movie");cantonese.setSource("SubHD");cantonese.setLanguage("粤语");cantonese.setExternal(true);
+                        if (source != com.fongmi.android.tv.subtitle.SubtitleSource.WEBSITE) return search(keyword,page,callback);
+                        Subtitle traditional = new Subtitle("Movie traditional","https://fixture.test/traditional",false);
+                        traditional.setMovieTitle("Movie");traditional.setSource("Subtitles.website");traditional.setLanguage("繁体");
+                        Subtitle cantonese = new Subtitle("Movie Cantonese","https://fixture.test/cantonese",false);
+                        cantonese.setMovieTitle("Movie");cantonese.setSource("Subtitles.website");cantonese.setLanguage("粤语");
                         callback.success(new Page(java.util.Arrays.asList(traditional,cantonese),false,false,1));return () -> {};
                     }
                     public Request search(String keyword,int page,Callback<Page> callback) {

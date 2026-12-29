@@ -1,0 +1,72 @@
+package com.fongmi.android.tv.subtitle;
+
+import com.fongmi.android.tv.bean.Subtitle;
+import com.fongmi.android.tv.utils.EpisodeMatcher;
+
+import java.text.Normalizer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Playback coordinates are independent of the broad query sent to each provider. */
+final class SubtitleEpisode {
+    private static final Pattern FILE_NUMBER = Pattern.compile(
+            "(?i)^(?:.*[ .\\-])?\\[?(\\d{1,3})\\]?(?:[ .-](?:chs|cht|zh|cn|eng|sc|tc|简体|繁体|双语))*(?:\\.(?:srt|ass|ssa|vtt|sub))$");
+    private static final Pattern PACK = Pattern.compile(
+            "(?i)(?:全|共)\\s*[0-9一二三四五六七八九十百]+\\s*[集话話]|(?:E[P]?|第)?\\d+\\s*[-~至–]\\s*(?:S\\d+)?E?\\d+\\s*[集话話]?");
+    private static final Pattern ATTACHED = Pattern.compile("(?i)(?<=[一-龥])(?=[SE]\\d|EP\\d)");
+    private static final Pattern NUMBER = Pattern.compile("[0-9零〇一二兩两三四五六七八九十百千]+");
+    final Integer season;
+    final Integer episode;
+
+    private SubtitleEpisode(Integer season, Integer episode) {
+        this.season = season;
+        this.episode = episode;
+    }
+
+    private static String normalize(String value) {
+        String text = Normalizer.normalize(value == null ? "" : value, Normalizer.Form.NFKC);
+        return ATTACHED.matcher(text.replace('_', ' ')).replaceAll(" ").trim();
+    }
+
+    static SubtitleEpisode playback(String title, String label) {
+        String name = normalize(title);
+        String current = normalize(label);
+        Integer season = EpisodeMatcher.seasonNumber(current);
+        if (season == null) season = EpisodeMatcher.seasonNumber(name);
+        Integer episode = EpisodeMatcher.episodeNumber(current);
+        if (episode == null && !NUMBER.matcher(name).matches()) episode = EpisodeMatcher.episodeNumber(name);
+        return new SubtitleEpisode(season, episode);
+    }
+
+    static SubtitleEpisode candidate(Subtitle item, String archive) {
+        String name = normalize(item.getName());
+        Integer foundSeason = EpisodeMatcher.seasonNumber(name);
+        if (foundSeason == null) foundSeason = EpisodeMatcher.seasonNumber(normalize(item.getMovieTitle()));
+        if (foundSeason == null && archive != null) foundSeason = EpisodeMatcher.seasonNumber(normalize(archive));
+        Integer foundEpisode = null;
+        if (!PACK.matcher(name).find() && !EpisodeMatcher.isPreview(name)) {
+            foundEpisode = NUMBER.matcher(name).matches() && archive == null ? null : EpisodeMatcher.episodeNumber(name);
+            if (foundEpisode == null && archive != null) {
+                Matcher file = FILE_NUMBER.matcher(name);
+                if (file.matches()) foundEpisode = Integer.valueOf(file.group(1));
+            }
+        }
+        return new SubtitleEpisode(foundSeason, foundEpisode);
+    }
+
+    boolean isCurrent(SubtitleEpisode other) {
+        return episode != null && episode.equals(other.episode)
+                && (season == null || other.season == null || season.equals(other.season));
+    }
+
+    // Lower values sort first. A known season conflict always loses to an unknown season.
+    int rank(SubtitleEpisode other) {
+        if (season != null && other.season != null && !season.equals(other.season)) return 5;
+        boolean sameSeason = season != null && season.equals(other.season);
+        if (episode != null && other.episode != null) {
+            if (!episode.equals(other.episode)) return 4;
+            return sameSeason ? 0 : 1;
+        }
+        return sameSeason ? 2 : 3;
+    }
+}

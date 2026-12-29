@@ -37,6 +37,7 @@ public class SubtitleViewModel extends ViewModel {
     }
 
     public LiveData<SubtitleSearchState> searchResults() { return results; }
+    public void playback(String title, String label) { controller.playback(title, label); }
     public void searchResult(String title, int page) { controller.search(title, page); }
     public void previous() { controller.previous(); }
     public void next() { controller.next(); }

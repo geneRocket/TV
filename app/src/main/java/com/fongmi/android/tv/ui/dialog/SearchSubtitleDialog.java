@@ -26,13 +26,11 @@ import com.fongmi.android.tv.bean.Subtitle;
 import com.fongmi.android.tv.subtitle.SubtitleSearchState;
 import com.fongmi.android.tv.subtitle.SubtitleSource;
 import com.fongmi.android.tv.subtitle.SubtitlePreference;
-import com.fongmi.android.tv.subtitle.SubtitleWebsites;
 import com.fongmi.android.tv.databinding.DialogSearchSubtitleBinding;
 import com.fongmi.android.tv.ui.adapter.SearchSubtitleAdapter;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.viewmodel.SubtitleViewModel;
-import com.github.catvod.utils.Trans;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 public class SearchSubtitleDialog extends BaseDialog implements SearchSubtitleAdapter.OnClickListener {
@@ -67,6 +65,7 @@ public class SearchSubtitleDialog extends BaseDialog implements SearchSubtitleAd
         for (Fragment f : activity.getSupportFragmentManager().getFragments()) if (f instanceof SearchSubtitleDialog) return;
         if (activity instanceof Listener) {
             Bundle arguments = getArguments() == null ? new Bundle() : getArguments();
+            arguments.putString("subtitle_episode", ((Listener) activity).subtitleEpisode());
             arguments.putString("subtitle_playback", ((Listener) activity).subtitlePlaybackKey());
             setArguments(arguments);
         }
@@ -94,6 +93,8 @@ public class SearchSubtitleDialog extends BaseDialog implements SearchSubtitleAd
     @Override
     protected void initEvent() {
         viewModel = new ViewModelProvider(this).get(SubtitleViewModel.class);
+        if (getArguments() != null) viewModel.playback(getArguments().getString("subtitle_title", ""),
+                getArguments().getString("subtitle_episode", ""));
         viewModel.searchResults().observe(getViewLifecycleOwner(), this::render);
         binding.input.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEARCH || event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER) {
@@ -125,15 +126,6 @@ public class SearchSubtitleDialog extends BaseDialog implements SearchSubtitleAd
                 .setTitle(R.string.subtitle_sort).setSingleChoiceItems(preferenceNames(), currentPreference().ordinal(), (dialog,index) -> {
                     dialog.dismiss(); viewModel.preference(SubtitlePreference.values()[index]);
                 }).show();
-        });
-        binding.websites.setOnClickListener(view -> {
-            String query = binding.input.getText().toString().trim();
-            if (query.isEmpty()) { Notify.show(R.string.search_subtitle_empty); return; }
-            viewModel.cancelSubtitleResolve();
-            new MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.subtitle_websites)
-                    .setItems(new String[]{"SubHD", "R3字幕網"}, (dialog,index) ->
-                            SubtitleWebsiteDialog.show(requireContext(), index == 0 ? SubtitleWebsites.subhd(query)
-                                    : SubtitleWebsites.r3(Trans.toTraditional(query)))).show();
         });
 
         if (currentTitle == null && getArguments() != null) currentTitle = getArguments().getString("subtitle_title");
@@ -209,19 +201,21 @@ public class SearchSubtitleDialog extends BaseDialog implements SearchSubtitleAd
         if (showItems && focusResults) {
             focusResults = false;
             androidx.recyclerview.widget.RecyclerView list = binding.recycler;
+            boolean locate = files && state.items.get(0).isCurrentEpisode();
+            if (locate) ((LinearLayoutManager) list.getLayoutManager()).scrollToPositionWithOffset(0, 0);
             list.post(() -> {
                 if (binding != null && binding.recycler == list && !binding.input.hasFocus()
-                        && viewModel.searchResults().getValue() == state) list.requestFocus();
+                        && viewModel.searchResults().getValue() == state) {
+                    View first = locate ? list.getLayoutManager().findViewByPosition(0) : null;
+                    if (first == null || !first.requestFocus()) list.requestFocus();
+                }
             });
         }
     }
 
     @Override
     public void onItemClick(Subtitle item, int position) {
-        if (item.isExternal()) {
-            viewModel.cancelSubtitleResolve();
-            SubtitleWebsiteDialog.show(requireContext(),item.getUrl());
-        } else if (Boolean.TRUE.equals(item.getIsZip())) {
+        if (Boolean.TRUE.equals(item.getIsZip())) {
             if (renderedScreen == SubtitleSearchState.Screen.SEARCH) searchLayout = binding.recycler.getLayoutManager().onSaveInstanceState();
             focusResults = true;
             viewModel.getSearchResultSubtitleUrls(item);
@@ -244,7 +238,7 @@ public class SearchSubtitleDialog extends BaseDialog implements SearchSubtitleAd
         }
     }
 
-    private String[] sourceNames() { return new String[]{getString(R.string.subtitle_source_all), "ASSRT", "SubHD", "Subtitles.website"}; }
+    private String[] sourceNames() { return new String[]{getString(R.string.subtitle_source_all), "ASSRT", "Subtitles.website"}; }
     private String[] preferenceNames() {
         return new String[]{getString(R.string.subtitle_pref_chinese),getString(R.string.subtitle_pref_cantonese),
                 getString(R.string.subtitle_pref_traditional),getString(R.string.subtitle_pref_bilingual),getString(R.string.subtitle_pref_all)};
@@ -298,6 +292,7 @@ public class SearchSubtitleDialog extends BaseDialog implements SearchSubtitleAd
 
     public interface Listener {
         void onSubtitleSelected(Subtitle subtitle);
+        default String subtitleEpisode() { return ""; }
         default String subtitlePlaybackKey() { return ""; }
     }
 }

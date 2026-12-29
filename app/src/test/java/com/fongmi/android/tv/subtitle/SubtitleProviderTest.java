@@ -74,16 +74,15 @@ public class SubtitleProviderTest {
         OkHttpClient client=new OkHttpClient.Builder().addInterceptor(chain -> {
             String host=chain.request().url().host();int code=200;String content;
             if(host.equals("secure.assrt.net")){code=503;content="unavailable";}
-            else if(host.equals("subhd.me")) content="<div class='clearfix'><a class='align-middle'>無間道</a><div class='view-text'><a href='/a/abc'>粤语版</a></div><div class='f11'><b class='fw-bold'>粤语</b></div></div>";
             else content="{\"data\":[{\"download_url\":\"/sub.srt\",\"release\":\"无间道\",\"language\":{\"name\":\"Chinese\"}}]}";
             TrackingBody body=new TrackingBody(content);bodies.add(body);
             return new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("fixture").body(body).build();
         }).build();
         try {
             Probe<SubtitleGateway.Page> callback=new Probe<>();new HttpSubtitleGateway(client).search(SubtitleSource.ALL,"无间道",1,callback);callback.await();
-            assertNull(callback.error);assertEquals(2,callback.value.items.size());
+            assertNull(callback.error);assertEquals(1,callback.value.items.size());
             assertEquals(java.util.Collections.singletonList("ASSRT"),callback.value.unavailable);
-            assertEquals(3,bodies.size());for(TrackingBody body:bodies)assertTrue(body.closed);
+            assertEquals(2,bodies.size());for(TrackingBody body:bodies)assertTrue(body.closed);
         } finally { shutdown(client); }
     }
 

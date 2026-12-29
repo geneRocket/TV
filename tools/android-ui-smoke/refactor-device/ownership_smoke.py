@@ -100,13 +100,13 @@ def subtitle_ui_review():
     assert cleared['subtitleSearchCount'] == 4, cleared
     for name, color in cleared['subtitleColors'].items():
         assert color['contrast'] >= (4.5 if name in ('input', 'empty') else 3), (name, color)
-        if name in ('search', 'source', 'preference', 'websites'):
+        if name in ('search', 'source', 'preference'):
             assert color['background'] & 0xFFFFFF != 0, (name, color)
     tree = ET.fromstring(ui_hierarchy())
     root = next(n for n in tree.iter('node') if n.get('resource-id', '').endswith('/subtitle_search_root'))
     bounds = list(map(int, re.findall(r'\d+', root.get('bounds'))))
     checked = {}
-    for name in ('input', 'search', 'source', 'preference', 'websites', 'previous', 'next', 'subtitle_content'):
+    for name in ('input', 'search', 'source', 'preference', 'previous', 'next', 'subtitle_content'):
         node = next(n for n in tree.iter('node') if n.get('resource-id', '').endswith('/' + name))
         b = list(map(int, re.findall(r'\d+', node.get('bounds'))))
         assert bounds[0] <= b[0] < b[2] <= bounds[2] and bounds[1] <= b[1] < b[3] <= bounds[3], (name, bounds, b)
@@ -123,19 +123,16 @@ def subtitle_options():
     cmd('subtitleDialog')
     wait('subtitle fixture ready', lambda s: s.get('subtitlePhase') == 'READY')
     cmd('subtitleOpenSources')
-    choose_ui_text('SubHD')
-    source = wait('SubHD selected', lambda s: s.get('subtitleSource') == 'SUBHD' and s.get('subtitleCount') == 2)
+    choose_ui_text('Subtitles.website')
+    source = wait('Subtitles.website selected', lambda s: s.get('subtitleSource') == 'WEBSITE' and s.get('subtitleCount') == 2)
     cmd('subtitleOpenPreferences')
     choose_ui_text('Cantonese first', '粤语优先', '粵語優先')
     preferred = wait('Cantonese ordered', lambda s: s.get('subtitlePreference') == 'CANTONESE')
     assert preferred['subtitleEntries'][0]['language'] == '粤语', preferred
     cmd('subtitlePick')
-    state = cmd('state')
-    assert state.get('subtitleSelected', '') == '', state
-    ui = ui_hierarchy()
-    assert any(label in ui for label in ['Open website', '打开网站', '開啟網站']), ui[-1500:]
+    wait('direct subtitle selected', lambda s: s.get('subtitleSelected') == 'https://fixture.test/cantonese')
     print(json.dumps({'source': source.get('subtitleSource'), 'preference': preferred.get('subtitlePreference'),
-                      'first': preferred.get('subtitleEntries')[0], 'website_dialog': True}, ensure_ascii=False), flush=True)
+                      'first': preferred.get('subtitleEntries')[0], 'direct': True}, ensure_ascii=False), flush=True)
 
 
 def subtitle_live():

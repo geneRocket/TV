@@ -2204,6 +2204,12 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     @Override
+    public String subtitleEpisode() {
+        com.fongmi.android.tv.player.vod.VodEpisode episode = mPlaybackFlow.state().getEpisode();
+        return episode == null ? "" : episode.getName();
+    }
+
+    @Override
     public String subtitlePlaybackKey() {
         com.fongmi.android.tv.player.vod.VodEpisode episode = mPlaybackFlow.state().getEpisode();
         return episode == null ? "" : getHistoryKey() + "\n" + episode.getIdentity();

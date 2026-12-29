@@ -20,12 +20,6 @@ public final class HttpSubtitleGateway implements SubtitleGateway {
     @Override public Request search(SubtitleSource source, String keyword, int page, Callback<Page> callback) {
         switch (source) {
             case ALL: return SubtitleFanOut.start(page, (site, result) -> search(site, keyword, page, result), callback);
-            case SUBHD: {
-                HttpUrl.Builder url = HttpUrl.parse(SubhdSubtitleParser.BASE).newBuilder().addPathSegment("search").addPathSegment(keyword);
-                if (page > 1) url.addPathSegment(String.valueOf(page));
-                return text(url.build().toString(), SubhdSubtitleParser.BASE,
-                        html -> SubhdSubtitleParser.search(html, keyword, page), callback);
-            }
             case WEBSITE:
                 if (page <= 1) return fallback(keyword, callback);
                 callback.success(new Page(java.util.Collections.emptyList(),false,false,-1));
@@ -55,7 +49,6 @@ public final class HttpSubtitleGateway implements SubtitleGateway {
     }
 
     @Override public Request resolve(Subtitle subtitle, Callback<String> callback) {
-        if (subtitle.isExternal()) throw new IllegalArgumentException("Website result is not a playable subtitle");
         if ("Subtitles.website".equals(subtitle.getSource())) {
             callback.success(subtitle.getUrl()); return () -> {};
         }

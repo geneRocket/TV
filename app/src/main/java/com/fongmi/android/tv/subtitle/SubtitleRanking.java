@@ -8,6 +8,7 @@ import com.fongmi.android.tv.bean.Subtitle;
 /** Shared query normalization and stable provider result ranking. */
 public final class SubtitleRanking {
     private SubtitleRanking() {}
+    private static final Pattern SEASON_SUFFIX = Pattern.compile("第\\s*[零〇一二两兩三四五六七八九十百0-9]+\\s*季$");
     private static final Pattern REGEX_EPISODE = Pattern.compile("(?i)(?:[\\[（(]?(?:s\\d{1,2}e?\\d{0,3}|e\\d{1,3}|第\\s*\\d{1,4}\\s*[集话話季]|\\d{1,4}\\s*[集话話])[\\]）)]?|[\\s._-]+(?:1080|720|2160|4k|web[- ]?dl|webrip|bluray|remux|x26[45]|h\\.?26[45]|hevc|aac|hdr10\\+?|hdr|dv|60fps|杜比视界|杜比視界|高码率|高碼率)[\\w.-]*)$");
 
     public static String simplify(String keyword) {
@@ -35,10 +36,60 @@ public final class SubtitleRanking {
     }
 
     public static List<Subtitle> order(List<Subtitle> items, List<String> aliases, SubtitlePreference preference) {
-        List<Subtitle> ordered = new ArrayList<>(items);
-        ordered.sort(Comparator.comparingInt((Subtitle item) -> Math.min(titleScore(item.getName(), aliases),titleScore(item.getMovieTitle(),aliases)))
-                .thenComparingInt(item -> languageScore(item, preference)));
+        return order(items, aliases, preference, SubtitleEpisode.playback("", ""), null);
+    }
+
+    static List<Subtitle> order(List<Subtitle> items, List<String> aliases, SubtitlePreference preference,
+                                SubtitleEpisode target, String archive) {
+        boolean files = archive != null;
+        List<String> titles = new ArrayList<>(aliases);
+        if (target.season != null) {
+            for (String alias : aliases) {
+                String base = SEASON_SUFFIX.matcher(alias).replaceFirst("").trim();
+                if (!base.isEmpty() && !base.equals(alias)) titles.add(base);
+            }
+        }
+        List<Rank> ranks = new ArrayList<>(items.size());
+        Set<Integer> seasons = new HashSet<>();
+        for (Subtitle item : items) {
+            SubtitleEpisode candidate = SubtitleEpisode.candidate(item, archive);
+            if (candidate.season != null) seasons.add(candidate.season);
+            int title = files ? 0 : Math.min(titleScore(item.getName(), titles), titleScore(item.getMovieTitle(), titles));
+            int number = files && target.episode != null && candidate.episode != null ? candidate.episode : Integer.MAX_VALUE;
+            ranks.add(new Rank(item, candidate, title, target.rank(candidate), number, languageScore(item, preference)));
+        }
+        // Keep unrelated titles below name matches even if they happen to have the same episode.
+        ranks.sort(Comparator.comparingInt((Rank r) -> r.title == 4 ? 1 : 0)
+                .thenComparingInt(r -> r.match)
+                .thenComparingInt(r -> r.number)
+                .thenComparingInt(r -> r.title)
+                .thenComparingInt(r -> r.language));
+        List<Subtitle> ordered = new ArrayList<>(items.size());
+        for (Rank ranked : ranks) {
+            Subtitle item = ranked.item;
+            boolean ambiguous = seasons.size() > 1 && (target.season == null || ranked.candidate.season == null);
+            if (files && !ambiguous && target.isCurrent(ranked.candidate)) {
+                item = item.copy();
+                item.setCurrentEpisode(true);
+            }
+            ordered.add(item);
+        }
         return ordered;
+    }
+
+    private static final class Rank {
+        final Subtitle item;
+        final SubtitleEpisode candidate;
+        final int title, match, number, language;
+
+        Rank(Subtitle item, SubtitleEpisode candidate, int title, int match, int number, int language) {
+            this.item = item;
+            this.candidate = candidate;
+            this.title = title;
+            this.match = match;
+            this.number = number;
+            this.language = language;
+        }
     }
 
     private static int titleScore(String name, List<String> aliases) {

@@ -22,6 +22,8 @@ public final class SubtitleSearchController implements AutoCloseable {
     private SubtitleSearchState beforeResolve;
     private SavedSearch parent;
     private Runnable retryAction;
+    private SubtitleEpisode playback = SubtitleEpisode.playback("", "");
+    private String archive = "";
     private String title = "", keyword = "";
     private int total = -1;
     private boolean exhausted, closed;
@@ -36,6 +38,10 @@ public final class SubtitleSearchController implements AutoCloseable {
         this.source = source; this.queries = queries;
         state = makeState("", 1, SubtitleSearchState.Screen.SEARCH, SubtitleSearchState.Phase.IDLE,
                 Collections.emptyList(), false, Collections.emptyList());
+    }
+
+    public synchronized void playback(String name, String label) {
+        playback = SubtitleEpisode.playback(name, label);
     }
 
     public synchronized void search(String value, int page) {
@@ -89,7 +95,8 @@ public final class SubtitleSearchController implements AutoCloseable {
         }
         Operation operation = beginListing();
         retryAction = null;
-        Subtitle selected = subtitle == null ? null : copy(subtitle);
+        Subtitle selected = subtitle == null ? null : subtitle.copy();
+        archive = selected == null || selected.getName() == null ? "" : selected.getName();
         operation.retry = () -> details(selected);
         acceptedItems = Collections.emptyList();
         state = makeState(title, 1, SubtitleSearchState.Screen.FILES,
@@ -98,21 +105,21 @@ public final class SubtitleSearchController implements AutoCloseable {
         if (subtitle == null || empty(subtitle.getUrl())) {
             deliver(operation, operation.step, () -> fail(operation)); return;
         }
-        this.<SubtitleGateway.Page>launch(operation, callback -> gateway.details(copy(subtitle), callback),
+        this.<SubtitleGateway.Page>launch(operation, callback -> gateway.details(subtitle.copy(), callback),
                 result -> publish(operation, result, 1, SubtitleSearchState.Screen.FILES), error -> fail(operation));
     }
 
     public synchronized void resolve(Subtitle subtitle, Consumer<Subtitle> loaded) {
         if (closed) return;
         cancelResolve();
-        if (subtitle == null || subtitle.isExternal() || empty(subtitle.getUrl()) || loaded == null) return;
+        if (subtitle == null || empty(subtitle.getUrl()) || loaded == null) return;
         if (listing != null) listing.cancel();
         Operation operation = resolving = new Operation();
         beforeResolve = state;
         state = makeState(state.query, state.page, state.screen,
                 SubtitleSearchState.Phase.RESOLVING, state.items, false, state.unavailable);
         emit(operation);
-        Subtitle selected = copy(subtitle);
+        Subtitle selected = subtitle.copy();
         this.<String>launch(operation, callback -> gateway.resolve(selected, callback), location -> {
             if (!empty(location)) selected.setUrl(location);
             operation.finished = true;
@@ -125,7 +132,7 @@ public final class SubtitleSearchController implements AutoCloseable {
         resolving = null;
         if (beforeResolve != null && state.phase == SubtitleSearchState.Phase.RESOLVING) {
             state = makeState(beforeResolve.query,beforeResolve.page,beforeResolve.screen,beforeResolve.phase,
-                    SubtitleRanking.order(acceptedItems,aliases,preference),beforeResolve.hasNext,beforeResolve.unavailable);
+                    ordered(beforeResolve.screen),beforeResolve.hasNext,beforeResolve.unavailable);
             emitState();
         }
         beforeResolve = null;
@@ -159,7 +166,7 @@ public final class SubtitleSearchController implements AutoCloseable {
         SubtitleSearchState.Phase phase = saved.state.loading()
                 ? SubtitleSearchState.Phase.READY : saved.state.phase;
         state = makeState(saved.state.query, saved.state.page, SubtitleSearchState.Screen.SEARCH, phase,
-                SubtitleRanking.order(acceptedItems, aliases, preference), saved.state.hasNext, saved.state.unavailable);
+                ordered(saved.state.screen), saved.state.hasNext, saved.state.unavailable);
         emitState();
         return true;
     }
@@ -176,7 +183,7 @@ public final class SubtitleSearchController implements AutoCloseable {
         if (closed || value == null || value == preference) return;
         preference = value;
         state = makeState(state.query,state.page,state.screen,state.phase,
-                SubtitleRanking.order(acceptedItems,aliases,value),state.hasNext,state.unavailable);
+                ordered(state.screen),state.hasNext,state.unavailable);
         emitState();
     }
     private SubtitleSearchState makeState(String query, int page, SubtitleSearchState.Screen screen,
@@ -203,6 +210,12 @@ public final class SubtitleSearchController implements AutoCloseable {
         });
     }
 
+    private List<Subtitle> ordered(SubtitleSearchState.Screen screen) {
+        boolean files = screen == SubtitleSearchState.Screen.FILES;
+        SubtitleEpisode target = playback.episode != null ? playback : SubtitleEpisode.playback(title, "");
+        return SubtitleRanking.order(acceptedItems, aliases, preference, target, files ? archive : null);
+    }
+
     private void publish(Operation operation, SubtitleGateway.Page page, int number, SubtitleSearchState.Screen screen) {
         operation.finished = true;
         retryAction = null;
@@ -210,7 +223,7 @@ public final class SubtitleSearchController implements AutoCloseable {
         // A sliding pager may reveal a larger last page with each response.
         total = page.hasNext && page.total <= number ? -1 : page.total;
         exhausted = !page.hasNext;
-        state = makeState(title, number, screen, SubtitleSearchState.Phase.READY, SubtitleRanking.order(acceptedItems, aliases, preference), page.hasNext, page.unavailable);
+        state = makeState(title, number, screen, SubtitleSearchState.Phase.READY, ordered(screen), page.hasNext, page.unavailable);
         results.accept(state);
     }
 
@@ -258,11 +271,7 @@ public final class SubtitleSearchController implements AutoCloseable {
     }
 
     private static boolean empty(String value) { return value == null || value.isEmpty(); }
-    private static Subtitle copy(Subtitle value) {
-        Subtitle copy = new Subtitle(value.getName(), value.getUrl(), value.getIsZip());
-        copy.setSource(value.getSource()); copy.setLanguage(value.getLanguage()); copy.setExternal(value.isExternal());
-        copy.setMovieTitle(value.getMovieTitle()); return copy;
-    }
+
     private static final class Operation {
         final List<SubtitleGateway.Request> requests = new ArrayList<>();
         boolean cancelled, finished;

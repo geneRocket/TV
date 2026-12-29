@@ -9,7 +9,7 @@ public class Subtitle implements Serializable {
     private Boolean isZip;
     private String source;
     private String language;
-    private boolean external;
+    private boolean currentEpisode;
     private String movieTitle;
 
     public Subtitle() {
@@ -19,6 +19,15 @@ public class Subtitle implements Serializable {
         this.name = name;
         this.url = url;
         this.isZip = isZip;
+    }
+
+    public Subtitle copy() {
+        Subtitle value = new Subtitle(name, url, isZip);
+        value.source = source;
+        value.language = language;
+        value.currentEpisode = currentEpisode;
+        value.movieTitle = movieTitle;
+        return value;
     }
 
     public String getName() {
@@ -55,8 +64,8 @@ public class Subtitle implements Serializable {
 
     public String getLanguage() { return language == null ? "" : language; }
     public void setLanguage(String language) { this.language = language; }
-    public boolean isExternal() { return external; }
-    public void setExternal(boolean external) { this.external = external; }
+    public boolean isCurrentEpisode() { return currentEpisode; }
+    public void setCurrentEpisode(boolean currentEpisode) { this.currentEpisode = currentEpisode; }
     public String getMovieTitle() { return movieTitle == null ? "" : movieTitle; }
     public void setMovieTitle(String movieTitle) { this.movieTitle = movieTitle; }
 }

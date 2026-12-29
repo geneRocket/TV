@@ -21,7 +21,7 @@ final class SubtitleFanOut implements SubtitleGateway.Request {
     }
     static SubtitleGateway.Request start(int page, BiFunction<SubtitleSource, SubtitleGateway.Callback<SubtitleGateway.Page>, SubtitleGateway.Request> start,
                                          SubtitleGateway.Callback<SubtitleGateway.Page> callback) {
-        SubtitleSource[] sources = {SubtitleSource.ASSRT, SubtitleSource.SUBHD, SubtitleSource.WEBSITE};
+        SubtitleSource[] sources = {SubtitleSource.ASSRT, SubtitleSource.WEBSITE};
         SubtitleFanOut batch = new SubtitleFanOut(page, sources.length, callback);
         for (SubtitleSource source : sources) {
             AtomicBoolean answered = new AtomicBoolean();

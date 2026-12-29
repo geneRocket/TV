@@ -253,10 +253,26 @@ public final class EpisodeMatcher {
         }
         if (episode == null) episode = findChinese(PLAIN_CHINESE_NUMBER, value.trim());
         if (episode == null) return null;
+        return new EpisodeNumber(standaloneSeason(value), episode);
+    }
+
+    public static Integer episodeNumber(String label) {
+        EpisodeNumber number = numberOf(label);
+        return number == null ? null : number.episode;
+    }
+
+    public static Integer seasonNumber(String value) {
+        if (value == null) return null;
+        Matcher combined = SEASON_EPISODE.matcher(value);
+        if (combined.find()) return parse(combined.group(1));
+        return standaloneSeason(value);
+    }
+
+    private static Integer standaloneSeason(String value) {
         Integer season = find(SEASON, value);
         if (season == null) season = find(CHINESE_SEASON, value);
         if (season == null) season = findChinese(CHINESE_NUMBER_SEASON, value);
-        return new EpisodeNumber(season, episode);
+        return season;
     }
 
     private static Integer find(Pattern pattern, String value) {

@@ -359,9 +359,8 @@
     <string name="subtitle_return_results">Back to results</string>
     <string name="subtitle_retry">Retry</string>
     <string name="subtitle_page">Page %1$d</string>
-    <string name="subtitle_qr_code">Scan to open the subtitle website</string>
     <string name="subtitle_sort">Sort</string>
-    <string name="subtitle_websites">Website search</string>
+    <string name="subtitle_current_episode">Current episode</string>
     <string name="subtitle_source_all">All sources</string>
     <string name="subtitle_pref_chinese">Chinese first</string>
     <string name="subtitle_pref_cantonese">Cantonese first</string>
@@ -369,10 +368,6 @@
     <string name="subtitle_pref_bilingual">Bilingual first</string>
     <string name="subtitle_pref_all">Relevance</string>
     <string name="subtitle_partial">Some sources are unavailable: %1$s</string>
-    <string name="subtitle_open_website">Open website</string>
-    <string name="subtitle_website_hint">This website may require verification or sign-in. Open it in a browser or scan the code with your phone to download subtitles. You can then choose the downloaded subtitle file in the player.</string>
-    <string name="subtitle_no_browser">No browser found. Scan the code with your phone.</string>
-    <string name="subtitle_website_result">Download on website</string>
     <string name="subtitle_larger">Larger subtitles</string>
     <string name="subtitle_smaller">Smaller subtitles</string>
     <string name="subtitle_move_up">Move subtitles up</string>

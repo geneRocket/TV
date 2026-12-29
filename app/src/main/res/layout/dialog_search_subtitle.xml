@@ -69,20 +69,6 @@
             android:ellipsize="end"
             android:textSize="14sp"
             android:text="@string/subtitle_sort" />
-
-        <Button
-            android:id="@+id/websites"
-            style="@style/SubtitleButton"
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:layout_height="wrap_content"
-            android:minWidth="0dp"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textSize="14sp"
-            android:text="@string/subtitle_websites" />
     </LinearLayout>
 
     <TextView

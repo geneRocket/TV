@@ -115,7 +115,7 @@ public final class RefactorReceiver extends BroadcastReceiver {
                     com.fongmi.android.tv.subtitle.SubtitleSearchState current = new androidx.lifecycle.ViewModelProvider(searchSubtitleDialog(activity))
                             .get(com.fongmi.android.tv.viewmodel.SubtitleViewModel.class).searchResults().getValue();
                     com.fongmi.android.tv.bean.Subtitle direct = null;
-                    for (com.fongmi.android.tv.bean.Subtitle item : current.items) if (!item.isExternal() && !Boolean.TRUE.equals(item.getIsZip())) { direct = item; break; }
+                    for (com.fongmi.android.tv.bean.Subtitle item : current.items) if (!Boolean.TRUE.equals(item.getIsZip())) { direct = item; break; }
                     if (direct == null) { subtitleDownloadStatus = "unavailable"; break; }
                     String url = direct.getUrl(); subtitleDownloadStatus = "loading";
                     App.execute(() -> {
@@ -362,7 +362,7 @@ public final class RefactorReceiver extends BroadcastReceiver {
                     for (com.fongmi.android.tv.bean.Subtitle item : state.items) {
                         String source = item.getSource() == null ? "fixture" : item.getSource(); counts.put(source,counts.optInt(source)+1);
                         if (entries.length() < 5) entries.put(new JSONObject().put("name", item.getName()).put("source", source)
-                                .put("language",item.getLanguage()).put("external",item.isExternal()));
+                                .put("language",item.getLanguage()));
                     }
                     data.put("subtitleSources", counts); data.put("subtitleEntries", entries);
                 }
@@ -377,7 +377,7 @@ public final class RefactorReceiver extends BroadcastReceiver {
                 data.put("subtitleStatus", ((android.widget.TextView) root.findViewById(com.fongmi.android.tv.R.id.status)).getText());
                 JSONObject colors = new JSONObject();
                 for (int id : new int[]{com.fongmi.android.tv.R.id.search, com.fongmi.android.tv.R.id.source,
-                        com.fongmi.android.tv.R.id.preference, com.fongmi.android.tv.R.id.websites,
+                        com.fongmi.android.tv.R.id.preference,
                         com.fongmi.android.tv.R.id.input, com.fongmi.android.tv.R.id.empty}) {
                     android.widget.TextView item = root.findViewById(id);
                     int surface = com.google.android.material.color.MaterialColors.getColor(item, com.google.android.material.R.attr.colorSurface);

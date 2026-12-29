@@ -13,6 +13,66 @@ public class SubtitleSearchControllerTest {
     private final SubtitleSearchController controller = new SubtitleSearchController(gateway, delivery::add, value -> { if (!value.loading()) results.add(value); });
     private final List<Subtitle> resolved = new ArrayList<>();
 
+    @Test public void playbackSeasonSurvivesQueryCleanupAndArchiveNavigation() {
+        controller.playback("剧名 第二季", "第十二集");
+        controller.search("剧名 第二季", 1);
+        assertEquals("剧名 第二季", gateway.queries.get(0));
+        Subtitle pack = sub("剧名 S02 全12集");
+        gateway.searches.get(0).success(new SubtitleGateway.Page(Arrays.asList(
+                sub("别的剧 S02E12"), sub("剧名 S01E12"), pack, sub("剧名 S02E12")), true, false, 1));
+        drain();
+        assertEquals("剧名 S02E12", last().items.get(0).getName());
+        assertSame(pack, last().items.get(1));
+        controller.details(pack);
+        gateway.details.get(0).success(new SubtitleGateway.Page(Arrays.asList(
+                sub("剧名.S01E12.chs.srt"), sub("剧名.S02E01.ass"), sub("12.cht.srt"),
+                sub("剧名_S02E12_chs.srt"), sub("第十二集.ass"), sub("EP12.srt"),
+                sub("012.srt"), sub("11.srt"), sub("02.srt")), false, false, 1));
+        drain();
+        assertEquals(9, last().items.size());
+        for (int i = 0; i < 9; i++) assertEquals(i < 5, last().items.get(i).isCurrentEpisode());
+        assertEquals("剧名.S02E01.ass", last().items.get(5).getName());
+        assertEquals("02.srt", last().items.get(6).getName());
+        assertEquals("11.srt", last().items.get(7).getName());
+        controller.preference(SubtitlePreference.TRADITIONAL);
+        drain();
+        assertEquals("12.cht.srt", last().items.get(0).getName());
+        assertTrue(controller.backToSearch());
+        drain();
+        assertEquals("剧名 S02E12", last().items.get(0).getName());
+        assertTrue(gateway.resolves.isEmpty());
+    }
+
+    @Test public void mixedSeasonsCannotClaimTheSameEpisodeWhenPlaybackSeasonIsUnknown() {
+        controller.playback("剧名", "12");
+        controller.search("剧名", 1);
+        controller.details(sub("全季合集"));
+        gateway.details.get(0).success(new SubtitleGateway.Page(Arrays.asList(
+                sub("S01E12.srt"), sub("S02E12.srt"), sub("12.srt")), false, false, 1));
+        drain();
+        for (Subtitle item : last().items) assertFalse(item.getName(), item.isCurrentEpisode());
+    }
+
+    @Test public void wrongSeasonPackAndTechnicalNumbersAreNotCurrent() {
+        controller.playback("Title", "S02E12");
+        controller.search("Title", 1);
+        controller.details(sub("Title 第一季"));
+        gateway.details.get(0).success(new SubtitleGateway.Page(Arrays.asList(
+                sub("12.srt"), sub("Title.S01E12.ass"), sub("Title.S02E01-E12.srt"),
+                sub("Title.S02.全12集"), sub("2024.srt"), sub("Title.1080p.x265.srt"),
+                sub("Title.S02E12.preview.ass")), false, false, 1));
+        drain();
+        for (Subtitle item : last().items) assertFalse(item.getName(), item.isCurrentEpisode());
+    }
+
+    @Test public void explicitQueryRanksExactEpisodeAboveCleanedAlias() {
+        controller.search("剧名 S02E12", 1);
+        gateway.searches.get(0).success(new SubtitleGateway.Page(Arrays.asList(
+                sub("剧名.S01E12.chs.srt"), sub("剧名.S02E01.chs.srt"), sub("剧名.S02E12.chs.srt")), false, false, 1));
+        drain();
+        assertEquals("剧名.S02E12.chs.srt", last().items.get(0).getName());
+    }
+
     @Test public void oldQueuedResultAndPaginationCannotReplaceNewSearch() {
         controller.search("old", 1); Pending<SubtitleGateway.Page> old = gateway.searches.get(0);
         old.success(page("old", true, 10));
@@ -172,33 +232,27 @@ public class SubtitleSearchControllerTest {
 
     @Test public void changingSourceDiscardsQueuedResultsAndRestartsAtPageOne() {
         controller.search("movie",1);gateway.searches.get(0).success(page("old",true,3));
-        controller.source(SubtitleSource.SUBHD);
-        gateway.searches.get(1).success(page("subhd",true,3));drain();
-        assertEquals(SubtitleSource.SUBHD,controller.state().source);
-        assertEquals("subhd",controller.state().items.get(0).getName());assertEquals(1,controller.state().page);
+        controller.source(SubtitleSource.ALL);
+        gateway.searches.get(1).success(page("combined",true,3));drain();
+        assertEquals(SubtitleSource.ALL,controller.state().source);
+        assertEquals("combined",controller.state().items.get(0).getName());assertEquals(1,controller.state().page);
         assertTrue(gateway.searches.get(0).cancelled);
     }
 
     @Test public void failedSourceSwitchDoesNotMislabelThePreviousSitesResults() {
         controller.search("movie",1);gateway.searches.get(0).success(page("assrt",true,3));drain();
-        controller.source(SubtitleSource.SUBHD);gateway.searches.get(1).failure(new IOException());drain();
-        assertEquals(SubtitleSource.SUBHD,controller.state().source);assertTrue(controller.state().items.isEmpty());
+        controller.source(SubtitleSource.ALL);gateway.searches.get(1).failure(new IOException());drain();
+        assertEquals(SubtitleSource.ALL,controller.state().source);assertTrue(controller.state().items.isEmpty());
         assertEquals(SubtitleSearchState.Phase.ERROR,controller.state().phase);assertTrue(gateway.fallbacks.isEmpty());
     }
 
     @Test public void traditionalAliasRetriesAreBoundedAndRememberedForLaterPages() {
-        SubtitleSearchController owner=new SubtitleSearchController(gateway,delivery::add,value->{},SubtitleSource.SUBHD,
+        SubtitleSearchController owner=new SubtitleSearchController(gateway,delivery::add,value->{},SubtitleSource.ALL,
                 new SubtitleQueries(value->value.replace("無間道","无间道"),value->value.replace("无间道","無間道")));
         owner.search("无间道",1);gateway.searches.get(0).success(page(null,false,-1));drain();
         assertEquals(Arrays.asList("无间道","無間道"),gateway.queries);
         gateway.searches.get(1).success(page("found",true,3));drain();owner.next();
         assertEquals("無間道",gateway.queries.get(2)); assertEquals(Integer.valueOf(2),gateway.pages.get(2));
-    }
-
-    @Test public void websiteResultsNeverReachThePlayerResolveCallback() {
-        Subtitle external=sub("website");external.setExternal(true);
-        controller.resolve(external,resolved::add);drain();
-        assertTrue(gateway.resolves.isEmpty());assertTrue(resolved.isEmpty());
     }
 
     @Test public void sortingDoesNotFetchAgainAndSurvivesCancellingAResolve() {
@@ -256,10 +310,10 @@ public class SubtitleSearchControllerTest {
         controller.details(sub("archive"));controller.search("new",1);
         assertFalse(controller.backToSearch());
         gateway.searches.get(1).success(page("new",false,1));drain();
-        controller.details(sub("archive"));controller.source(SubtitleSource.SUBHD);
+        controller.details(sub("archive"));controller.source(SubtitleSource.ALL);
         assertFalse(controller.backToSearch());
-        gateway.searches.get(2).success(page("subhd",false,1));drain();
-        assertEquals(SubtitleSource.SUBHD,last().source);
+        gateway.searches.get(2).success(page("combined",false,1));drain();
+        assertEquals(SubtitleSource.ALL,last().source);
     }
 
     @Test public void returningAppliesTheCurrentSortPreferenceToTheOriginalSearchItems() {

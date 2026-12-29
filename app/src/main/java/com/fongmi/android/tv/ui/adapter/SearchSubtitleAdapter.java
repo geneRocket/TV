@@ -51,7 +51,7 @@ public class SearchSubtitleAdapter extends RecyclerView.Adapter<SearchSubtitleAd
             public boolean areContentsTheSame(int oldPosition, int newPosition) {
                 Subtitle old = previous.get(oldPosition), value = next.get(newPosition);
                 return Objects.equals(old.getName(), value.getName()) && Objects.equals(old.getLanguage(), value.getLanguage())
-                        && Objects.equals(old.getIsZip(), value.getIsZip()) && old.isExternal() == value.isExternal();
+                        && Objects.equals(old.getIsZip(), value.getIsZip()) && old.isCurrentEpisode() == value.isCurrentEpisode();
             }
         });
         items.clear(); items.addAll(next);
@@ -71,7 +71,7 @@ public class SearchSubtitleAdapter extends RecyclerView.Adapter<SearchSubtitleAd
         List<String> metadata = new ArrayList<>();
         if (item.getSource() != null && !item.getSource().isEmpty()) metadata.add(item.getSource());
         if (!item.getLanguage().isEmpty()) metadata.add(item.getLanguage());
-        if (item.isExternal()) metadata.add(holder.itemView.getContext().getString(R.string.subtitle_website_result));
+        if (item.isCurrentEpisode()) metadata.add(holder.itemView.getContext().getString(R.string.subtitle_current_episode));
         holder.meta.setText(android.text.TextUtils.join(" · ",metadata));
         holder.meta.setVisibility(metadata.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
     }
