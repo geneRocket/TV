@@ -345,7 +345,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
             mCollectAdapter.add(collect);
             mCollectAdapter.add(items);
         }
-        if (allSelected && !allItems.isEmpty()) mSearchAdapter.addAll(allItems);
+        if (allSelected && !allItems.isEmpty()) mSearchAdapter.addGrouped(allItems);
         if (mSearchAdapter.getItemCount() > 0) mBinding.result.showContent();
     }
 
@@ -524,7 +524,8 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
         cancelPageSearch();
         mBinding.recycler.scrollToPosition(0);
         mCollectAdapter.setActivated(position);
-        mSearchAdapter.setAll(item.getList());
+        if (position == 0) mSearchAdapter.clear().addGrouped(item.getList());
+        else mSearchAdapter.setAll(item.getList());
         mScroller.restore(item.getPage(), position != 0);
         if (position != 0) mScroller.setEnable(item.getPageCount());
     }

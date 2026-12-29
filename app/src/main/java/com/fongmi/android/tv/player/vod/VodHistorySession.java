@@ -36,6 +36,16 @@ public final class VodHistorySession {
     public void tick(long now) {
         History current = history.get();
         VodPlaybackCheckpoint snapshot = coordinator.checkpoint();
+        if (coordinator.confirmResume(snapshot.getDuration())) {
+            snapshot = coordinator.checkpoint();
+            VodEpisode episode = snapshot.getEpisode();
+            if (episode != null && canCommit()) {
+                VodPlaybackState state = coordinator.state();
+                controller.commitEpisode(current, episode.getFlag(), com.fongmi.android.tv.bean.Episode.create(episode.getName(), episode.getResolverUrl()),
+                        new VodPlaybackState(state.getPhase(), episode, state.getEpisodeIndex(), snapshot.getPosition(), snapshot.getDuration(), null));
+            }
+        }
+        flow.monitor(snapshot);
         controller.saveTick(current, canCommit(), snapshot.getPosition(), snapshot.getDuration(), now);
         if (current != null) {
             long opening = current.getOpening();

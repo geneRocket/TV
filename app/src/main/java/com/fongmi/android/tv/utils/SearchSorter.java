@@ -23,7 +23,7 @@ public final class SearchSorter {
     private static final java.util.regex.Pattern RELEASE_YEAR = java.util.regex.Pattern.compile(
             "((?:19|20)\\d{2})(?:年|[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\\d|3[01]))?");
 
-    private static String releaseYear(String value) {
+    public static String releaseYear(String value) {
         if (value == null) return "";
         Matcher matcher = RELEASE_YEAR.matcher(java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC).trim());
         return matcher.matches() ? matcher.group(1) : "";
@@ -72,8 +72,8 @@ public final class SearchSorter {
         return (left, right) -> comparePrepared(left, right,
                 actorRanks.computeIfAbsent(left, item -> actorRank(item, targetActor, targetActors)),
                 actorRanks.computeIfAbsent(right, item -> actorRank(item, targetActor, targetActors)),
-                healthRanks.computeIfAbsent(left.getSiteKey(), health::scoreRank),
-                healthRanks.computeIfAbsent(right.getSiteKey(), health::scoreRank));
+                healthRanks.computeIfAbsent(left.getSiteKey(), health::playbackRank),
+                healthRanks.computeIfAbsent(right.getSiteKey(), health::playbackRank));
     }
 
     public static int compare(Vod left, Vod right, String keyword, String actor) {
@@ -81,7 +81,7 @@ public final class SearchSorter {
         String[] targetActors = splitActors(targetActor);
         SourceHealthRegistry health = SourceHealthRegistry.get();
         return comparePrepared(left, right, actorRank(left, targetActor, targetActors), actorRank(right, targetActor, targetActors),
-                health.scoreRank(left.getSiteKey()), health.scoreRank(right.getSiteKey()));
+                health.playbackRank(left.getSiteKey()), health.playbackRank(right.getSiteKey()));
     }
 
     /**
@@ -132,8 +132,16 @@ public final class SearchSorter {
         return null;
     }
 
-    private static String normalizeTitle(String value) {
-        return value == null ? "" : TitleNormalizer.normalizeSearchTitle(java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC), null);
+    private static final java.util.regex.Pattern SEASON_SUFFIX = java.util.regex.Pattern.compile(
+            "(?:第\\s*[0-9零〇一二兩两三四五六七八九十百千]+\\s*季|\\bs(?:eason)?\\s*\\d{1,3})$");
+
+    public static String normalizeTitle(String value) {
+        if (value == null) return "";
+        String normalized = TitleNormalizer.normalizeSearchTitle(java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC), null);
+        Matcher suffix = SEASON_SUFFIX.matcher(normalized);
+        if (!suffix.find()) return normalized;
+        Integer season = EpisodeMatcher.seasonNumber(suffix.group());
+        return season == null ? normalized : normalized.substring(0, suffix.start()).trim() + " s" + season;
     }
 
     public static String detailFallbackKeyword(String title) {

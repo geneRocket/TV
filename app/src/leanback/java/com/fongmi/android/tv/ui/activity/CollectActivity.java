@@ -28,6 +28,7 @@ import com.fongmi.android.tv.bean.Collect;
 import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Vod;
+import com.fongmi.android.tv.player.vod.VodAggregationService;
 import com.fongmi.android.tv.databinding.ActivityCollectBinding;
 import com.fongmi.android.tv.model.SearchRequestToken;
 import com.fongmi.android.tv.utils.SearchRecords;
@@ -50,7 +51,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -272,20 +272,16 @@ public class CollectActivity extends BaseActivity {
             // A previous batch's heap may no longer be ordered after a health update.
             Map<String, Long> ranks = new HashMap<>();
             Comparator<Vod> order = (left, right) -> compareAllForDisplay(left, right, ranks);
-            PriorityQueue<Vod> best = new PriorityQueue<>(ALL_LIMIT, order.reversed());
-            best.addAll(collect.getList());
+            List<Vod> all = new ArrayList<>(collect.getList());
             String keyword = Util.normalize(getKeyword());
             for (Vod item : items) {
                 item.setScore(Util.similarity(Util.normalize(item.getVodName()), keyword));
                 item.setInsertTimestamp(System.nanoTime());
-                if (best.size() < ALL_LIMIT) best.offer(item);
-                else if (order.compare(item, best.peek()) < 0) {
-                    best.poll();
-                    best.offer(item);
-                }
+                all.add(item);
             }
-            List<Vod> all = new ArrayList<>(best);
             all.sort(order);
+            all = VodAggregationService.collapse(all);
+            if (all.size() > ALL_LIMIT) all = all.subList(0, ALL_LIMIT);
             if (all.size() == collect.getList().size()) {
                 int i = 0;
                 while (i < all.size() && all.get(i) == collect.getList().get(i)) i++;
@@ -304,8 +300,8 @@ public class CollectActivity extends BaseActivity {
         int byScore = Double.compare(o2.getScore(), o1.getScore());
         if (byScore != 0) return byScore;
         com.fongmi.android.tv.player.SourceHealthRegistry health = com.fongmi.android.tv.player.SourceHealthRegistry.get();
-        int byHealth = Long.compare(ranks.computeIfAbsent(o1.getSiteKey(), health::scoreRank),
-                ranks.computeIfAbsent(o2.getSiteKey(), health::scoreRank));
+        int byHealth = Long.compare(ranks.computeIfAbsent(o1.getSiteKey(), health::playbackRank),
+                ranks.computeIfAbsent(o2.getSiteKey(), health::playbackRank));
         if (byHealth != 0) return byHealth;
         return Long.compare(o1.getInsertTimestamp(), o2.getInsertTimestamp());
     }

@@ -174,7 +174,43 @@ public class VodRecoveryFlowTest {
         assertTrue(f.calls.contains("stopWithError"));
     }
 
+    @Test public void standbyRunsAlongsideRetryAndIsCancelledWhenReady() {
+        Fixture f = new Fixture();
+        f.recovery.recover(ErrorEvent.url(1));
+        assertEquals(java.util.Arrays.asList("prepareBackups"), f.standby);
+        f.recovery.onPhase(VodPlaybackPhase.READY);
+        f.recovery.onPhase(VodPlaybackPhase.READY);
+        assertEquals(java.util.Arrays.asList("prepareBackups", "cancelBackups"), f.standby);
+    }
+
+    @Test public void offlineRecoveryWaitsWithoutChargingFailuresOrSwitching() {
+        Fixture f = new Fixture();
+        boolean[] offline = {true};
+        f.recovery.networkStatus(() -> offline[0]);
+        f.recovery.recover(ErrorEvent.timeout());
+        assertEquals(java.util.Collections.singletonList("started"), f.calls);
+        assertEquals(1, f.tasks.size());
+        Runnable check = f.tasks.keySet().iterator().next();
+        f.tasks.clear();
+        offline[0] = false;
+        check.run();
+        assertEquals(java.util.Arrays.asList("started", "retry"), f.calls);
+        assertTrue(f.tasks.isEmpty());
+    }
+
+    @Test public void manualControlCancelsOfflineRecoveryAndRejectsLateCheck() {
+        Fixture f = new Fixture();
+        f.recovery.networkStatus(() -> true);
+        f.recovery.recover(ErrorEvent.timeout());
+        Runnable check = f.tasks.keySet().iterator().next();
+        f.recovery.takeControl();
+        check.run();
+        assertTrue(f.tasks.isEmpty());
+        assertFalse(f.calls.contains("retry"));
+    }
+
     private static class Fixture {
+        final List<String> standby = new ArrayList<>();
         final TestVodFlow core = new TestVodFlow();
         final VodPlaybackCoordinator coordinator = core.coordinator;
         final Map<Runnable, Long> tasks = new LinkedHashMap<>();
@@ -191,6 +227,10 @@ public class VodRecoveryFlowTest {
         Fixture(java.util.function.LongSupplier clock) {
             recovery = new VodRecoveryFlow(coordinator,
                     (VodRecoveryFlow.Port) Proxy.newProxyInstance(getClass().getClassLoader(), new Class[]{VodRecoveryFlow.Port.class}, (object, method, args) -> {
+                        if (method.getName().equals("prepareBackups") || method.getName().equals("cancelBackups")) {
+                            standby.add(method.getName());
+                            return null;
+                        }
                         if (method.getName().equals("playerType")) return 2;
                         if (method.getReturnType() == boolean.class) {
                             switch (method.getName()) {

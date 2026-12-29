@@ -18,6 +18,23 @@ public final class VodEpisodeSelection {
         flags.clear();
         flags.addAll(ranked);
     }
+    // A default history carries the first flag in API order, even when the page ranked it last.
+    void preferRankedLine(History history) {
+        if (flags.size() < 2) return;
+        String name = history.getVodRemarks();
+        boolean single = flags.stream().anyMatch(f -> f.getFlag().equals(history.getVodFlag()) && f.getEpisodes().size() == 1);
+        for (Flag flag : flags) {
+            if (!com.fongmi.android.tv.player.vod.VodSourceMatcher.canResume(flag, name, single)) continue;
+            Episode match = flag.find(name, true);
+            if (match == null && flag.getEpisodes().size() == 1) match = flag.getEpisodes().get(0);
+            if (match == null) continue;
+            history.setVodFlag(flag.getFlag());
+            history.setVodRemarks(match.getName());
+            history.setEpisodeUrl(match.getUrl());
+            return;
+        }
+    }
+
     public void clear() { flags.clear(); }
     public List<Flag> flags() { return Collections.unmodifiableList(flags); }
     public int flagIndex() {

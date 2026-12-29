@@ -284,6 +284,39 @@ public final class SourceHealthRegistry {
         return false;
     }
 
+    // Playback samples have their own namespace. A fast search must never erase a bad playback result.
+    private String playbackKey(String key) { return "vod:" + key; }
+
+    public void recordPlayback(String site, String flag, long startup, long buffering, int height, int player, boolean failed) {
+        if (site == null || site.isEmpty() || flag == null || flag.isEmpty()) return;
+        long now = clock.getAsLong();
+        for (String key : new String[]{site, flagKey(site, flag)}) {
+            entries.compute(playbackKey(key), (ignored, existing) -> {
+                Entry next = isFresh(existing, now) ? existing : new Entry();
+                // Recent outcomes dominate, but a single good start cannot erase repeated failures.
+                double sample = failed ? 35000 : Math.min(8000, Math.max(0, startup))
+                        + Math.min(20000, Math.max(0, buffering) * 2) - Math.min(1500, Math.max(0, height));
+                next.cost = next.probedAt == 0 ? Math.round(sample) : Math.round(next.cost * .6 + sample * .4);
+                next.probedAt = now;
+                next.player = failed ? -1 : player;
+                return next;
+            });
+        }
+        evictIfNeeded(now);
+    }
+
+    public int preferredPlayer(String site, int fallback) {
+        Entry sample = currentEntry(playbackKey(site));
+        return sample != null && sample.player >= 0 && sample.cost < 10000 ? sample.player : fallback;
+    }
+
+    public long playbackRank(String site) {
+        Entry sample = currentEntry(playbackKey(site));
+        long network = scoreRank(site);
+        if (sample == null || network >= FAILURE_PENALTY) return network;
+        return sample.cost - 10000L;
+    }
+
     public long flagScoreRank(String siteKey, String flag) {
         String key = flagKey(siteKey, flag);
         Entry entry = currentEntry(key);
@@ -292,7 +325,9 @@ public final class SourceHealthRegistry {
         String host = entry.lastHost;
         Entry hostEntry = host == null ? null : currentEntry(host);
         long rank = scoreRank(entry);
-        return hostEntry == null ? rank : Math.max(rank, scoreRank(hostEntry));
+        Entry sample = currentEntry(playbackKey(key));
+        long measured = hostEntry == null ? rank : Math.max(rank, scoreRank(hostEntry));
+        return sample == null ? measured : measured + sample.cost - 8000L;
     }
 
     public List<Flag> sortFlags(String siteKey, List<Flag> flags) {
@@ -536,6 +571,8 @@ public final class SourceHealthRegistry {
     }
 
     private static final class Entry {
+        volatile long cost;
+        volatile int player = -1;
         volatile long latencyMs = -1L;
         volatile long measuredAt;
         volatile int failures;

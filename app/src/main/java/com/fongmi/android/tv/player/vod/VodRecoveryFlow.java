@@ -10,6 +10,9 @@ import com.fongmi.android.tv.utils.TaskScheduler;
 public final class VodRecoveryFlow implements AutoCloseable {
     public interface Port {
         boolean mayRecover();
+        default void prepareBackups() {}
+        default void cancelBackups() {}
+        default void stablePlayback() {}
         int playerType();
         default boolean allowPlayerSwitch() { return true; }
         void started();
@@ -41,6 +44,10 @@ public final class VodRecoveryFlow implements AutoCloseable {
     private final RecoveryWindow window = new RecoveryWindow();
     private final PlaybackRecovery policy = new PlaybackRecovery();
     private boolean closed;
+    private final TaskScheduler scheduler;
+    private java.util.function.BooleanSupplier offline = () -> false;
+    private Runnable networkCheck;
+
     private boolean parallelParseAttempted;
     private long readyAtMs = -1L;
     // The last READY stretch was long enough that a later failure starts a new incident.
@@ -65,6 +72,7 @@ public final class VodRecoveryFlow implements AutoCloseable {
                     java.util.function.LongSupplier clock) {
         this.coordinator = coordinator;
         this.port = port;
+        this.scheduler = scheduler;
         this.clock = clock == null ? () -> java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) : clock;
     }
 
@@ -72,15 +80,56 @@ public final class VodRecoveryFlow implements AutoCloseable {
     public boolean isActive() { return !closed && window.isActive(); }
     public RecoveryWindow.Phase phase() { return window.getPhase(); }
 
+    void networkStatus(java.util.function.BooleanSupplier offline) { this.offline = offline; }
+
+    private void stopWaiting() {
+        if (networkCheck != null) scheduler.remove(networkCheck);
+        networkCheck = null;
+    }
+
+    private void waitForNetwork() {
+        if (networkCheck != null) return;
+        long generation = coordinator.generation();
+        port.cancelBackups();
+        networkCheck = new Runnable() {
+            @Override public void run() {
+                if (networkCheck != this || closed) return;
+                if (generation != coordinator.generation() || !window.isRecovering()) {
+                    networkCheck = null;
+                } else if (offline.getAsBoolean() || !port.mayRecover()) {
+                    scheduler.post(this, 3000);
+                } else {
+                    networkCheck = null;
+                    port.retry();
+                }
+            }
+        };
+        scheduler.post(networkCheck, 3000);
+    }
+
+    boolean mayRecover() { return !closed && port.mayRecover(); }
+
+    void onSample(PlaybackWatchdog.Action action) {
+        if (closed || action == PlaybackWatchdog.Action.NONE) return;
+        if (action == PlaybackWatchdog.Action.PREPARE && mayRecover() && !offline.getAsBoolean()) port.prepareBackups();
+        if (action == PlaybackWatchdog.Action.RESUMED) port.cancelBackups();
+        if (action == PlaybackWatchdog.Action.STABLE) port.stablePlayback();
+    }
+
     public void onPhase(VodPlaybackPhase phase) {
         if (closed) return;
+        if (phase != VodPlaybackPhase.ERROR) stopWaiting();
         if (phase == VodPlaybackPhase.READY) {
+            if (readyAtMs < 0) port.cancelBackups();
             window.ready();
             if (readyAtMs < 0) readyAtMs = clock.getAsLong();
         } else {
             // Paused and suspended time cannot make a retry look stable.
             // ERROR is published before recover() runs, so remember the stretch here.
             endReadyStretch();
+            if (phase == VodPlaybackPhase.PAUSED || phase == VodPlaybackPhase.SUSPENDED || phase == VodPlaybackPhase.ENDED) {
+                port.cancelBackups();
+            }
             if (phase == VodPlaybackPhase.RESOLVING) {
                 // Cancellation only blocks late errors of the old attempt, never a new one.
                 if (window.getPhase() == RecoveryWindow.Phase.CANCELLED) reset();
@@ -108,6 +157,13 @@ public final class VodRecoveryFlow implements AutoCloseable {
         boolean interrupted = stablePlayback;
         if (interrupted) resetBudget();
         if (!active) port.started();
+        if (scheduler != null && !error.isDecode() && (error.isTimeout() || error.isUrl() || error.isExtract())
+                && offline.getAsBoolean()) {
+            waitForNetwork();
+            return;
+        }
+        stopWaiting();
+        port.prepareBackups();
         // A stall in a line that had been playing well is usually transient: reload it once.
         if (interrupted && error.isTimeout()) {
             port.retry();
@@ -121,6 +177,7 @@ public final class VodRecoveryFlow implements AutoCloseable {
             case ADVANCE:
                 port.stopWithError(error, true);
                 if (!advance()) {
+                    port.cancelBackups();
                     window.cancel();
                     port.showError(error);
                 }
@@ -167,6 +224,8 @@ public final class VodRecoveryFlow implements AutoCloseable {
 
     public void reset() {
         if (closed) return;
+        stopWaiting();
+        port.cancelBackups();
         window.reset();
         resetBudget();
         readyAtMs = -1L;
@@ -174,6 +233,8 @@ public final class VodRecoveryFlow implements AutoCloseable {
 
     public void cancel() {
         if (closed) return;
+        stopWaiting();
+        port.cancelBackups();
         window.cancel();
         readyAtMs = -1L;
         parallelParseAttempted = false;
@@ -185,6 +246,8 @@ public final class VodRecoveryFlow implements AutoCloseable {
 
     @Override public void close() {
         if (closed) return;
+        stopWaiting();
+        port.cancelBackups();
         closed = true;
         readyAtMs = -1L;
         parallelParseAttempted = false;

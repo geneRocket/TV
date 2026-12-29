@@ -20,6 +20,7 @@ public final class VodHealthTracker {
     private Long flagStartMs;
     private Long lastSeekMs;
     private boolean readyForStall;
+    private long startup, buffered, bufferingSince = -1;
     private String readySite;
     private String readyFlag;
 
@@ -44,12 +45,18 @@ public final class VodHealthTracker {
         flagStartMs = now;
     }
 
+    public void onPaused() {
+        bufferingSince = -1;
+        readyForStall = false;
+    }
+
     public void onSeek() {
         onSeek(nowMs());
     }
 
     public void onSeek(long now) {
         lastSeekMs = now;
+        bufferingSince = -1;
         stalls.clear();
     }
 
@@ -65,6 +72,7 @@ public final class VodHealthTracker {
         if (flagName == null || flagName.isEmpty()) return false;
         while (!stalls.isEmpty() && now - stalls.peekFirst() > STALL_WINDOW_MS) stalls.removeFirst();
         stalls.addLast(now);
+        bufferingSince = now;
         if (stalls.size() < BUFFER_PENALTY_THRESHOLD) return false;
         stalls.clear();
         health.recordFlagBufferPenalty(siteKey, flagName, url);
@@ -81,13 +89,21 @@ public final class VodHealthTracker {
             readySite = siteKey;
             readyFlag = flagName;
         }
+        if (bufferingSince >= 0) buffered += Math.max(0, now - bufferingSince);
+        bufferingSince = -1;
         readyForStall = true;
         if (flagStartMs != null) {
             if (flagName != null && !flagName.isEmpty()) {
-                health.recordFlagSuccess(siteKey, flagName, now - flagStartMs, url);
+                startup = now - flagStartMs;
+                health.recordFlagSuccess(siteKey, flagName, startup, url);
             }
             flagStartMs = null;
         }
+    }
+
+    public void onStable(int height, int player) {
+        if (readyForStall) health.recordPlayback(readySite, readyFlag, startup, buffered, height, player, false);
+        buffered = 0;
     }
 
     public void onFailure(String siteKey, String flagName, String url, List<Flag> allFlags) {
@@ -100,6 +116,7 @@ public final class VodHealthTracker {
             reset();
             return;
         }
+        health.recordPlayback(siteKey, flagName, 0, 0, 0, -1, true);
         boolean hasUrl = url != null && !url.trim().isEmpty();
         boolean badHttp = event != null && event.getCode() == androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS;
         if (flagName != null && !flagName.isEmpty() && (hasUrl || event == null)) {
@@ -119,6 +136,8 @@ public final class VodHealthTracker {
     public void reset() {
         readySite = null;
         readyFlag = null;
+        startup = buffered = 0;
+        bufferingSince = -1;
         flagStartMs = null;
         lastSeekMs = null;
         readyForStall = false;

@@ -51,7 +51,9 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     private String recoveryFormat;
     private float resumeSpeed = 1;
     private String resumeEpisodeId = "";
-    private long resumePosition;
+    private long resumePosition, resumeDuration;
+    private final VodResumeGuard resumeGuard = new VodResumeGuard();
+    private long lastDuration;
     private String preservedEpisodeId = "";
     private long preservedPosition;
     private boolean hasPreservedPosition;
@@ -110,26 +112,58 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         timeoutTask = () -> {
             synchronized (VodPlaybackCoordinator.this) {
                 if (closed || expected != requestId || timer != timeoutGeneration || timeoutTask == null) return;
-                long position = state.getPosition();
-                try { position = currentPosition(); }
-                catch (RuntimeException ignored) { }
-                clearTimeout();
-                long timedOutRequest = ++requestId;
-                pendingRequestId = 0;
-                acceptingSession = false;
-                cancelResolve();
-                try { session.stop(); }
-                catch (RuntimeException error) { ThreadPools.log(error, "Timed out playback stop failed."); }
-                if (closed || timedOutRequest != requestId) return;
-                publish(new VodPlaybackState(VodPlaybackPhase.ERROR, state.getEpisode(), state.getEpisodeIndex(),
-                        position, state.getDuration(), new java.util.concurrent.TimeoutException("Playback timed out")));
+                timeoutNow();
             }
         };
         timeoutScheduler.post(timeoutTask, timeoutMillis);
     }
 
+    synchronized boolean monitoringAllowed() {
+        return !closed && playbackAllowed && playWhenReady && acceptingSession
+                && (state.getPhase() == VodPlaybackPhase.READY || state.getPhase() == VodPlaybackPhase.BUFFERING);
+    }
+
+    synchronized void stalled() {
+        if (monitoringAllowed()) timeoutNow();
+    }
+
+    private void timeoutNow() {
+        long position = state.getPosition();
+        try { position = currentPosition(); }
+        catch (RuntimeException ignored) { }
+        clearTimeout();
+        long timedOutRequest = ++requestId;
+        pendingRequestId = 0;
+        acceptingSession = false;
+        cancelResolve();
+        try { session.stop(); }
+        catch (RuntimeException error) { ThreadPools.log(error, "Timed out playback stop failed."); }
+        if (closed || timedOutRequest != requestId) return;
+        publish(new VodPlaybackState(VodPlaybackPhase.ERROR, state.getEpisode(), state.getEpisodeIndex(),
+                position, state.getDuration(), new java.util.concurrent.TimeoutException("Playback timed out")));
+    }
+
+    synchronized boolean awaitingResume() { return resumeGuard.pending(); }
+
+    synchronized boolean confirmResume(long duration) {
+        if (!resumeGuard.pending() || state.getPhase() != VodPlaybackPhase.READY || !acceptingSession) return false;
+        long adjusted = resumeGuard.adjust(duration);
+        if (adjusted >= 0) {
+            session.seekTo(adjusted);
+            return false;
+        }
+        if (!resumeGuard.confirm(sessionSnapshotPosition())) return false;
+        lastDuration = duration;
+        return true;
+    }
+
     public synchronized void setResumePosition(String episodeId, long position) {
+        setResumePosition(episodeId, position, 0);
+    }
+
+    synchronized void setResumePosition(String episodeId, long position, long duration) {
         requireOpen();
+        resumeDuration = duration;
         this.resumeEpisodeId = episodeId == null ? "" : episodeId;
         this.resumePosition = Math.max(position, 0);
     }
@@ -205,6 +239,13 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         VodEpisode episode = episodes.get(index);
         long preserved = preservedPosition(episode, policy);
         long startPosition = startPosition(policy, resumePosition(episode), currentPosition, preserved);
+        boolean changed = state.getEpisode() != null && (!episode.getSiteKey().equals(state.getEpisode().getSiteKey())
+                || !episode.getFlag().equals(state.getEpisode().getFlag()));
+        boolean keep = policy == StartPolicy.KEEP_CURRENT_POSITION;
+        boolean saved = policy == StartPolicy.RESUME_SAVED && resumePosition(episode) > 0 && resumeDuration > 0;
+        boolean protect = saved || keep && (changed || resumeGuard.pending());
+        resumeGuard.start(protect ? startPosition : 0, saved ? resumeDuration : lastDuration, saved || changed);
+        if (!keep) lastDuration = 0;
         clearPreservedPosition();
         publish(new VodPlaybackState(VodPlaybackPhase.RESOLVING, episode, index, startPosition, -1, null));
         if (closed || currentRequest != requestId) return;
@@ -339,7 +380,8 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         overrideFormat = false;
         recoveryFormat = null;
         resumeEpisodeId = "";
-        resumePosition = opening = 0;
+        resumeDuration = resumePosition = opening = lastDuration = 0;
+        resumeGuard.start(0, 0, false);
         openingSuppressed = false;
         preserveControls = false;
         checkpoint = null;
@@ -377,6 +419,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
 
     public synchronized void seekTo(long position) {
         requireOpen();
+        resumeGuard.start(0, 0, false);
         if (acceptingSession) session.seekTo(position);
         else if (state.getPhase() == VodPlaybackPhase.RESOLVING) {
             publish(new VodPlaybackState(VodPlaybackPhase.RESOLVING, state.getEpisode(), state.getEpisodeIndex(),
@@ -423,7 +466,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     public synchronized long currentPosition() {
         if (closed) return state.getPosition();
         long snapshot = sessionSnapshotPosition();
-        return snapshot >= 0 ? snapshot : state.getPosition();
+        return resumeGuard.protect(snapshot >= 0 ? snapshot : state.getPosition());
     }
 
     public synchronized Subscription observe(VodPlaybackObserver observer) {
@@ -605,6 +648,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     private void publish(VodPlaybackState next) {
         next = withCurrentEpisodeIndex(next);
         state = next;
+        if (next.getPhase() == VodPlaybackPhase.READY && next.getDuration() > 0 && !resumeGuard.pending()) lastDuration = next.getDuration();
         updateTimeout(next.getPhase());
         for (VodPlaybackObserver observer : new LinkedHashSet<>(observers)) {
             if (state != next) break;

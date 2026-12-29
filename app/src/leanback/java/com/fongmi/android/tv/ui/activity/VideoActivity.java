@@ -92,6 +92,7 @@ import com.fongmi.android.tv.player.vod.SourceSwitchCarryOver;
 import com.fongmi.android.tv.player.vod.VodEpisodeCatalog;
 import com.fongmi.android.tv.player.vod.VodLineRecovery;
 import com.fongmi.android.tv.player.vod.VodSourceMatcher;
+import com.fongmi.android.tv.player.vod.VodAggregationService;
 import com.fongmi.android.tv.player.vod.VodPlaybackCoordinator;
 import com.fongmi.android.tv.player.vod.VodPlaybackPhase;
 import com.fongmi.android.tv.player.vod.VodPlaybackState;
@@ -336,6 +337,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void setManual() { mSiteSearch.setManual(); }
         @Override public void startSourceLoading() { VideoActivity.this.startSourceLoading(); }
         @Override public void openDetail(Vod vod) { mPlaybackNavigation.showDetail(vod, false); }
+        @Override public List<Vod> candidates() { return mSourceCandidates.sortedItems(); }
         @Override public int candidateCount() { return mSourceCandidates.size(); }
         @Override public void selectNextCandidate() {
             if (advanceSourceSwitchCandidate()) return;
@@ -382,7 +384,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void setPendingRequest(String token) { setPendingDetailRequest(token); }
         @Override public void cancelPendingRequest() { mPage.cancelRequest(); }
         @Override public void scheduleSourceTimeout() { scheduleSourceSwitchTimeout(); }
-        @Override public void requestDetail(String token) { mViewModel.detailContent(getKey(), getId(), token); }
+        @Override public void requestDetail(String token) { requestPlaybackDetail(token); }
         @Override public boolean accepts(Result result) { return !isFinishing() && !isDestroyed(); }
         @Override public void clearSourceTimeout() { clearSourceSwitchTimeout(); }
         @Override public void prepareFor(Vod vod) { prepareDetail(vod); }
@@ -407,7 +409,25 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void notifyMessage(String message) { Notify.show(message); }
     }
 
+    private void requestPlaybackDetail(String token) {
+        Result cached = isSourceLoading() ? mVodResolver.backups().takeDetail(getKey(), getId(), token) : null;
+        if (cached == null) mViewModel.detailContent(getKey(), getId(), token);
+        else App.post(() -> mDetail.accept(cached));
+    }
+
     private final class RecoveryPort implements VodRecoveryFlow.Port {
+        @Override public void prepareBackups() {
+            if (mVodResolver == null) return;
+            mPlaybackFlow.sources().prepareBackups(mVodResolver.backups(), getKey(), getFlag(), mPage.flags(),
+                    getCurrentSwitchEpisode(), mBinding.name.getText().toString(), canAutoSwitch(), mAutoSearchExhausted);
+        }
+        @Override public void cancelBackups() {
+            if (mVodResolver != null) mVodResolver.backups().cancel();
+            if (mPlaybackFlow != null) mPlaybackFlow.sources().cancelWarm();
+        }
+        @Override public void stablePlayback() {
+            mHealthTracker.onStable(mPlayers.getVideoHeight(), mPlayers.getPlayer());
+        }
         @Override public boolean mayRecover() { return isCurrentPlayer() && !isBackground(); }
         @Override public int playerType() { return mPlayers.getPlayer(); }
         @Override public boolean allowPlayerSwitch() { return !mPlayers.hasDrm(); }
@@ -453,6 +473,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             return mPlaybackNavigation.nextFlag(episode);
         }
         @Override public void recoverSource() {
+            if (mPlaybackFlow.sources().promoteWarm()) return;
             resumeSourceSearch();
             if (isSourceSwitching()) {
                 if (mSourceCandidates.hasItems()) mPlaybackFlow.sources().recover();
@@ -527,6 +548,14 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void renderDetail(Vod item) {
         mLineRecovery.reset();
         mPage.detail(item, getKey());
+        if (!isSourceSwitching() && canAutoSwitch() && !mSiteSearch.hasPending()) {
+            List<Vod> alternatives = VodAggregationService.alternatives(getKey(), getId(), item);
+            if (!alternatives.isEmpty()) {
+                mSourceCandidates.setKeyword(item.getVodName());
+                mSourceCandidates.add(alternatives);
+                syncQuickItems();
+            }
+        }
         String token = mDetail.token();
         mBinding.progressLayout.showContent();
         mBinding.video.setTag(item.getVodPic(getPic()));
@@ -805,7 +834,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private int getPlayer() {
-        return mPage.history() != null && mPage.history().getPlayer() != -1 ? mPage.history().getPlayer() : Setting.getPlayer();
+        return mPage.history() != null && mPage.history().getPlayer() != -1 ? mPage.history().getPlayer()
+                : com.fongmi.android.tv.player.SourceHealthRegistry.get().preferredPlayer(getKey(), Setting.getPlayer());
     }
 
     private int getScale() {
@@ -2303,6 +2333,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                 mPlaybackState.onReady();
                 break;
             case PAUSED:
+                mHealthTracker.onPaused();
                 showPausedState();
                 break;
             case ENDED:

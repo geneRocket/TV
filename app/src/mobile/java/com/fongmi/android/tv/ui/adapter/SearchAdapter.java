@@ -63,9 +63,14 @@ public class SearchAdapter extends RecyclerView.Adapter<BaseVodHolder> {
         clear().addAll(items);
     }
 
-    public void addAll(List<Vod> items) {
+    public void addAll(List<Vod> items) { add(items, false); }
+
+    public void addGrouped(List<Vod> items) { add(items, true); }
+
+    private void add(List<Vod> items, boolean grouped) {
         if (items == null || items.isEmpty()) return;
-        List<Vod> newItems = SearchSorter.merge(mItems, items, keyword);
+        List<Vod> merged = SearchSorter.merge(mItems, items, keyword);
+        List<Vod> newItems = grouped ? com.fongmi.android.tv.player.vod.VodAggregationService.collapse(merged) : merged;
         DiffUtil.DiffResult result = DiffUtil.calculateDiff(new DiffUtil.Callback() {
             @Override
             public int getOldListSize() {

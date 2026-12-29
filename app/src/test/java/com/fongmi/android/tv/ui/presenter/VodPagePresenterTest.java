@@ -78,6 +78,19 @@ public class VodPagePresenterTest {
         assertEquals(0,f.page.history().getPosition());
     }
 
+    @Test public void newFilmUsesHighestRankedLineThatIncludesTheRequestedEpisode() {
+        VodEpisodeSelection selection = new VodEpisodeSelection();
+        com.fongmi.android.tv.player.SourceHealthRegistry health = new com.fongmi.android.tv.player.SourceHealthRegistry();
+        health.recordFlagSuccess("site", "second", 100);
+        selection.detail(detail(), "site", health);
+        History history = new History();
+        history.setVodFlag("first");
+        history.setVodRemarks("episode 1");
+        selection.preferRankedLine(history);
+        assertEquals("second", history.getVodFlag());
+        assertEquals("url-b1", history.getEpisodeUrl());
+    }
+
     private static Vod detail() {
         Vod vod=new Vod(); vod.setVodName("movie");
         Flag empty=Flag.create("empty"), first=Flag.create("first"), second=Flag.create("second");

@@ -17,6 +17,7 @@ import java.util.function.Consumer;
 public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseable {
     public interface Port {
         boolean isCurrent();
+        default boolean offline() { return false; }
         default boolean isEmpty() { return false; }
         float speed();
         boolean selectSubtitle(Sub subtitle);
@@ -51,6 +52,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
     private long endedGeneration = -1;
     private long markerGeneration = -1;
     private final VodPlaybackIntent intent = new VodPlaybackIntent();
+    private final PlaybackWatchdog watchdog = new PlaybackWatchdog();
     private final VodHistoryCommitGate historyGate = new VodHistoryCommitGate();
 
     public VodPlaybackFlow(VodPlaybackCoordinator coordinator, Port port) {
@@ -69,6 +71,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
             enqueue(() -> {
                 if (generation != coordinator.generation()) return;
                 state = value;
+                if (value.getPhase() != VodPlaybackPhase.READY && value.getPhase() != VodPlaybackPhase.BUFFERING) watchdog.reset();
                 if (recovery != null) recovery.onPhase(value.getPhase());
                 if (value.getPhase() == VodPlaybackPhase.READY) {
                     sourceSwitch.clear();
@@ -99,6 +102,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
     public void installRecovery(VodRecoveryFlow.Port port, TaskScheduler scheduler) {
         if (recovery != null) throw new IllegalStateException("recovery already installed");
         recovery = new VodRecoveryFlow(coordinator, port, scheduler);
+        recovery.networkStatus(this.port::offline);
         recovery.onPhase(state.getPhase());
     }
 
@@ -111,7 +115,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
     public long requestGeneration() { return coordinator.generation(); }
     public boolean acceptsRequest(long generation) { return !closed && port.isCurrent() && generation == coordinator.generation(); }
     public VodPlaybackIntent intent() { return intent; }
-    public boolean canCommitHistory() { return historyGate.canCommit(coordinator.state()); }
+    public boolean canCommitHistory() { return !coordinator.awaitingResume() && historyGate.canCommit(coordinator.state()); }
     public void resetHistoryGate() { historyGate.reset(); }
     public void setLoop(boolean loop) { this.loop = loop; }
     public void setHandoff(Runnable handoff) { this.handoff = handoff == null ? () -> {} : handoff; }
@@ -133,6 +137,20 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
         if (current.getEpisode() == null) return;
         coordinator.preserveControls(!coordinator.wantsPlayback(), port.speed());
         coordinator.preservePosition(current.getEpisode().getIdentity(), position);
+    }
+
+    void monitor(VodPlaybackCheckpoint snapshot) {
+        if (closed || recovery == null || !port.isCurrent() || !coordinator.monitoringAllowed()
+                || coordinator.state().getEpisode() != snapshot.getEpisode()) {
+            watchdog.reset();
+            return;
+        }
+        PlaybackWatchdog.Action action = watchdog.sample(java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()),
+                snapshot, coordinator.state().getPhase() == VodPlaybackPhase.BUFFERING);
+        if (action == PlaybackWatchdog.Action.RECOVER) {
+            if (recovery.mayRecover()) coordinator.stalled();
+            else watchdog.reset();
+        } else recovery.onSample(action);
     }
 
     public void onPosition(long position, long duration, long opening, long ending) {
@@ -165,7 +183,10 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
     public void playEpisode(int index, StartPolicy policy) {
         enqueueOwned(() -> {
             StartPolicy normalized = coordinator.normalizeStartPolicy(index, policy);
-            if (normalized != StartPolicy.KEEP_CURRENT_POSITION) port.clearForNewEpisode();
+            if (normalized != StartPolicy.KEEP_CURRENT_POSITION) {
+                if (recovery != null) recovery.reset();
+                port.clearForNewEpisode();
+            }
             coordinator.play(index, normalized);
         });
     }
@@ -290,6 +311,8 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
             case PLAY: coordinator.play(); break;
             case PAUSE: coordinator.pause(); break;
             case SEEK:
+                watchdog.reset();
+                if (recovery != null) recovery.onSample(PlaybackWatchdog.Action.RESUMED);
                 port.seekPresentation(input.getPosition());
                 coordinator.seekByUser(input.getPosition());
                 break;

@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.player.vod;
 
-import android.text.TextUtils;
+import com.fongmi.android.tv.bean.Flag;
+import com.fongmi.android.tv.player.resolver.VodBackupResolver;
 
 import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.Result;
@@ -39,6 +40,7 @@ public final class VodSourceSearch implements AutoCloseable {
         void startSourceLoading();
         void openDetail(Vod vod);
         int candidateCount();
+        default List<Vod> candidates() { return java.util.Collections.emptyList(); }
         void selectNextCandidate();
         void cancelSearch();
         void clearCandidates();
@@ -59,6 +61,7 @@ public final class VodSourceSearch implements AutoCloseable {
     private final Executor callbackDelivery;
     private final Supplier<List<Site>> sites;
     private boolean closed;
+    private java.util.function.Consumer<Vod> standby;
     private long generation;
 
     public VodSourceSearch(Port port) {
@@ -92,6 +95,11 @@ public final class VodSourceSearch implements AutoCloseable {
         }
         if (accepted.isEmpty()) return;
         port.mergeCandidates(accepted, result.getRequestToken());
+        if (standby != null) {
+            accepted.sort(SearchSorter.comparator(keyword, ""));
+            standby.accept(accepted.get(0));
+            return;
+        }
         port.cancelEmptyFallback();
         selectReady(false);
     }
@@ -107,15 +115,62 @@ public final class VodSourceSearch implements AutoCloseable {
         port.openDetail(item);
     }
 
+    public void prepareBackups(VodBackupResolver backups, String site, Flag current, List<Flag> flags,
+                               String episode, String title, boolean allowOtherSites, boolean exhausted) {
+        if (closed || current == null || episode == null || episode.isEmpty()) return;
+        Vod candidate = null;
+        if (allowOtherSites && !port.switching()) {
+            String expected = SearchSorter.matchTitle(title, port.sourceYear());
+            for (Vod item : port.candidates()) {
+                if (item.getSite() == null || !item.getSite().isChangeable() || port.isBrokenSource(port.sourceKey(item))) continue;
+                if (!SearchSorter.matchesDetailFallback(expected, item.getVodName(), item.getVodYear())) continue;
+                if (candidate == null || SearchSorter.compare(item, candidate, title, "") < 0) candidate = item;
+            }
+            if (candidate == null && !exhausted) {
+                warm(title, item -> backups.prepare(site, current, flags, episode, item));
+            }
+        }
+        backups.prepare(site, current, flags, episode, candidate);
+    }
+
+    /** Discover alternatives without letting arrival of a result replace a playing video. */
+    public void warm(String keyword, java.util.function.Consumer<Vod> prepare) {
+        if (closed || standby != null || port.switching() || port.loading() || port.hasPending()
+                || port.candidateCount() != 0 || keyword == null || keyword.trim().isEmpty()) return;
+        start(keyword, true, prepare);
+    }
+
+    public void cancelWarm() {
+        if (standby != null) {
+            port.flushCandidates();
+            finish();
+        }
+    }
+
+    public boolean promoteWarm() {
+        if (standby == null) return false;
+        standby = null;
+        port.flushCandidates();
+        if (port.candidateCount() > 0) port.selectNextCandidate();
+        else if (!port.hasPending()) selectReady(true);
+        return true;
+    }
+
     public void recover() {
         if (closed) return;
+        if (promoteWarm()) return;
         if (port.candidateCount() == 0) start(port.sourceSwitchKeyword(), true);
         else port.selectNextCandidate();
     }
 
     public void start(String keyword, boolean automatic) {
+        start(keyword, automatic, null);
+    }
+
+    private void start(String keyword, boolean automatic, java.util.function.Consumer<Vod> prepare) {
         if (closed) return;
         stop();
+        standby = prepare;
         String query = SearchRecords.trimKeyword(keyword);
         port.setSearchKeyword(query);
         List<Site> sites = new ArrayList<>();
@@ -134,6 +189,7 @@ public final class VodSourceSearch implements AutoCloseable {
     public void settled() { if (!closed) selectReady(true); }
 
     private void selectReady(boolean settled) {
+        if (standby != null) return;
         if (settled && !port.loading() && !port.hasPending()) port.flushCandidates();
         switch (VodSourcePolicy.decide(settled, port.loading(), port.hasPending(), port.shouldSelectFirst(),
                 port.automatic(), port.switching(), port.candidateCount(), port.earlyThresholdReached())) {
@@ -164,6 +220,7 @@ public final class VodSourceSearch implements AutoCloseable {
 
     /** Stops result delivery while retaining discovered sources for later recovery. */
     public void finish() {
+        standby = null;
         generation++;
         port.cancelSearch();
     }

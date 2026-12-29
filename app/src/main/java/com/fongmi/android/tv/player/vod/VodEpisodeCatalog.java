@@ -21,7 +21,8 @@ public final class VodEpisodeCatalog {
         coordinator.setEpisodes(episodes(site, flag, items));
         String identity = history == null ? "" : VodEpisode.resumeIdentity(site, history.getVodFlag(), history.getVodRemarks());
         coordinator.setResumePosition(identity, history == null ? 0
-                : VodHistoryPolicy.resumePosition(history.getPosition(), history.getDuration(), history.getEnding()));
+                : VodHistoryPolicy.resumePosition(history.getPosition(), history.getDuration(), history.getEnding()),
+                history == null ? 0 : history.getDuration());
         // The series marker may exceed the next episode. VodHistorySession applies
         // it only once the actual timeline is available, including after a replay.
         coordinator.setOpening(0);

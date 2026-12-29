@@ -91,9 +91,16 @@ public class SpiderRepository {
     }
 
     public Result detailContent(String key, String id) throws Exception {
-        Site site = VodConfig.get().getSite(key);
+        return detailContent(VodConfig.get().getSite(key), key, id, true);
+    }
+
+    public Result standbyDetail(Site site, String id) throws Exception {
+        return detailContent(site, site.getKey(), id, false);
+    }
+
+    private Result detailContent(Site site, String key, String id, boolean selected) throws Exception {
         if (site.getType() == 3) {
-            Spider spider = site.recent().spider();
+            Spider spider = (selected ? site.recent() : site).spider();
             String detailContent = spider.detailContent(java.util.Collections.singletonList(id));
             SpiderDebug.log(detailContent);
             return prepareDetailResult(Result.fromJson(detailContent));
@@ -134,16 +141,9 @@ public class SpiderRepository {
 
     private Result playerContent(String key, String flag, String id, boolean download) throws Exception {
         Site site = VodConfig.get().getSite(key);
-        if (site.getType() == 3) {
-            Spider spider = site.recent().spider();
-            String playerContent = spider.playerContent(flag, id, VodConfig.get().getFlags());
-            return preparePlayerResult(key, flag, site, playerContent, download);
-        } else if (site.getType() == 4) {
-            ArrayMap<String, String> params = new ArrayMap<>();
-            params.put("play", id);
-            params.put("flag", flag);
-            String playerContent = call(site, params);
-            return preparePlayerResult(key, flag, site, playerContent, download);
+        if (site.getType() == 3 || site.getType() == 4) {
+            if (site.getType() == 3) site.recent();
+            return preparePlayerResult(key, flag, site, requestPlayer(site, flag, id), download);
         } else if (site.isEmpty() && "push_agent".equals(key)) {
             Result result = new Result();
             result.setParse(0);
@@ -172,6 +172,23 @@ public class SpiderRepository {
             SpiderDebug.log(result.toString());
             return result;
         }
+    }
+
+    private String requestPlayer(Site site, String flag, String id) throws Exception {
+        if (site.getType() == 3) return site.spider().playerContent(flag, id, VodConfig.get().getFlags());
+        ArrayMap<String, String> params = new ArrayMap<>();
+        params.put("play", id);
+        params.put("flag", flag);
+        return call(site, params);
+    }
+
+    /** Fetch spider output only. Source.fetch owns global playback services and must wait for selection. */
+    public java.util.concurrent.Callable<Result> standbyPlayer(Site site, String flag, String id) throws Exception {
+        if (site.getType() != 3 && site.getType() != 4) return null;
+        String content = requestPlayer(site, flag, id);
+        Result result = Result.fromJson(content);
+        if (result.hasErrorMsg() || result.isRequestFailed() || result.getUrl().v().isEmpty()) return null;
+        return () -> preparePlayerResult(site.getKey(), flag, site.getType() == 3 ? site.recent() : site, content, false);
     }
 
     private Result preparePlayerResult(String key, String flag, Site site, String content, boolean download) throws Exception {

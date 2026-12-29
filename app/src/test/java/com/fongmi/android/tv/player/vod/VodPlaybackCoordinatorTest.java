@@ -501,6 +501,29 @@ public class VodPlaybackCoordinatorTest {
     }
 
     @Test
+    public void zeroReadyAfterSourceSwitchCannotOverwriteProgressAndStallRejectsLateReady() {
+        ManualResolver resolver = new ManualResolver();
+        FakeEngine engine = new FakeEngine();
+        VodPlaybackCoordinator coordinator = coordinator(resolver, engine);
+        coordinator.play(0, StartPolicy.FRESH);
+        resolver.resolve(resolver.lastRequestId);
+        engine.emit(EngineEvent.state(engine.request.getSessionId(), EnginePhase.READY, 321000, 900000));
+        coordinator.stop();
+        coordinator.setEpisodes(Collections.singletonList(new VodEpisode("second", "site2", "flag2", "1", "url2")));
+        coordinator.play(0, StartPolicy.KEEP_CURRENT_POSITION);
+        resolver.resolve(resolver.lastRequestId);
+        long session = engine.request.getSessionId();
+        engine.emit(EngineEvent.state(session, EnginePhase.READY, 0, 900000));
+        assertTrue(coordinator.awaitingResume());
+        assertFalse(coordinator.confirmResume(900000));
+        assertEquals(321000, coordinator.currentPosition());
+        coordinator.stalled();
+        engine.emit(EngineEvent.state(session, EnginePhase.READY, 1000, 900000));
+        assertEquals(VodPlaybackPhase.ERROR, coordinator.state().getPhase());
+        assertEquals(321000, coordinator.currentPosition());
+    }
+
+    @Test
     public void resumePositionIsDeliveredToEngineRequest() {
         ManualResolver resolver = new ManualResolver();
         FakeEngine engine = new FakeEngine();

@@ -20,6 +20,9 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
     private final Predicate<Result> useParse;
     private final PlaybackGateway gateway;
     private final ExecutorService executor;
+    private final VodBackupResolver backups = new VodBackupResolver();
+    public VodBackupResolver backups() { return backups; }
+
     private final PlaybackSourceResolver sourceResolver = new PlaybackSourceResolver();
     private final Set<Task> tasks = new LinkedHashSet<>();
     private volatile Task activeMediaTask;
@@ -46,7 +49,10 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         try {
             Future<?> future = executor.submit(() -> {
                 try {
-                    Result result = task.calls.call(() -> gateway.resolve(request.getSiteKey(), request.getFlag(), request.getEpisodeUrl()));
+                    Result result = task.calls.call(() -> {
+                        java.util.concurrent.Callable<Result> standby = backups.take(request);
+                        return standby != null ? standby.call() : gateway.resolve(request.getSiteKey(), request.getFlag(), request.getEpisodeUrl());
+                    });
                     dispatcher.accept(() -> resolveMedia(task, result, callback));
                 } catch (Throwable error) {
                     dispatchFailure(task, callback, error);
@@ -168,6 +174,7 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         if (closed) return;
         closed = true;
         for (Task task : new LinkedHashSet<>(tasks)) cancel(task);
+        backups.close();
         sourceResolver.close();
         executor.shutdownNow();
     }

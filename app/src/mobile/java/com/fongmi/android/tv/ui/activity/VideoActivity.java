@@ -101,6 +101,7 @@ import com.fongmi.android.tv.player.vod.SourceSwitchCarryOver;
 import com.fongmi.android.tv.player.vod.VodEpisodeCatalog;
 import com.fongmi.android.tv.player.vod.VodLineRecovery;
 import com.fongmi.android.tv.player.vod.VodSourceMatcher;
+import com.fongmi.android.tv.player.vod.VodAggregationService;
 import com.fongmi.android.tv.player.vod.VodPlaybackCoordinator;
 import com.fongmi.android.tv.player.vod.VodPlaybackPhase;
 import com.fongmi.android.tv.player.vod.VodPlaybackState;
@@ -375,7 +376,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void cancelPendingRequest() { mPage.cancelRequest(); }
         @Override public void scheduleSourceTimeout() { scheduleSourceSwitchTimeout(); }
         @Override public void requestDetail(String token) {
-            mViewModel.detailContent(getKey(), getId(), token); mPage.prefetchHistory();
+            mPage.prefetchHistory();
+            requestPlaybackDetail(token);
         }
         @Override public boolean accepts(Result result) { return !isFinishing() && !isDestroyed(); }
         @Override public void clearSourceTimeout() { clearSourceSwitchTimeout(); mBinding.swipeLayout.setRefreshing(false); }
@@ -418,7 +420,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     }
 
     private int getPlayer() {
-        return mPage.history() != null && mPage.history().getPlayer() != -1 ? mPage.history().getPlayer() : Setting.getPlayer();
+        return mPage.history() != null && mPage.history().getPlayer() != -1 ? mPage.history().getPlayer()
+                : com.fongmi.android.tv.player.SourceHealthRegistry.get().preferredPlayer(getKey(), Setting.getPlayer());
     }
 
     private int getScale() {
@@ -683,7 +686,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void renderPlayback(VodPlaybackState state) {
         renderEpisodeSelection(state);
         updateRecommendationReadiness();
-        if (state.getPhase() == VodPlaybackPhase.READY && state.getEpisode() != null
+        if (canCommitCurrentHistory() && state.getPhase() == VodPlaybackPhase.READY && state.getEpisode() != null
                 && mPage.history() != null && getFlag() != null && getEpisode() != null) {
             updateHistory(getEpisode());
             mPage.history().setPosition(state.getPosition());
@@ -855,6 +858,14 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
     private void setDetail(Vod item) {
         mLineRecovery.reset();
         mPage.detail(item, getKey());
+        if (!isSourceSwitching() && canAutoSwitch() && !mSiteSearch.hasPending()) {
+            List<Vod> alternatives = VodAggregationService.alternatives(getKey(), getId(), item);
+            if (!alternatives.isEmpty()) {
+                mSourceKeyword = item.getVodName();
+                mQuickAdapter.addAllSorted(alternatives, SearchSorter.comparator(mSourceKeyword, ""));
+                mBinding.quick.setVisibility(View.VISIBLE);
+            }
+        }
         mBinding.progressLayout.showContent();
         if (isFromDownload()) item.setVodName("");
         if (isFromDownload()) item.setVodPic("");
@@ -1108,6 +1119,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     @Override
     public void onItemClick(Episode item) {
+        takePlaybackControl();
         mAutoSearchExhausted = false;
         selectAndPlayEpisode(item);
     }
@@ -1848,6 +1860,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             case STOPPED:
                 break;
             case PAUSED:
+                mHealthTracker.onPaused();
                 hideProgress();
                 getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 checkPlayImg(false);
@@ -1925,7 +1938,25 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         mPlaybackFlow.onError(event);
     }
 
+    private void requestPlaybackDetail(String token) {
+        Result cached = isSourceLoading() ? mVodResolver.backups().takeDetail(getKey(), getId(), token) : null;
+        if (cached == null) mViewModel.detailContent(getKey(), getId(), token);
+        else App.post(() -> mDetail.accept(cached));
+    }
+
     private final class RecoveryPort implements VodRecoveryFlow.Port {
+        @Override public void prepareBackups() {
+            if (mVodResolver == null) return;
+            mPlaybackFlow.sources().prepareBackups(mVodResolver.backups(), getKey(), getFlag(), mPage.flags(),
+                    getCurrentSwitchEpisode(), mBinding.name.getText().toString(), canAutoSwitch(), mAutoSearchExhausted);
+        }
+        @Override public void cancelBackups() {
+            if (mVodResolver != null) mVodResolver.backups().cancel();
+            if (mPlaybackFlow != null) mPlaybackFlow.sources().cancelWarm();
+        }
+        @Override public void stablePlayback() {
+            mHealthTracker.onStable(mPlayers.getVideoHeight(), mPlayers.getPlayer());
+        }
         @Override public boolean mayRecover() { return isCurrentPlayer() && !isRedirect() && (isForeground() || Setting.isBackgroundOn()); }
         @Override public int playerType() { return mPlayers.getPlayer(); }
         @Override public boolean allowPlayerSwitch() { return !mPlayers.hasDrm(); }
@@ -1976,6 +2007,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             return nextFlag();
         }
         @Override public void recoverSource() {
+            if (mPlaybackFlow.sources().promoteWarm()) return;
             resumeSourceSearch();
             if (isSourceSwitching()) {
                 if (!mQuickAdapter.isEmpty()) checkSearch(true);
@@ -2075,6 +2107,11 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         @Override public void setManual() { mSiteSearch.setManual(); }
         @Override public void startSourceLoading() { mPlaybackFlow.sourceSwitch().startLoading(); }
         @Override public void openDetail(Vod vod) { getDetail(vod); }
+        @Override public List<Vod> candidates() {
+            List<Vod> items = new ArrayList<>();
+            for (int i = 0; i < mQuickAdapter.getItemCount(); i++) items.add(mQuickAdapter.get(i));
+            return items;
+        }
         @Override public int candidateCount() { return mQuickAdapter.getItemCount(); }
         @Override public void selectNextCandidate() { nextSite(); }
         @Override public void cancelSearch() { if (mSiteSearch != null) mSiteSearch.cancel(); }

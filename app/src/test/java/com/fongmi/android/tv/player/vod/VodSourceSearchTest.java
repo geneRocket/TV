@@ -117,6 +117,30 @@ public class VodSourceSearchTest {
         assertSame(freshItem, port.candidates.get(0));
     }
 
+    @Test public void speculativeSearchCannotSelectUntilPromoted() {
+        Port port = new Port();
+        VodSourceSearch search = new VodSourceSearch(port, Runnable::run, ArrayList::new);
+        search.warm("film", ignored -> fail());
+        Vod item = new Vod();
+        port.candidates.add(item);
+        port.completion.run();
+        assertNull(port.opened);
+        assertTrue(search.promoteWarm());
+        assertSame(item, port.opened);
+        assertFalse(search.promoteWarm());
+    }
+
+    @Test public void cancelledSpeculationIgnoresLateCompletion() {
+        Port port = new Port();
+        VodSourceSearch search = new VodSourceSearch(port, Runnable::run, ArrayList::new);
+        search.warm("film", ignored -> fail());
+        search.cancelWarm();
+        port.completion.run();
+        assertFalse(search.promoteWarm());
+        assertNull(port.opened);
+        assertEquals(0, port.exhausted);
+    }
+
     private static final class Port implements VodSourceSearch.Port {
         final List<Vod> candidates = new ArrayList<>();
         final java.util.Set<String> broken = new java.util.HashSet<>();

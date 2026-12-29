@@ -78,6 +78,7 @@ public final class VodPagePresenter implements AutoCloseable {
         }, timeout, loaded -> {
             if (!accepts(expected)) return;
             history = historyController.applyLoaded(history, loaded);
+            if (history != null && history.isNew()) selection.preferRankedLine(history);
             view.historyReady(history, detail);
         }, error -> repository.prepareDefault(requestedKey, requestedCid, detail, requestedSpeed, requestedMark), null);
     }

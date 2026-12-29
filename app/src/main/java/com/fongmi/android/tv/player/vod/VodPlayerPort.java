@@ -12,6 +12,20 @@ public abstract class VodPlayerPort implements VodPlaybackFlow.Port {
         this.players = players;
         this.adapter = adapter;
     }
+    @Override public boolean offline() {
+        String url = players.getUrl();
+        if (!url.isEmpty() && !url.startsWith("http://") && !url.startsWith("https://")) return false;
+        try {
+            android.net.ConnectivityManager manager = (android.net.ConnectivityManager)
+                    com.fongmi.android.tv.App.get().getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+            if (manager == null) return false;
+            android.net.NetworkInfo network = manager.getActiveNetworkInfo();
+            return network == null || !network.isConnectedOrConnecting();
+        } catch (SecurityException unavailable) {
+            return false;
+        }
+    }
+
     @Override public boolean isCurrent() { return players.isCurrent(); }
     @Override public boolean isEmpty() { return players.isEmpty(); }
     @Override public float speed() { return players.getSpeed(); }
