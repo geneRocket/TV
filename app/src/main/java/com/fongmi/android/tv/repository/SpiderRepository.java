@@ -221,6 +221,11 @@ public class SpiderRepository {
     }
 
     public Result searchContent(Site site, String keyword, boolean quick, String page, java.util.function.Consumer<Call> callTracker) throws Exception {
+        Result result = searchTitles(site, keyword, quick, page, callTracker);
+        return !quick && site.getType() <= 2 ? fetchPic(site, result) : result;
+    }
+
+    public Result searchTitles(Site site, String keyword, boolean quick, String page, java.util.function.Consumer<Call> callTracker) throws Exception {
         if (site.getType() == 3) {
             Spider spider = site.recent().spider();
             String searchContent = spider.searchContent(keyword, quick, page);
@@ -234,7 +239,7 @@ public class SpiderRepository {
             String searchContent = call(site, params, callTracker);
             SpiderDebug.log(site.getName() + "," + searchContent);
             Result result = Result.fromType(site.getType(), searchContent);
-            if (!quick) result = fetchPic(site, result, callTracker);
+            if (!quick && site.getType() <= 2) filterCategories(site, result);
             return attachSite(result, site);
         }
     }
@@ -313,35 +318,51 @@ public class SpiderRepository {
         return call(call, callTracker);
     }
 
-    private Result fetchPic(Site site, Result result) throws Exception {
-        return fetchPic(site, result, null);
-    }
-
-    private Result fetchPic(Site site, Result result, java.util.function.Consumer<Call> callTracker) throws Exception {
-        if (site.getType() > 2 || result.getList().isEmpty()) return result;
-        ArrayList<String> ids = new ArrayList<>();
+    private static void filterCategories(Site site, Result result) {
+        if (site.getCategories().isEmpty()) return;
         List<Vod> listed = new ArrayList<>();
         for (Vod item : result.getList()) {
-            if (!site.getCategories().isEmpty() && !site.getCategories().contains(item.getTypeName())) continue;
-            listed.add(item);
-            if (item.getVodPic().isEmpty() && !item.getVodId().isEmpty()) ids.add(item.getVodId());
+            if (site.getCategories().contains(item.getTypeName())) listed.add(item);
         }
         result.setList(listed);
-        if (ids.isEmpty()) return result;
+    }
+
+    public static List<String> missingPictures(List<Vod> items) {
+        List<String> ids = new ArrayList<>();
+        for (Vod item : items) {
+            if (item.getVodPic().isEmpty() && !item.getVodId().isEmpty()) ids.add(item.getVodId());
+        }
+        return ids;
+    }
+
+    public List<Vod> pictures(Site site, List<String> ids) throws IOException {
         ArrayMap<String, String> params = new ArrayMap<>();
         params.put("ac", site.getType() == 0 ? "videolist" : "detail");
         params.put("ids", TextUtils.join(",", ids));
-        Call pictures = OkHttp.newCall(site.getApi(), site.getHeaders(), params);
+        Call request = OkHttp.newCall(site.getApi(), site.getHeaders(), params);
+        return Result.fromType(site.getType(), call(request)).getList();
+    }
+
+    private Result fetchPic(Site site, Result result) throws Exception {
+        if (site.getType() > 2 || result.getList().isEmpty()) return result;
+        filterCategories(site, result);
+        List<String> ids = missingPictures(result.getList());
+        if (ids.isEmpty()) return result;
         try {
-            applyPictures(result, listed, Result.fromType(site.getType(), call(pictures, callTracker)).getList());
+            applyPictures(result, result.getList(), pictures(site, ids));
         } catch (IOException error) {
-            // Posters are optional. Preserve the filtered titles unless the request was canceled.
-            if (pictures.isCanceled() || Thread.currentThread().isInterrupted()) throw error;
+            com.github.catvod.net.HttpCallScope.throwIfCancelled();
         }
         return result;
     }
 
     static void applyPictures(Result result, List<Vod> listed, List<Vod> details) {
+        mergePictures(listed, details);
+        result.setList(listed);
+    }
+
+    public static java.util.Set<Vod> mergePictures(List<Vod> listed, List<Vod> details) {
+        java.util.Set<Vod> changed = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         HashMap<String, String> pictures = new HashMap<>();
         for (Vod item : details) {
             if (!item.getVodId().isEmpty() && !item.getVodPic().isEmpty()) {
@@ -350,8 +371,11 @@ public class SpiderRepository {
         }
         for (Vod item : listed) {
             String picture = pictures.get(item.getVodId());
-            if (picture != null && item.getVodPic().isEmpty()) item.setVodPic(picture);
+            if (picture != null && item.getVodPic().isEmpty()) {
+                item.setVodPic(picture);
+                changed.add(item);
+            }
         }
-        result.setList(listed);
+        return changed;
     }
 }

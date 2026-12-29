@@ -32,6 +32,7 @@ import com.fongmi.android.tv.databinding.ActivityCollectBinding;
 import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.impl.SiteCallback;
 import com.fongmi.android.tv.model.SearchRequestToken;
+import com.fongmi.android.tv.model.SearchPosters;
 import com.fongmi.android.tv.model.SiteSearchSession;
 import com.fongmi.android.tv.model.SiteViewModel;
 import com.fongmi.android.tv.ui.adapter.CollectAdapter;
@@ -80,6 +81,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     private WordAdapter mWordAdapter;
     private CustomScroller mScroller;
     private SiteViewModel mViewModel;
+    private final SearchPosters mPosters = new SearchPosters();
     private PauseExecutor mExecutor;
     private List<Site> mSites;
     private String mSearchToken;
@@ -227,6 +229,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
             activated.getList().addAll(added);
             mCollectAdapter.add(added);
             mSearchAdapter.addAll(added);
+            mPosters.load(added, mSearchAdapter::refreshPosters);
         });
     }
 
@@ -340,10 +343,10 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
             List<Vod> items = PaginationState.newItems(Collections.emptyList(), result.getList(), SearchSorter::key);
             if (items.isEmpty()) continue;
             if (allSelected) allItems.addAll(items);
-            Collect collect = Collect.create(items);
-            collect.setPageCount(result.getPageCount());
+            Collect collect = Collect.create(items, result.getPageCount());
             mCollectAdapter.add(collect);
             mCollectAdapter.add(items);
+            mPosters.load(items, mSearchAdapter::refreshPosters);
         }
         if (allSelected && !allItems.isEmpty()) mSearchAdapter.addGrouped(allItems);
         if (mSearchAdapter.getItemCount() > 0) mBinding.result.showContent();
@@ -472,6 +475,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     }
 
     private void stopSearch() {
+        mPosters.cancel();
         cancelPageSearch();
         releaseSearch(true);
         mPendingResults.clear();

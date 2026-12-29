@@ -330,8 +330,9 @@ public class Site implements Parcelable {
     }
 
     public Site sync(Map<String, Site> cache) {
-        String rawKey = com.fongmi.android.tv.api.config.VodConfig.rawSiteKey(getKey());
-        Site item = cache.get(rawKey);
+        Site item = cache.get(getKey());
+        // Read legacy preferences only when this subscription has no explicit override.
+        if (item == null) item = cache.get(com.fongmi.android.tv.api.config.VodConfig.rawSiteKey(getKey()));
         if (item == null) return this;
         if (getChangeable() != 0) setChangeable(Math.max(1, item.getChangeable()));
         if (getSearchable() != 0) setSearchable(Math.max(1, item.getSearchable()));
@@ -348,13 +349,14 @@ public class Site implements Parcelable {
     }
 
     public static Site find(String key) {
-        String rawKey = com.fongmi.android.tv.api.config.VodConfig.rawSiteKey(key);
-        return AppDatabase.get().getSiteDao().find(rawKey);
+        Site item = AppDatabase.get().getSiteDao().find(key);
+        if (item != null || !com.fongmi.android.tv.api.config.VodConfig.isScopedSiteKey(key)) return item;
+        return AppDatabase.get().getSiteDao().find(com.fongmi.android.tv.api.config.VodConfig.rawSiteKey(key));
     }
 
     public void save() {
         Site item = new Site();
-        item.setKey(com.fongmi.android.tv.api.config.VodConfig.rawSiteKey(getKey()));
+        item.setKey(getKey());
         item.setSearchable(getSearchable());
         item.setChangeable(getChangeable());
         AppDatabase.get().getSiteDao().insertOrUpdate(item);

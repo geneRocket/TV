@@ -27,6 +27,22 @@ public class SpiderRepositoryTest {
         assertEquals("original.jpg", existing.getVodPic());
     }
 
+    @Test public void asynchronousPostersOnlyRefreshOriginalMissingItems() {
+        Vod first = vod("1", "");
+        Vod existing = vod("2", "existing");
+        Vod sameIdElsewhere = vod("1", "");
+        java.util.List<Vod> batch = Arrays.asList(first, existing, vod("", ""));
+        assertEquals(java.util.Collections.singletonList("1"), SpiderRepository.missingPictures(batch));
+        java.util.Set<Vod> changed = SpiderRepository.mergePictures(batch,
+                Arrays.asList(vod("1", "poster"), vod("2", "other")));
+        assertEquals(1, changed.size());
+        assertTrue(changed.contains(first));
+        assertFalse(changed.contains(sameIdElsewhere));
+        assertEquals("poster", first.getVodPic());
+        assertEquals("existing", existing.getVodPic());
+        assertEquals("", sameIdElsewhere.getVodPic());
+    }
+
     private static Vod vod(String id, String picture) {
         Vod vod = new Vod();
         vod.setVodId(id);

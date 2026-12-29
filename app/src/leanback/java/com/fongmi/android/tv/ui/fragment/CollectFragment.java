@@ -114,6 +114,7 @@ public class CollectFragment extends BaseFragment implements CustomScroller.Call
             collect.getList().addAll(items);
             addVideo(items);
             syncAllCollect(items);
+            if (getActivity() instanceof CollectActivity) ((CollectActivity) getActivity()).loadPosters(items);
         });
     }
 
@@ -142,6 +143,16 @@ public class CollectFragment extends BaseFragment implements CustomScroller.Call
 
     public void addVideo(List<Vod> items) {
         addRows(items);
+    }
+
+    public void refreshPosters(java.util.Set<Vod> changed) {
+        if (!isViewReady() || mAdapter == null) return;
+        for (int i = 0; i < mAdapter.size(); i++) {
+            ArrayObjectAdapter row = (ArrayObjectAdapter) ((ListRow) mAdapter.get(i)).getAdapter();
+            for (int j = 0; j < row.size(); j++) {
+                if (changed.contains(row.get(j))) row.notifyArrayItemRangeChanged(j, 1);
+            }
+        }
     }
 
     public void appendRows(List<Vod> items) {

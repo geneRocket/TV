@@ -31,6 +31,7 @@ import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.player.vod.VodAggregationService;
 import com.fongmi.android.tv.databinding.ActivityCollectBinding;
 import com.fongmi.android.tv.model.SearchRequestToken;
+import com.fongmi.android.tv.model.SearchPosters;
 import com.fongmi.android.tv.utils.SearchRecords;
 import com.fongmi.android.tv.model.SiteSearchSession;
 import com.fongmi.android.tv.model.SiteViewModel;
@@ -64,11 +65,12 @@ public class CollectActivity extends BaseActivity {
     private ArrayObjectAdapter mAdapter;
     private PageAdapter mPageAdapter;
     private SiteViewModel mViewModel;
+    private final SearchPosters mPosters = new SearchPosters();
     private PauseExecutor mExecutor;
     private List<Site> mSites;
     private final Set<String> mCollectKeys = new HashSet<>();
     private final Map<String, Collect> mCollectMap = new LinkedHashMap<>();
-    private final List<List<Vod>> mPendingResults = new ArrayList<>();
+    private final List<Result> mPendingResults = new ArrayList<>();
     private final Set<Future<?>> mSearchTasks = new HashSet<>();
     private View mOldView;
     private String mSearchToken;
@@ -78,7 +80,7 @@ public class CollectActivity extends BaseActivity {
     private boolean mSearchFinished;
     private final Runnable mSearchTimeout = () -> finishSearch(mSearchToken, true);
     private final Observer<Result> mSearchObserver = result -> {
-        if (!isFinishing() && !isDestroyed() && isCurrentSearchResult(result)) enqueueResult(result.getList());
+        if (!isFinishing() && !isDestroyed() && isCurrentSearchResult(result)) enqueueResult(result);
     };
     private static final int ALL_LIMIT = 50;
     private final Runnable mFlushResults = this::flushResults;
@@ -204,18 +206,18 @@ public class CollectActivity extends BaseActivity {
         scheduleSearchTimeout();
     }
 
-    private void addCollect(List<Vod> items) {
+    private void addCollect(List<Vod> items, int pageCount) {
         if (items.isEmpty()) return;
-        Collect collect = Collect.create(items);
+        Collect collect = Collect.create(items, pageCount);
         if (!mCollectKeys.add(collect.getSite().getKey())) return;
         mCollectMap.put(collect.getSite().getKey(), collect);
         mAdapter.add(collect);
         mPagerDirty = true;
     }
 
-    private void enqueueResult(List<Vod> items) {
-        if (items == null || items.isEmpty()) return;
-        mPendingResults.add(items);
+    private void enqueueResult(Result result) {
+        if (result.getList().isEmpty()) return;
+        mPendingResults.add(result);
         scheduleSearchTimeout();
         if (!mResumed || mFlushScheduled) return;
         mFlushScheduled = true;
@@ -225,13 +227,15 @@ public class CollectActivity extends BaseActivity {
     private void flushResults() {
         mFlushScheduled = false;
         if (!mResumed || isFinishing() || isDestroyed() || mPendingResults.isEmpty()) return;
-        List<List<Vod>> batches = new ArrayList<>(mPendingResults);
+        List<Result> batches = new ArrayList<>(mPendingResults);
         mPendingResults.clear();
         List<Vod> allAdded = new ArrayList<>();
         Map<String, List<Vod>> siteAdded = new LinkedHashMap<>();
         String allKey = Collect.all().getSite().getKey();
-        for (List<Vod> items : batches) {
-            for (Vod item : items) {
+        Map<String, Integer> pageCounts = new HashMap<>();
+        for (Result batch : batches) {
+            pageCounts.put(batch.getKey(), batch.getPageCount());
+            for (Vod item : batch.getList()) {
                 if (item == null || TextUtils.isEmpty(item.getSiteKey()) || allKey.equals(item.getSiteKey())) continue;
                 siteAdded.computeIfAbsent(item.getSiteKey(), k -> new ArrayList<>()).add(item);
             }
@@ -244,8 +248,9 @@ public class CollectActivity extends BaseActivity {
             entry.setValue(items);
             if (items.isEmpty()) continue;
             allAdded.addAll(items);
-            if (existing == null) addCollect(items);
+            if (existing == null) addCollect(items, pageCounts.getOrDefault(key, 0));
             else appendCollect(key, items);
+            loadPosters(items);
         }
         boolean allChanged = !allAdded.isEmpty() && appendCollect(allKey, allAdded);
         for (Fragment fragment : getSupportFragmentManager().getFragments()) {
@@ -359,7 +364,17 @@ public class CollectActivity extends BaseActivity {
         }
     }
 
+    public void loadPosters(List<Vod> items) {
+        mPosters.load(items, changed -> {
+            if (isFinishing() || isDestroyed()) return;
+            for (Fragment fragment : getSupportFragmentManager().getFragments()) {
+                if (fragment instanceof CollectFragment) ((CollectFragment) fragment).refreshPosters(changed);
+            }
+        });
+    }
+
     private void stop() {
+        mPosters.cancel();
         App.removeCallbacks(mSearchTimeout);
         App.removeCallbacks(mFlushResults);
         mPendingResults.clear();

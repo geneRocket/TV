@@ -146,7 +146,7 @@ public class SiteViewModel extends BaseSiteViewModel {
         String query = SearchRecords.trimKeyword(keyword);
         String requestToken = TextUtils.isEmpty(token) ? SearchRequestToken.next("page") : token;
         executeAsync(REQUEST_SEARCH_PAGE, Constant.TIMEOUT_VOD,
-                () -> SpiderRepository.get().searchContent(site, Trans.t2s(query), false, page,
+                () -> SpiderRepository.get().searchTitles(site, Trans.t2s(query), false, page,
                         call -> trackSearchCall(requestToken, call)), data -> {
             if (cancelledSearchTokens.contains(requestToken)) return;
             Result res = java.util.Objects.requireNonNullElseGet(data, Result::empty);
@@ -179,7 +179,7 @@ public class SiteViewModel extends BaseSiteViewModel {
         Result result;
         long start = System.nanoTime();
         try {
-            result = calls.call(() -> SpiderRepository.get().searchContent(site, query, quick, "1", call -> trackSearchCall(ownerToken, call)));
+            result = SiteSearchDeadline.run(calls, () -> SpiderRepository.get().searchTitles(site, query, quick, "1", call -> trackSearchCall(ownerToken, call)));
             long elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
             throwIfInterrupted();
             if (!ownsSearch(ownerToken, calls)) return;

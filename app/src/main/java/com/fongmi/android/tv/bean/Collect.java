@@ -23,8 +23,10 @@ public class Collect implements Parcelable {
         return item;
     }
 
-    public static Collect create(List<Vod> list) {
-        return new Collect(list.get(0).getSite(), list);
+    public static Collect create(List<Vod> list, int pageCount) {
+        Collect collect = new Collect(list.get(0).getSite(), list);
+        collect.setPageCount(pageCount);
+        return collect;
     }
 
     public Collect() {

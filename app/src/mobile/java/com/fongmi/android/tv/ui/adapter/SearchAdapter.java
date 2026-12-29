@@ -99,6 +99,12 @@ public class SearchAdapter extends RecyclerView.Adapter<BaseVodHolder> {
         result.dispatchUpdatesTo(this);
     }
 
+    public void refreshPosters(java.util.Set<Vod> changed) {
+        for (int i = 0; i < mItems.size(); i++) {
+            if (changed.contains(mItems.get(i))) notifyItemChanged(i);
+        }
+    }
+
     public SearchAdapter clear() {
         mItems.clear();
         notifyDataSetChanged();

@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.ui.fragment;
 
 import com.fongmi.android.tv.bean.Collect;
+import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.ui.custom.CustomScroller;
 
 import org.junit.Test;
@@ -13,6 +14,13 @@ public class CollectPaginationRestoreTest {
         restored.restore(collect.getPage(), true);
         restored.setEnable(collect.getPageCount());
         return restored;
+    }
+
+    @Test public void firstSearchPageHonorsServerPageCount() {
+        java.util.List<Vod> items = java.util.Collections.singletonList(new Vod());
+        assertTrue(restore(Collect.create(items, 1)).isDisable());
+        assertFalse(restore(Collect.create(items, 2)).isDisable());
+        assertFalse(restore(Collect.create(items, 0)).isDisable());
     }
 
     @Test public void emptyLastPageRemainsDisabledAfterViewRecreation() {
