@@ -59,6 +59,7 @@ public class VodConfig {
     private boolean loadLive = true;
     private boolean persistCache = true;
     private String depotUrlToDelete;
+    private Object loadIdentity = new Object();
     private final Map<Integer, JsonObject> loadedObjects = new HashMap<>();
     private List<Config> selectedConfigs = new ArrayList<>();
     private final VodConfigLoader documents = new VodConfigLoader();
@@ -301,7 +302,7 @@ public class VodConfig {
             }
         }
         ConfigLoadTask.check();
-        setLoadUrls(cache ? getConfigUrls(selectedConfigs) : urls);
+        setLoadUrls(cache || selectedConfigs.size() > 1 ? getConfigUrls(selectedConfigs) : urls);
         if (success > 0) {
             parseConfig(merged, callback);
         }
@@ -322,6 +323,14 @@ public class VodConfig {
                 item -> !item.isCache(), item -> ConfigLoadTask.background(() -> refreshDepotCache(item)),
                 this::fetchMissingConfig, () -> loadConfigResults(unique, false));
         try {
+            if (!editing && unique.size() > 1) {
+                List<VodConfigLoader.Result> batch = FirstUsable.load(ThreadPools.config(), unique, ConfigLoadTask.bind(this::loadConfigResult),
+                        result -> result.error == null && !Json.safeListElement(ConfigMerger.unwrap(result.object), "sites").isEmpty(),
+                        ConfigLoadTask::background, this::acceptLateConfig,
+                        error -> ThreadPools.log(error, "VOD config operation failed."));
+                batch.sort(java.util.Comparator.comparingInt(result -> unique.indexOf(result.config)));
+                return batch;
+            }
             return OrderedParallelMapper.map(ThreadPools.config(), unique, ConfigLoadTask.bind(item -> {
                 VodConfigLoader.Result cached = cache ? readCachedConfig(item) : null;
                 return cached == null ? loadConfigResult(item) : cached;
@@ -333,21 +342,23 @@ public class VodConfig {
     }
 
     private void fetchMissingConfig(Config item) {
-        ConfigLoadTask.background(() -> {
-            VodConfigLoader.Result result = loadConfigResult(item);
-            ConfigLoadTask.check();
-            if (result.error != null) {
-                ThreadPools.log(result.error, "Missing config fetch failed.");
-                return;
-            }
-            if (result.cacheable) cacheConfig(item, result.object);
-            ConfigLoadTask.continueLoad(() -> appendMissingConfig(result));
-        });
+        ConfigLoadTask.background(() -> acceptLateConfig(loadConfigResult(item)));
+    }
+
+    private void acceptLateConfig(VodConfigLoader.Result result) {
+        ConfigLoadTask.check();
+        if (result.error != null) {
+            ThreadPools.log(result.error, "Missing config fetch failed.");
+            return;
+        }
+        if (result.cacheable) cacheConfig(result.config, result.object);
+        ConfigLoadTask.continueLoad(() -> appendMissingConfig(result));
     }
 
     private synchronized VodConfig forkForAppend() {
         VodConfig copy = new VodConfig();
         copy.config = config.copy(); copy.home = home; copy.persistCache = false;
+        copy.loadIdentity = loadIdentity;
         copy.selectedConfigs = new ArrayList<>(selectedConfigs);
         for (Map.Entry<Integer, JsonObject> entry : loadedObjects.entrySet()) copy.loadedObjects.put(entry.getKey(), entry.getValue().deepCopy());
         copy.doh = new ArrayList<>(doh);
@@ -367,7 +378,11 @@ public class VodConfig {
     }
 
     private void appendMissingConfig(VodConfigLoader.Result result) {
-        ConfigLoadTask.commit(() -> get().forkForAppend().appendResult(result));
+        ConfigLoadTask.commit(() -> {
+            VodConfig active = get();
+            if (active.loadIdentity != loadIdentity) return;
+            active.forkForAppend().appendResult(result);
+        });
     }
 
     private synchronized void appendResult(VodConfigLoader.Result result) {

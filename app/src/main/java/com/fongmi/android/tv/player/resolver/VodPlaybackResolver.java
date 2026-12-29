@@ -20,6 +20,9 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
     private final Predicate<Result> useParse;
     private final PlaybackGateway gateway;
     private final ExecutorService executor;
+    private final QualitySelection quality = new QualitySelection();
+    public QualitySelection quality() { return quality; }
+
     private final VodBackupResolver backups = new VodBackupResolver();
     public VodBackupResolver backups() { return backups; }
 
@@ -46,12 +49,14 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         if (callback == null) throw new IllegalArgumentException("callback must not be null");
         Task task = new Task(request.getRequestId());
         register(task);
+        quality.begin(request);
         try {
             Future<?> future = executor.submit(() -> {
                 try {
                     Result result = task.calls.call(() -> {
-                        java.util.concurrent.Callable<Result> standby = backups.take(request);
-                        return standby != null ? standby.call() : gateway.resolve(request.getSiteKey(), request.getFlag(), request.getEpisodeUrl());
+                        Consumer<Result> select = value -> quality.apply(request, value.getUrl());
+                        com.fongmi.android.tv.repository.SpiderRepository.PreparedPlayer standby = backups.take(request);
+                        return standby != null ? standby.resolve(select) : gateway.resolve(request.getSiteKey(), request.getFlag(), request.getEpisodeUrl(), select);
                     });
                     dispatcher.accept(() -> resolveMedia(task, result, callback));
                 } catch (Throwable error) {

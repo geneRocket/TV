@@ -31,6 +31,7 @@ public final class VodRecoveryFlow implements AutoCloseable {
         boolean usesParse();
         boolean selectNextParse();
         void resetParse();
+        default boolean selectNextQuality() { return false; }
         boolean selectNextFlag();
         void recoverSource();
         boolean hasRecoveryWork();
@@ -176,8 +177,12 @@ public final class VodRecoveryFlow implements AutoCloseable {
             case RETRY: port.retry(); break;
             case TOGGLE_DECODE: port.toggleDecode(); break;
             case RELOAD_EXO: port.reloadExo(error); break;
-            case SWITCH_PLAYER: port.switchPlayer(error); break;
+            case SWITCH_PLAYER:
+                if (!error.isDecode() && port.selectNextQuality()) policy.reset();
+                else port.switchPlayer(error);
+                break;
             case ADVANCE:
+                if (port.selectNextQuality()) break;
                 port.stopWithError(error, true);
                 if (!advance()) {
                     port.cancelBackups();

@@ -13,7 +13,9 @@ import com.fongmi.android.tv.utils.SearchSorter;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.github.catvod.net.HttpCallScope;
 
-import java.util.concurrent.Callable;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -21,8 +23,10 @@ import java.util.concurrent.TimeUnit;
 /** Page-owned, one-shot standby results. Never attach a player or wait for a slow speculative call. */
 public final class VodBackupResolver implements AutoCloseable {
     private static final long TTL = TimeUnit.SECONDS.toNanos(30);
-    private final ExecutorService pool = ThreadPools.newFixed("vod-backup", 2);
-    private Slot line, other;
+    private final ExecutorService pool = ThreadPools.newFixed("vod-backup", 3);
+    private Slot line;
+    private final List<Slot> others = new ArrayList<>();
+    private final ArrayDeque<Slot> pending = new ArrayDeque<>();
 
     private static final class Slot {
         final HttpCallScope calls = new HttpCallScope();
@@ -30,9 +34,10 @@ public final class VodBackupResolver implements AutoCloseable {
         final Site site;
         final String id, episode;
         Future<?> task;
+        java.util.concurrent.Callable<Result> work;
         volatile Result detail;
         String flag, url;
-        volatile Callable<Result> player;
+        volatile SpiderRepository.PreparedPlayer player;
 
         Slot(Site site, String id, String episode) {
             this.episode = episode;
@@ -86,16 +91,21 @@ public final class VodBackupResolver implements AutoCloseable {
 
     public synchronized void prepareOther(Flag current, String name, Vod candidate) {
         if (pool.isShutdown() || candidate == null) return;
-        if (other != null && other.current() && other.episode.equals(name)
-                && (!other.task.isDone() || other.detail != null)) return;
-        if (other != null) other.cancel(pool);
+        pending.removeIf(slot -> !slot.episode.equals(name) || !slot.current());
+        others.removeIf(slot -> {
+            if (slot.episode.equals(name) && slot.current()) return false;
+            slot.cancel(pool);
+            return true;
+        });
+        for (Slot slot : others) if (matches(slot, candidate)) return;
+        for (Slot slot : pending) if (matches(slot, candidate)) return;
+        if (pending.size() >= 4) return;
         Slot slot = new Slot(candidate.getSite(), candidate.getVodId(), name);
-        other = slot;
         VodSourceSwitchState match = new VodSourceSwitchState();
         match.search(name, current);
         match.startLoading();
         String title = SearchSorter.matchTitle(candidate.getVodName(), candidate.getVodYear());
-        slot.task = pool.submit(() -> slot.calls.call(() -> {
+        slot.work = () -> {
             String site = slot.site.getKey();
             Result result = SpiderRepository.get().standbyDetail(slot.site, slot.id);
             if (result.getList().isEmpty()) return null;
@@ -105,16 +115,45 @@ public final class VodBackupResolver implements AutoCloseable {
             Flag flag = match.findTargetFlag(health.sortFlags(site, vod.getVodFlags()),
                     f -> health.isFlagCircuitOpen(site, f.getFlag()));
             if (flag == null || !slot.select(flag, name)) return null;
-            slot.detail = result;
             slot.resolve();
-            return null;
-        }));
+            return usable(slot.site, slot.flag, slot.player != null, health) ? result : null;
+        };
+        pending.add(slot);
+        fill();
     }
 
-    /** Search hits alone cannot shorten the buffering window. Require a matching, live detail slot. */
+    private void fill() {
+        while (others.size() < 2 && !pending.isEmpty()) {
+            Slot slot = pending.remove();
+            if (!slot.current()) continue;
+            others.add(slot);
+            slot.task = pool.submit(() -> {
+                Result detail = null;
+                try {
+                    detail = slot.calls.call(slot.work);
+                    return null;
+                } finally {
+                    synchronized (VodBackupResolver.this) {
+                        slot.work = null;
+                        slot.detail = detail;
+                        if (detail == null && others.remove(slot)) fill();
+                    }
+                }
+            });
+        }
+    }
+
     public synchronized boolean ready(String episode) {
-        if (other == null || other.detail == null || !other.episode.equals(episode) || !other.current()) return false;
-        return usable(other.site, other.flag, other.player != null, SourceHealthRegistry.get());
+        return ready(episode, null);
+    }
+
+    public synchronized boolean ready(String episode, Vod item) {
+        for (Slot slot : others) {
+            if (item != null && !matches(slot, item)) continue;
+            if (slot.detail != null && slot.episode.equals(episode) && slot.current()
+                    && usable(slot.site, slot.flag, slot.player != null, SourceHealthRegistry.get())) return true;
+        }
+        return false;
     }
 
     static boolean usable(Site site, String flag, boolean hasPlayerResult, SourceHealthRegistry health) {
@@ -124,28 +163,32 @@ public final class VodBackupResolver implements AutoCloseable {
         return hasPlayerResult || (site.getType() != 3 && site.getType() != 4);
     }
 
-    public synchronized boolean matches(Vod item) {
-        return other != null && other.site == item.getSite() && other.id.equals(item.getVodId());
+    private static boolean matches(Slot slot, Vod item) {
+        return slot.site == item.getSite() && slot.id.equals(item.getVodId());
     }
 
     public synchronized Result takeDetail(String site, String id, String token) {
-        if (other == null || other.detail == null || !other.current()
-                || !other.site.getKey().equals(site) || !other.id.equals(id)) return null;
-        Result result = other.detail;
-        other.detail = null;
-        if (other.site.getType() == 3) other.site.recent();
-        result.setKey(site);
-        result.setRequestId(id);
-        result.setRequestToken(token);
-        return result;
+        for (Slot slot : others) {
+            if (slot.detail == null || !slot.current() || !slot.site.getKey().equals(site) || !slot.id.equals(id)) continue;
+            Result result = slot.detail;
+            slot.detail = null;
+            if (slot.site.getType() == 3) slot.site.recent();
+            result.setKey(site);
+            result.setRequestId(id);
+            result.setRequestToken(token);
+            return result;
+        }
+        return null;
     }
 
-    synchronized Callable<Result> take(ResolveRequest request) {
-        for (Slot slot : new Slot[]{line, other}) {
+    synchronized SpiderRepository.PreparedPlayer take(ResolveRequest request) {
+        List<Slot> slots = new ArrayList<>(others);
+        if (line != null) slots.add(line);
+        for (Slot slot : slots) {
             if (slot == null || slot.player == null || !slot.current()) continue;
             if (!slot.site.getKey().equals(request.getSiteKey()) || !slot.flag.equals(request.getFlag())
                     || !slot.url.equals(request.getEpisodeUrl())) continue;
-            Callable<Result> player = slot.player;
+            SpiderRepository.PreparedPlayer player = slot.player;
             slot.player = null;
             return player;
         }
@@ -154,8 +197,10 @@ public final class VodBackupResolver implements AutoCloseable {
 
     public synchronized void cancel() {
         if (line != null) line.cancel(pool);
-        if (other != null) other.cancel(pool);
-        line = other = null;
+        pending.clear();
+        for (Slot slot : others) slot.cancel(pool);
+        others.clear();
+        line = null;
     }
 
     @Override public synchronized void close() {

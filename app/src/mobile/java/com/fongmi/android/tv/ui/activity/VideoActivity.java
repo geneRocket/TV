@@ -958,7 +958,6 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     private void prepareResolvedResult(Result result) {
         ensureCompatiblePlayer(result);
-        result.getUrl().set(mQualityAdapter.getPosition());
         String playUrl = result.getPlayUrl();
         mHardcodedParse = playUrl.startsWith("json:") || playUrl.startsWith("parse:");
         setUseParse(VodConfig.hasParse() && ((playUrl.isEmpty() && VodConfig.get().getFlags().contains(result.getFlag())) || result.getJx() == 1));
@@ -1142,6 +1141,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
 
     @Override
     public void onItemClick(Result result) {
+        mVodResolver.quality().choose(result.getUrl().getPosition());
         takePlaybackControl();
         try {
             showProgress();
@@ -1959,7 +1959,7 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
                     line -> mHealthTracker.isFlagCircuitOpen(getKey(), line));
         }
         @Override public boolean hasAlternative() {
-            return backupLine() != null || (canAutoSwitch() && mVodResolver != null
+            return (mVodResolver != null && mVodResolver.quality().available()) || backupLine() != null || (canAutoSwitch() && mVodResolver != null
                     && mPlaybackFlow.sources().hasStandby(mVodResolver.backups(), getCurrentSwitchEpisode()));
         }
         @Override public void stablePlayback() {
@@ -2010,6 +2010,12 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
             return true;
         }
         @Override public void resetParse() { initParse(); }
+        @Override public boolean selectNextQuality() {
+            if (mVodResolver == null || !mVodResolver.quality().advance()) return false;
+            capturePlaybackPosition();
+            mPlaybackFlow.reload();
+            return true;
+        }
         @Override public boolean selectNextFlag() {
             if (mFlagAdapter.isEmpty()) return false;
             return nextFlag();
@@ -2173,7 +2179,8 @@ public class VideoActivity extends BaseActivity implements com.fongmi.android.tv
         }
         String title = mBinding.name.getText().toString();
         if (mQuickAdapter.getItemCount() > 1) mQuickAdapter.refreshOrder(SearchSorter.comparator(title, ""));
-        Vod item = SearchSorter.pollMatchingSource(() -> mQuickAdapter.poll(mBroken, getBrokenKey()), SearchSorter.matchTitle(title, mPage.sourceYear()));
+        Vod item = mPlaybackFlow.sources().pollStandby(mVodResolver.backups(), getCurrentSwitchEpisode(), title);
+        if (item == null) item = SearchSorter.pollMatchingSource(() -> mQuickAdapter.poll(mBroken, getBrokenKey()), SearchSorter.matchTitle(title, mPage.sourceYear()));
         if (item == null) {
             if (!mSiteSearch.isAutomatic() && !isSourceSwitching()) initSearch(title, true);
             else if (!mSiteSearch.hasPending()) onSourcesExhausted();

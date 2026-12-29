@@ -100,7 +100,6 @@ public final class VodSourceSearch implements AutoCloseable {
             for (Vod item : accepted) {
                 if (!eligible(item)) continue;
                 standby.accept(item);
-                break;
             }
             return;
         }
@@ -122,9 +121,22 @@ public final class VodSourceSearch implements AutoCloseable {
     public boolean hasStandby(VodBackupResolver backups, String episode) {
         if (closed || port.switching() || !backups.ready(episode)) return false;
         for (Vod item : port.candidates()) {
-            if (backups.matches(item) && eligible(item)) return true;
+            if (backups.ready(episode, item) && eligible(item)) return true;
         }
         return false;
+    }
+
+    /** Prefer a verified player response over a higher-ranked but untested hit. */
+    public Vod pollStandby(VodBackupResolver backups, String episode, String title) {
+        if (closed || !backups.ready(episode)) return null;
+        String expected = SearchSorter.matchTitle(title, port.sourceYear());
+        for (Vod item : port.candidates()) {
+            if (!eligible(item) || !backups.ready(episode, item)) continue;
+            if (!SearchSorter.matchesDetailFallback(expected, item.getVodName(), item.getVodYear())) continue;
+            port.removeCandidate(item);
+            return item;
+        }
+        return null;
     }
 
     private boolean eligible(Vod item) {
@@ -137,19 +149,21 @@ public final class VodSourceSearch implements AutoCloseable {
     public void prepareBackups(VodBackupResolver backups, String site, Flag current, Flag alternate,
                                String episode, String title, boolean allowOtherSites, boolean exhausted) {
         if (closed || current == null || episode == null || episode.isEmpty()) return;
-        Vod candidate = null;
+        List<Vod> ranked = new ArrayList<>();
         if (allowOtherSites && !port.switching()) {
             String expected = SearchSorter.matchTitle(title, port.sourceYear());
             for (Vod item : port.candidates()) {
                 if (!eligible(item)) continue;
                 if (!SearchSorter.matchesDetailFallback(expected, item.getVodName(), item.getVodYear())) continue;
-                if (candidate == null || SearchSorter.compare(item, candidate, title, "") < 0) candidate = item;
+                ranked.add(item);
             }
-            if (candidate == null && !exhausted) {
+            if (ranked.isEmpty() && !exhausted) {
                 warm(title, item -> backups.prepareOther(current, episode, item));
             }
         }
-        backups.prepare(site, current, alternate, episode, candidate);
+        ranked.sort(SearchSorter.comparator(title, ""));
+        backups.prepare(site, current, alternate, episode, null);
+        for (Vod item : ranked) backups.prepareOther(current, episode, item);
     }
 
     /** Discover alternatives without letting arrival of a result replace a playing video. */

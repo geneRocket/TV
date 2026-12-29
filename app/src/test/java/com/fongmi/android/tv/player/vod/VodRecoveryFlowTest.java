@@ -32,11 +32,18 @@ public class VodRecoveryFlowTest {
         assertTrue(f.recovery.isRecovering());
     }
 
+    @Test public void qualityRecoveryPrecedesParserAndSiteFallback() {
+        Fixture f = new Fixture();
+        f.quality = true;
+        f.recovery.recover(ErrorEvent.timeout());
+        assertEquals(java.util.Arrays.asList("started", "selectNextQuality"), f.calls);
+    }
+
     @Test public void sourceFallbackDoesNotScheduleDeadline() {
         Fixture f = new Fixture();
         f.work = true;
         f.recovery.recover(ErrorEvent.url(0));
-        assertEquals(java.util.Arrays.asList("started", "stopWithError", "selectNextParse", "resetParse", "selectNextFlag", "recoverSource"), f.calls);
+        assertEquals(java.util.Arrays.asList("started", "selectNextQuality", "stopWithError", "selectNextParse", "resetParse", "selectNextFlag", "recoverSource"), f.calls);
         assertTrue(f.tasks.isEmpty());
         f.recovery.recover(ErrorEvent.url(0));
         assertTrue(f.tasks.isEmpty());
@@ -76,7 +83,7 @@ public class VodRecoveryFlowTest {
         assertTrue(f.tasks.isEmpty());
         f.calls.clear();
         f.recovery.recover(ErrorEvent.url(1));
-        assertEquals(java.util.Arrays.asList("started", "switchPlayer"), f.calls);
+        assertEquals(java.util.Arrays.asList("started", "selectNextQuality", "switchPlayer"), f.calls);
     }
 
     @Test public void sustainedReadyResetsRetryPolicyAndParallelParseFlag() {
@@ -109,7 +116,7 @@ public class VodRecoveryFlowTest {
         now[0] += 30_000L;
         f.calls.clear();
         f.recovery.recover(ErrorEvent.url(1));
-        assertEquals(java.util.Arrays.asList("started", "switchPlayer"), f.calls);
+        assertEquals(java.util.Arrays.asList("started", "selectNextQuality", "switchPlayer"), f.calls);
     }
 
     @Test public void errorPhaseAfterSustainedReadyStillResetsRetryPolicy() {
@@ -158,7 +165,7 @@ public class VodRecoveryFlowTest {
         f.allowSourceChange = false;
         f.work = true;
         f.recovery.recover(ErrorEvent.url(0));
-        assertEquals(java.util.Arrays.asList("started", "stopWithError", "selectNextParse", "resetParse",
+        assertEquals(java.util.Arrays.asList("started", "selectNextQuality", "stopWithError", "selectNextParse", "resetParse",
                 "selectNextFlag", "isSourceSwitching", "showError"), f.calls);
         assertEquals(RecoveryWindow.Phase.CANCELLED, f.recovery.phase());
     }
@@ -215,6 +222,7 @@ public class VodRecoveryFlowTest {
         final VodPlaybackCoordinator coordinator = core.coordinator;
         final Map<Runnable, Long> tasks = new LinkedHashMap<>();
         final List<String> calls = new ArrayList<>();
+        boolean quality;
         boolean work;
         boolean allowPlayerSwitch = true;
         boolean allowSourceChange = true;
@@ -234,6 +242,7 @@ public class VodRecoveryFlowTest {
                         if (method.getName().equals("playerType")) return 2;
                         if (method.getReturnType() == boolean.class) {
                             switch (method.getName()) {
+                                case "selectNextQuality": calls.add(method.getName()); return quality;
                                 case "mayRecover": case "usesParse": return true;
                                 case "mayChangeSource": return allowSourceChange;
                                 case "allowPlayerSwitch": return allowPlayerSwitch;
@@ -261,6 +270,6 @@ public class VodRecoveryFlowTest {
         f.recovery.onPhase(VodPlaybackPhase.READY);
         f.calls.clear();
         f.recovery.recover(ErrorEvent.url(1));
-        assertEquals(java.util.Arrays.asList("started", "switchPlayer"), f.calls);
+        assertEquals(java.util.Arrays.asList("started", "selectNextQuality", "switchPlayer"), f.calls);
     }
 }

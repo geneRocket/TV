@@ -272,9 +272,9 @@ public class ParseJob implements ParseCallback {
         StringBuilder sb = new StringBuilder();
         // A shared iframe page cannot attach different request headers to each parser.
         for (Parse item : items) {
-            Map<String, String> headers = item.getHeaders();
-            if (headers.isEmpty()) sb.append(item.getUrl()).append(";");
-            else startWeb("", item.getName(), parallelRequestHeaders(parse.getHeaders(), headers), item.getUrl() + webUrl, item.getClick());
+            Map<String, String> headers = parallelRequestHeaders(parse.getHeaders(), item.getHeaders());
+            if (headers.isEmpty() && TextUtils.isEmpty(item.getClick())) sb.append(item.getUrl()).append(";");
+            else startWeb("", item.getName(), headers, item.getUrl() + webUrl, item.getClick());
         }
         if (sb.length() == 0) return;
         String jxs = encode(Util.substring(sb.toString()));

@@ -132,18 +132,18 @@ public class SpiderRepository {
     }
 
     public Result playerContent(String key, String flag, String id) throws Exception {
-        return playerContent(key, flag, id, false);
+        return playerContent(key, flag, id, false, result -> {});
     }
 
     public Result downloadContent(String key, String flag, String id) throws Exception {
-        return playerContent(key, flag, id, true);
+        return playerContent(key, flag, id, true, result -> {});
     }
 
-    private Result playerContent(String key, String flag, String id, boolean download) throws Exception {
+    public Result playerContent(String key, String flag, String id, boolean download, java.util.function.Consumer<Result> select) throws Exception {
         Site site = VodConfig.get().getSite(key);
         if (site.getType() == 3 || site.getType() == 4) {
             if (site.getType() == 3) site.recent();
-            return preparePlayerResult(key, flag, site, requestPlayer(site, flag, id), download);
+            return preparePlayerResult(key, flag, site, requestPlayer(site, flag, id), download, select);
         } else if (site.isEmpty() && "push_agent".equals(key)) {
             Result result = new Result();
             result.setParse(0);
@@ -163,6 +163,7 @@ public class SpiderRepository {
                 url = result.getUrl().normalize(site.getApi());
             }
             result.setUrl(url);
+            select.accept(result);
             if (result.getFlag().isEmpty()) result.setFlag(flag);
             result.applyHeaderDefaults(site.getHeader());
             if (result.getPlayUrl().isEmpty()) result.setPlayUrl(site.getPlayUrl());
@@ -183,15 +184,19 @@ public class SpiderRepository {
     }
 
     /** Fetch spider output only. Source.fetch owns global playback services and must wait for selection. */
-    public java.util.concurrent.Callable<Result> standbyPlayer(Site site, String flag, String id) throws Exception {
+    public interface PreparedPlayer {
+        Result resolve(java.util.function.Consumer<Result> select) throws Exception;
+    }
+
+    public PreparedPlayer standbyPlayer(Site site, String flag, String id) throws Exception {
         if (site.getType() != 3 && site.getType() != 4) return null;
         String content = requestPlayer(site, flag, id);
         Result result = Result.fromJson(content);
         if (result.hasErrorMsg() || result.isRequestFailed() || result.getUrl().v().isEmpty()) return null;
-        return () -> preparePlayerResult(site.getKey(), flag, site.getType() == 3 ? site.recent() : site, content, false);
+        return select -> preparePlayerResult(site.getKey(), flag, site.getType() == 3 ? site.recent() : site, content, false, select);
     }
 
-    private Result preparePlayerResult(String key, String flag, Site site, String content, boolean download) throws Exception {
+    private Result preparePlayerResult(String key, String flag, Site site, String content, boolean download, java.util.function.Consumer<Result> select) throws Exception {
         SpiderDebug.log(content);
         Result result = Result.fromJson(content);
         if (result.getFlag().isEmpty()) result.setFlag(flag);
@@ -201,6 +206,7 @@ public class SpiderRepository {
             result.getUrl().getValues().forEach(value -> value.setV(JarProxyRoute.bind(value.getV(), site.getJar())));
             result.setPlayUrl(JarProxyRoute.bind(result.getPlayUrl(), site.getJar()));
         }
+        select.accept(result);
         result.setUrl(UrlUtil.normalize((download ? Source.get().fetchForDownload(result) : Source.get().fetch(result)), site.getApi()));
         result.setKey(key);
         return result;
