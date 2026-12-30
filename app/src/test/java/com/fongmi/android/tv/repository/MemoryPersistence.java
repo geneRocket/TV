@@ -35,6 +35,12 @@ public final class MemoryPersistence {
             historyRows.put(key,row.copy()); return 1L;
         }
         @Override public List<Long> insert(List<History> rows) { List<Long> ids=new ArrayList<>(); for(History row:rows) ids.add(insert(row)); return ids; }
+        @Override public int updatePoster(int cid, String key, long time, String previous, String picture) {
+            History row = historyRows.get(key(cid, key));
+            if (row == null || row.getCreateTime() != time || !Objects.equals(row.getVodPic(), previous)) return 0;
+            row.setVodPic(picture);
+            return 1;
+        }
         @Override public void update(History row) { historyRows.put(key(row.getCid(),row.getKey()),row.copy()); }
         @Override public void update(List<History> rows) { for(History row:rows) update(row); }
     };

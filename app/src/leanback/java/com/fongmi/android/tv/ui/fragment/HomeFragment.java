@@ -532,17 +532,8 @@ public class HomeFragment extends BaseFragment implements VodPresenter.OnClickLi
     }
 
     @Override
-    public void onBindHistory(History item) {
-        mHistoryPosters.load(item, key -> {
-            if (!isViewReady() || mHistoryAdapter == null) return;
-            for (int i = 0; i < mHistoryAdapter.size(); i++) {
-                History current = (History) mHistoryAdapter.get(i);
-                if (key.equals(current.getKey()) && TextUtils.isEmpty(current.getVodPic())) {
-                    mHistoryAdapter.notifyArrayItemRangeChanged(i, 1);
-                    return;
-                }
-            }
-        });
+    public HistoryPosters historyPosters() {
+        return mHistoryPosters;
     }
 
     @Override

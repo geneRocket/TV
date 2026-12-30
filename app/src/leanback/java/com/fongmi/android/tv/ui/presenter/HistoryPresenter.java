@@ -9,7 +9,7 @@ import androidx.leanback.widget.Presenter;
 import com.fongmi.android.tv.Product;
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.databinding.AdapterVodBinding;
-import com.fongmi.android.tv.utils.ImgUtil;
+import com.fongmi.android.tv.model.HistoryPosters;
 import com.fongmi.android.tv.utils.ResUtil;
 
 public class HistoryPresenter extends Presenter {
@@ -27,7 +27,7 @@ public class HistoryPresenter extends Presenter {
 
         void onItemClick(History item);
 
-        void onBindHistory(History item);
+        HistoryPosters historyPosters();
 
         void onItemDelete(History item);
 
@@ -62,15 +62,14 @@ public class HistoryPresenter extends Presenter {
         History item = (History) object;
         ViewHolder holder = (ViewHolder) viewHolder;
         holder.item = item;
-        mListener.onBindHistory(item);
-        holder.card.bind(item, delete);
+        holder.card.bind(item, delete, mListener.historyPosters());
     }
 
     @Override
     public void onUnbindViewHolder(Presenter.ViewHolder viewHolder) {
         ViewHolder holder = (ViewHolder) viewHolder;
         holder.item = null;
-        ImgUtil.clear(holder.binding.image);
+        mListener.historyPosters().unbind(holder.binding.image);
     }
 
     public class ViewHolder extends Presenter.ViewHolder {

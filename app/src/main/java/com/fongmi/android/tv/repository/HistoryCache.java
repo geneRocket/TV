@@ -18,6 +18,15 @@ final class HistoryCache {
         this.writing = writing;
     }
 
+    void updatePoster(String key, long time, String previous, String picture) {
+        entries.computeIfPresent(key, (ignored, current) -> {
+            if (current.getCreateTime() != time || !java.util.Objects.equals(current.getVodPic(), previous)) return current;
+            History updated = current.copy();
+            updated.setVodPic(picture);
+            return updated;
+        });
+    }
+
     void clear() { entries.clear(); }
 
     History get(int cid, String key) {

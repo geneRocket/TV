@@ -40,6 +40,23 @@ public final class HistoryStorage {
     private static final long REFRESH_THROTTLE_MS = 1000;
     private long lastRefreshAt;
 
+    void updatePoster(History item, String picture) {
+        int cid = item.getCid();
+        String key = item.getKey();
+        long time = item.getCreateTime();
+        String previous = item.getVodPic();
+        if (isEmpty(picture) || picture.equals(previous)) return;
+        WRITE_EXECUTOR.execute(() -> {
+            synchronized (WRITE_LOCK) {
+                String cacheKey = HistoryCache.cacheKey(cid, key);
+                if (ACTIVE_WRITES.contains(cacheKey)) return;
+                if (dao.get().updatePoster(cid, key, time, previous, picture) > 0) {
+                    snapshots.updatePoster(cacheKey, time, previous, picture);
+                }
+            }
+        });
+    }
+
     public void clearCache() {
         snapshots.clear();
     }

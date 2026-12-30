@@ -161,6 +161,7 @@ public class HistoryActivity extends BaseActivity implements HistoryAdapter.OnCl
 
     @Override
     protected void onDestroy() {
+        if (mAdapter != null) mAdapter.cancelPosters();
         super.onDestroy();
         RefreshEvent.history();
     }

@@ -9,10 +9,9 @@ import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.fongmi.android.tv.R;
-import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.databinding.AdapterVodBinding;
-import com.fongmi.android.tv.utils.ImgUtil;
+import com.fongmi.android.tv.model.HistoryPosters;
 import com.fongmi.android.tv.utils.ResUtil;
 
 import java.util.ArrayList;
@@ -24,6 +23,12 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.ViewHold
     private final List<History> mItems;
     private int width, height;
     private boolean delete;
+
+    private final HistoryPosters posters = new HistoryPosters();
+
+    public void cancelPosters() {
+        posters.cancel();
+    }
 
     public HistoryAdapter(OnClickListener listener) {
         this.mListener = listener;
@@ -132,7 +137,7 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.ViewHold
         boolean visible = !delete && percent > 0;
         holder.binding.watchProgress.getBackground().setLevel(visible ? percent * 100 : 0);
         holder.binding.watchProgress.setVisibility(visible ? View.VISIBLE : View.GONE);
-        ImgUtil.rect(item.getVodName(), item.getVodPic(), VodConfig.get().getSite(item.getSiteKey()), holder.binding.image);
+        posters.bind(item, holder.binding.image);
         setClickListener(holder);
     }
 
@@ -146,6 +151,12 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.ViewHold
             if (isDelete()) mListener.onItemDelete(item);
             else mListener.onItemClick(item);
         });
+    }
+
+    @Override
+    public void onViewRecycled(@NonNull ViewHolder holder) {
+        super.onViewRecycled(holder);
+        posters.unbind(holder.binding.image);
     }
 
     static class ViewHolder extends RecyclerView.ViewHolder {

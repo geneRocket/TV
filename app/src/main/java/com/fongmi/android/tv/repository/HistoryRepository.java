@@ -23,6 +23,10 @@ public final class HistoryRepository {
     public HistoryRepository in(PersistenceScope scope) { return new HistoryRepository(storage, () -> scope); }
     public PersistenceScope captureScope() { return scopes.get(); }
 
+    public void updatePoster(History item, String picture) {
+        storage.updatePoster(item, picture);
+    }
+
     public History find(String key) {
         return storage.find(key, scopes.get().currentId());
     }

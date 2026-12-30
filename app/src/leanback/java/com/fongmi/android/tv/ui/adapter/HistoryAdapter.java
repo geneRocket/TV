@@ -11,7 +11,7 @@ import com.fongmi.android.tv.Product;
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.bean.Style;
 import com.fongmi.android.tv.databinding.AdapterVodBinding;
-import com.fongmi.android.tv.utils.ImgUtil;
+import com.fongmi.android.tv.model.HistoryPosters;
 import com.fongmi.android.tv.ui.presenter.HistoryCard;
 
 import java.util.ArrayList;
@@ -23,6 +23,12 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.ViewHold
     private final List<History> mItems;
     private int width, height;
     private boolean delete;
+
+    private final HistoryPosters posters = new HistoryPosters();
+
+    public void cancelPosters() {
+        posters.cancel();
+    }
 
     public HistoryAdapter(OnClickListener listener) {
         this.mItems = new ArrayList<>();
@@ -123,13 +129,13 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.ViewHold
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         History item = mItems.get(position);
-        holder.card.bind(item, delete);
+        holder.card.bind(item, delete, posters);
     }
 
     @Override
     public void onViewRecycled(@NonNull ViewHolder holder) {
         super.onViewRecycled(holder);
-        ImgUtil.clear(holder.binding.image);
+        posters.unbind(holder.binding.image);
     }
 
     public class ViewHolder extends RecyclerView.ViewHolder {

@@ -28,6 +28,7 @@ import com.fongmi.android.tv.bean.Site;
 
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -85,8 +86,17 @@ public class ImgUtil {
     }
 
     public static void load(String text, String url, Site site, ImageView view, ImageView.ScaleType scaleType, boolean rect) {
+        load(text, url, site, view, scaleType, rect, null);
+    }
+
+    public static void historyPoster(String url, Site site, ImageView view, Consumer<Boolean> result) {
+        clear(view); // Glide may otherwise reuse a previous binding's listener for an identical URL.
+        load("", url, site, view, ImageView.ScaleType.CENTER, true, result);
+    }
+
+    private static void load(String text, String url, Site site, ImageView view, ImageView.ScaleType scaleType, boolean rect, Consumer<Boolean> result) {
         view.setScaleType(scaleType);
-        if (!TextUtils.isEmpty(url)) Glide.with(view).asBitmap().load(getUrl(url, site)).placeholder(R.drawable.ic_img_loading).dontAnimate().sizeMultiplier(Setting.getThumbnail()).signature(getSignature(url)).listener(getListener(view, scaleType)).into(view);
+        if (!TextUtils.isEmpty(url)) Glide.with(view).asBitmap().load(getUrl(url, site)).placeholder(R.drawable.ic_img_loading).dontAnimate().sizeMultiplier(Setting.getThumbnail()).signature(getSignature(url)).listener(getListener(view, scaleType, result)).into(view);
         else {
             Glide.with(view).clear(view);
             if (text.length() > 0) view.setImageDrawable(getTextDrawable(text.substring(0, 1), rect));
@@ -199,13 +209,17 @@ public class ImgUtil {
     }
 
     private static RequestListener<Bitmap> getListener(ImageView view) {
-        return getListener(view, ImageView.ScaleType.CENTER);
+        return getListener(view, ImageView.ScaleType.CENTER, null);
     }
 
-    private static RequestListener<Bitmap> getListener(ImageView view, ImageView.ScaleType scaleType) {
+    private static RequestListener<Bitmap> getListener(ImageView view, ImageView.ScaleType scaleType, Consumer<Boolean> result) {
         return new RequestListener<>() {
             @Override
             public boolean onLoadFailed(@Nullable GlideException e, Object model, @NonNull Target<Bitmap> target, boolean isFirstResource) {
+                if (result != null) {
+                    App.post(() -> result.accept(false));
+                    return true;
+                }
                 view.setImageResource(R.drawable.ic_img_error);
                 view.setScaleType(scaleType);
                 return true;
@@ -213,6 +227,7 @@ public class ImgUtil {
 
             @Override
             public boolean onResourceReady(@NonNull Bitmap resource, @NonNull Object model, Target<Bitmap> target, @NonNull DataSource dataSource, boolean isFirstResource) {
+                if (result != null) App.post(() -> result.accept(true));
                 view.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 return false;
             }

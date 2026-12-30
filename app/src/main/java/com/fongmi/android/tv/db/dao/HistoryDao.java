@@ -25,6 +25,9 @@ public abstract class HistoryDao extends BaseDao<History> {
     @Query("SELECT * FROM History WHERE cid IN (:cids) AND vodName = :vodName")
     public abstract List<History> findByName(List<Integer> cids, String vodName);
 
+    @Query("UPDATE History SET vodPic = :picture WHERE cid = :cid AND `key` = :key AND createTime = :time AND vodPic IS :previous")
+    public abstract int updatePoster(int cid, String key, long time, String previous, String picture);
+
     @Query("DELETE FROM History WHERE cid = :cid AND `key` = :key")
     public abstract void delete(int cid, String key);
 

@@ -1,22 +1,31 @@
 package com.fongmi.android.tv.model;
 
+import android.os.SystemClock;
+import android.widget.ImageView;
+
 import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.bean.Site;
+import com.fongmi.android.tv.repository.HistoryRepository;
+import com.fongmi.android.tv.repository.RecentHistory;
 import com.fongmi.android.tv.repository.SpiderRepository;
 import com.fongmi.android.tv.utils.AppTaskScheduler;
 import com.fongmi.android.tv.utils.BoundedCache;
+import com.fongmi.android.tv.utils.ImgUtil;
 import com.fongmi.android.tv.utils.TaskScope;
 import com.fongmi.android.tv.utils.TextValues;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.github.catvod.net.HttpCallScope;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.function.Consumer;
 
-/** Only bound home cards request artwork. Never write an old progress snapshot back to history. */
+/** One instance per screen. All binding state is owned by the main thread. */
 public final class HistoryPosters {
     private static final ExecutorService POOL = ThreadPools.newFixed("history-poster", 2);
     private final BoundedCache<String, String> posters = new BoundedCache<>(128);
@@ -25,41 +34,112 @@ public final class HistoryPosters {
     private VodConfig owner;
     private TaskScope tasks;
 
-    public void load(History item, Consumer<String> refresh) {
-        if (!TextValues.isEmpty(item.getVodPic())) return;
+    private final Map<ImageView, Request> bindings = new IdentityHashMap<>();
+
+    public void bind(History item, ImageView view) {
         VodConfig config = VodConfig.get();
         if (owner != config) {
             cancel();
             owner = config;
         }
-        String key = item.getKey();
-        String poster = posters.get(key);
-        if (poster != null) {
-            item.setVodPic(poster);
-            return;
+        Request request = new Request(item, view);
+        bindings.put(view, request);
+        request.next();
+    }
+
+    public void unbind(ImageView view) {
+        bindings.remove(view);
+        ImgUtil.clear(view);
+    }
+
+    private final class Request {
+        final History item;
+        final List<RecentHistory.Poster> alternatives;
+        final ImageView view;
+        final String key;
+        final String title;
+        final Set<String> tried = new HashSet<>();
+        int index = -1;
+        boolean waiting;
+
+        Request(History item, ImageView view) {
+            this.item = item;
+            alternatives = RecentHistory.alternatives(item);
+            this.view = view;
+            key = item.getKey() + "@" + item.getCreateTime();
+            title = item.getVodName() == null ? "" : item.getVodName().trim();
         }
-        Long retry = retryAfter.get(key);
-        if (retry != null && android.os.SystemClock.elapsedRealtime() < retry) return;
-        String id = item.getVodId();
-        String siteKey = item.getSiteKey();
-        Site site = config.getSite(siteKey);
-        if (id.isEmpty() || site.isEmpty() || !siteKey.equals(site.getKey()) || !pending.add(key)) return;
+
+        boolean active() {
+            return bindings.get(view) == this && owner == VodConfig.get();
+        }
+
+        void next() {
+            while (index < alternatives.size()) {
+                RecentHistory.Poster alternative = index < 0 ? null : alternatives.get(index);
+                index++;
+                if (alternative == null) {
+                    if (load(item.getVodPic(), item.getSiteKey(), false)) return;
+                } else if (load(alternative.url, alternative.siteKey, false)) return;
+            }
+            ImgUtil.rect(title, "", view);
+            Long retry = retryAfter.get(key);
+            if (retry != null && SystemClock.elapsedRealtime() < retry) return;
+            String cached = posters.get(key);
+            if (cached != null) {
+                detail(cached);
+                return;
+            }
+            String id = item.getVodId();
+            Site site = owner.getSite(item.getSiteKey());
+            if (id.isEmpty() || site.isEmpty() || !item.getSiteKey().equals(site.getKey())) return;
+            waiting = true;
+            if (pending.add(key)) lookup(key, site, id, title);
+        }
+
+        boolean load(String url, String siteKey, boolean recovered) {
+            if (TextValues.isEmpty(url) || !tried.add(siteKey + "\n" + url)) return false;
+            Site site = owner.getSite(siteKey);
+            ImgUtil.historyPoster(url, siteKey.equals(site.getKey()) ? site : new Site(), view, success -> {
+                if (!active()) return;
+                if (!recovered) {
+                    if (!success) next();
+                } else if (success) {
+                    if (!url.equals(posters.get(key))) {
+                        posters.put(key, url);
+                        HistoryRepository.get().updatePoster(item, url);
+                    }
+                } else {
+                    ImgUtil.rect(title, "", view);
+                    failed(key);
+                }
+            });
+            return true;
+        }
+
+        void detail(String picture) {
+            waiting = false;
+            if (!load(picture, item.getSiteKey(), true)) failed(key);
+        }
+    }
+
+    private void failed(String key) {
+        posters.remove(key);
+        retryAfter.put(key, SystemClock.elapsedRealtime() + 60_000);
+    }
+
+    private void lookup(String key, Site site, String id, String title) {
+        VodConfig config = owner;
         if (tasks == null) tasks = new TaskScope(POOL, AppTaskScheduler.get(),
                 error -> ThreadPools.log(error, "History poster lookup failed."), false);
         HttpCallScope calls = new HttpCallScope();
-        String title = item.getVodName() == null ? "" : item.getVodName().trim();
         tasks.<String>submit(key, () -> calls.call(() -> SpiderRepository.get().historyPoster(site, id, title)),
                 15_000, picture -> {
                     pending.remove(key);
-                    if (config != VodConfig.get()) return;
-                    if (TextValues.isEmpty(picture)) {
-                        // Retry on a later bind without polling a broken site in the background.
-                        retryAfter.put(key, android.os.SystemClock.elapsedRealtime() + 60_000);
-                        return;
+                    if (config != VodConfig.get() || config != owner) return;
+                    for (Request request : new ArrayList<>(bindings.values())) {
+                        if (request.waiting && key.equals(request.key)) request.detail(picture);
                     }
-                    retryAfter.remove(key);
-                    posters.put(key, picture);
-                    refresh.accept(key);
                 }, error -> "", calls::close);
     }
 
@@ -67,6 +147,7 @@ public final class HistoryPosters {
         if (tasks != null) tasks.close();
         tasks = null;
         owner = null;
+        bindings.clear();
         pending.clear();
         posters.clear();
         retryAfter.clear();

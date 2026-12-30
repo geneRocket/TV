@@ -3,10 +3,9 @@ package com.fongmi.android.tv.ui.presenter;
 import android.view.View;
 
 import com.fongmi.android.tv.R;
-import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.databinding.AdapterVodBinding;
-import com.fongmi.android.tv.utils.ImgUtil;
+import com.fongmi.android.tv.model.HistoryPosters;
 import com.fongmi.android.tv.utils.ResUtil;
 
 /** Shared by the home rail and full history grid. Other poster cards stay unchanged. */
@@ -17,7 +16,7 @@ public final class HistoryCard {
         this.binding = binding;
     }
 
-    public void bind(History item, boolean delete) {
+    public void bind(History item, boolean delete, HistoryPosters posters) {
         binding.name.setText(item.getVodName());
         binding.site.setText(item.getSiteName());
         binding.site.setVisibility(item.getSiteVisible());
@@ -31,6 +30,6 @@ public final class HistoryCard {
         boolean visible = !delete && percent > 0;
         binding.watchProgress.getBackground().setLevel(visible ? percent * 100 : 0);
         binding.watchProgress.setVisibility(visible ? View.VISIBLE : View.GONE);
-        ImgUtil.rect(item.getVodName(), item.getVodPic(), VodConfig.get().getSite(item.getSiteKey()), binding.image);
+        posters.bind(item, binding.image);
     }
 }

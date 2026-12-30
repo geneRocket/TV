@@ -292,7 +292,10 @@ public class History {
 
     private static History copy(History item) {
         if (item == null) return null;
-        History copy = new History();
+        return copyInto(item, new History());
+    }
+
+    protected static History copyInto(History item, History copy) {
         copy.setKey(item.getKey());
         copy.setVodPic(item.getVodPic());
         copy.setVodName(item.getVodName());

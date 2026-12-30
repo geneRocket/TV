@@ -140,4 +140,10 @@ public class HistoryActivity extends BaseActivity implements HistoryAdapter.OnCl
         if (mAdapter.isDelete()) mAdapter.setDelete(false);
         else super.onBackPressed();
     }
+
+    @Override
+    protected void onDestroy() {
+        if (mAdapter != null) mAdapter.cancelPosters();
+        super.onDestroy();
+    }
 }
