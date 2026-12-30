@@ -24,6 +24,22 @@ public class ConfigTest {
         }
     }
 
+    @Test public void unchangedSelectionsNeedNoDatabaseAccess() {
+        Config saved = new Config().id(2719).url("https://example.test/selected").home("site").parse("parser");
+        try {
+            saved.insert(new ConcurrentInsertDao(saved));
+            Config draft = saved.copy();
+            // The test has no Android database. A redundant DAO lookup would fail here.
+            draft.saveSelection();
+            draft.saveHome("site");
+            draft.saveParse("parser");
+            assertEquals("site", Config.find(2719).getHome());
+            assertEquals("parser", Config.find(2719).getParse());
+        } finally {
+            Config.clearCache();
+        }
+    }
+
     private static final class ConcurrentInsertDao extends ConfigDao {
         private final Config winner;
 
@@ -40,8 +56,7 @@ public class ConfigTest {
         @Override public void delete(String url, int type) { throw new UnsupportedOperationException(); }
         @Override public void delete(String url) { throw new UnsupportedOperationException(); }
         @Override public void delete(int type) { throw new UnsupportedOperationException(); }
-        @Override public void updateHome(int id, String home) { throw new UnsupportedOperationException(); }
-        @Override public void updateParse(int id, String parse) { throw new UnsupportedOperationException(); }
+        @Override public int updateSelection(int id, String home, String parse) { throw new UnsupportedOperationException(); }
         @Override public int updateCache(int id, String url, int type, String json, long time, long started) { throw new UnsupportedOperationException(); }
         @Override public int countByType(int type) { throw new UnsupportedOperationException(); }
         @Override public List<Long> insert(List<Config> items) { throw new UnsupportedOperationException(); }

@@ -42,7 +42,8 @@ public class VodConfig {
 
     private List<Doh> doh = new ArrayList<>();
     private List<Rule> rules = new ArrayList<>();
-    private final List<Site> sites = new java.util.concurrent.CopyOnWriteArrayList<>();
+    // Build the draft in linear time. Readers iterate snapshots after publication.
+    private final List<Site> sites = Collections.synchronizedList(new ArrayList<>());
     private volatile List<Parse> parses = Collections.emptyList();
     private volatile List<String> flags = new ArrayList<>();
     private List<String> ads = new ArrayList<>();
@@ -469,8 +470,7 @@ public class VodConfig {
         ConfigApplicationService.commitUrlEdit(config, selectedConfigs);
         if (persistCache) config.json(document.object().toString()).update();
         if (selection != null) selection.commit(config);
-        config.saveHome(config.getHome());
-        config.saveParse(config.getParse());
+        if (!persistCache) config.saveSelection();
         config.activate();
         String deleteUrl = depotUrlToDelete;
         depotUrlToDelete = null;
@@ -498,7 +498,7 @@ public class VodConfig {
             site.setKey(key);
             addSite(site, spider, cache);
         }
-        selectHome(sites);
+        selectHome(getSites());
     }
 
     void selectHome(List<Site> available) {
@@ -525,7 +525,7 @@ public class VodConfig {
     void preloadJars(JsonObject object) {
         Set<String> jars = new LinkedHashSet<>();
         jars.add(Json.safeString(object, "spider"));
-        for (Site site : sites) jars.add(site.getJar());
+        for (Site site : getSites()) jars.add(site.getJar());
         for (String jar : jars) BaseLoader.get().parseJar(jar);
     }
 

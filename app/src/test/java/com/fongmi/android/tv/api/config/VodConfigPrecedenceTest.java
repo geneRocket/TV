@@ -30,6 +30,19 @@ public class VodConfigPrecedenceTest {
         assertSame(second, owner.getSites().get(1));
     }
 
+    @Test public void largeSiteListRetainsOrderAndIsolatesPublishedSnapshots() {
+        VodConfig owner = new VodConfig();
+        for (int i = 0; i < 1000; i++) {
+            owner.addSite(new PureSite("7@site" + i, "csp_Test", "", ""), "", Collections.emptyMap());
+        }
+        java.util.List<Site> snapshot = owner.getSites();
+        owner.addSite(new PureSite("8@site0", "csp_Test", "", ""), "", Collections.emptyMap());
+        assertEquals(1000, snapshot.size());
+        for (int i = 0; i < 1000; i++) assertEquals("7@site" + i, snapshot.get(i).getKey());
+        snapshot.clear();
+        assertEquals(1001, owner.getSites().size());
+    }
+
     private static class PureSite extends Site {
         private final String key;
         private String api, ext, jar;

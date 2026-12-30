@@ -41,11 +41,11 @@ public abstract class ConfigDao extends BaseDao<Config> {
     @Query("DELETE FROM Config WHERE type = :type")
     public abstract void delete(int type);
 
-    @Query("UPDATE Config SET home = :home WHERE id = :id")
-    public abstract void updateHome(int id, String home);
-
-    @Query("UPDATE Config SET `parse` = :parse WHERE id = :id")
-    public abstract void updateParse(int id, String parse);
+    // A null argument leaves that column untouched. Config getters treat null as empty.
+    @Query("UPDATE Config SET home = COALESCE(:home, home), `parse` = COALESCE(:parse, `parse`) "
+            + "WHERE id = :id AND ((:home IS NOT NULL AND COALESCE(home, '') != :home) "
+            + "OR (:parse IS NOT NULL AND COALESCE(`parse`, '') != :parse))")
+    public abstract int updateSelection(int id, String home, String parse);
 
     // Refresh payload only; metadata may have changed while the request was in flight.
     @Query("UPDATE Config SET json = :json, time = :time WHERE id = :id AND url = :url AND type = :type AND time <= :started")

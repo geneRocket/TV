@@ -534,18 +534,29 @@ public class Config {
 
     public void saveHome(String home) {
         setHome(home);
-        if (!isEmpty()) {
-            AppDatabase.get().getConfigDao().updateHome(getId(), home);
-            cache(AppDatabase.get().getConfigDao().findById(getId()));
-        }
+        saveSelection(getHome(), null);
     }
 
     public void saveParse(String parse) {
         setParse(parse);
-        if (!isEmpty()) {
-            AppDatabase.get().getConfigDao().updateParse(getId(), parse);
-            cache(AppDatabase.get().getConfigDao().findById(getId()));
+        saveSelection(null, getParse());
+    }
+
+    public void saveSelection() {
+        saveSelection(getHome(), getParse());
+    }
+
+    private void saveSelection(String home, String parse) {
+        if (isEmpty()) return;
+        // Restore has already mutated this draft. Compare with the last persisted copy.
+        Config saved = ID_CACHE.get(getId());
+        if (saved != null && saved.getType() == getType() && saved.getUrl().equals(getUrl())) {
+            if (saved.getHome().equals(home)) home = null;
+            if (saved.getParse().equals(parse)) parse = null;
         }
+        if (home == null && parse == null) return;
+        ConfigDao dao = AppDatabase.get().getConfigDao();
+        if (dao.updateSelection(getId(), home, parse) > 0) cache(dao.findById(getId()));
     }
 
     public Config save() {

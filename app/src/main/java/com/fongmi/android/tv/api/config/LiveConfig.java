@@ -49,7 +49,8 @@ import java.util.Set;
 
 public class LiveConfig {
 
-    private final List<Live> lives = new java.util.concurrent.CopyOnWriteArrayList<>();
+    // Build the draft in linear time. Readers iterate snapshots after publication.
+    private final List<Live> lives = Collections.synchronizedList(new ArrayList<>());
     private final Map<String, Live> liveMap = new java.util.concurrent.ConcurrentHashMap<>();
     private final Set<String> playlistNames = new HashSet<>();
     private List<Rule> rules = new ArrayList<>();
@@ -601,7 +602,7 @@ public class LiveConfig {
             lives.add(live.sync(cache));
             liveMap.put(live.getName(), live);
         }
-        for (Live live : lives) {
+        for (Live live : getLives()) {
             if (live.getName().equals(config.getHome())) {
                 restoreHome(live);
             }
@@ -632,7 +633,7 @@ public class LiveConfig {
     void preloadJars() {
         Set<String> jars = new LinkedHashSet<>();
         if (document != null) jars.add(Json.safeString(document.object(), "spider"));
-        for (Live live : lives) jars.add(live.getJar());
+        for (Live live : getLives()) jars.add(live.getJar());
         for (String jar : jars) BaseLoader.get().parseJar(jar);
     }
 
@@ -643,7 +644,8 @@ public class LiveConfig {
         ConfigApplicationService.commitUrlEdit(config, selectedConfigs);
         if (pendingContent != null && persistCache) config.json(pendingContent).update();
         if (pendingContent != null || !lives.isEmpty()) {
-            config.saveHome(config.getHome()); config.activate();
+            if (pendingContent == null || !persistCache) config.saveHome(config.getHome());
+            config.activate();
         }
         pendingContent = null;
     }

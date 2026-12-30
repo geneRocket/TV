@@ -124,7 +124,7 @@ final class ConfigApplicationService {
         for (String url : urls) if (current.needSync(url)) { sync = true; break; }
         if (!sync) return null;
         try {
-            Config owner = ConfigRepository.get().find(vod.getConfig(), 1).save();
+            Config owner = ConfigRepository.get().find(vod.getConfig(), 1);
             LiveConfig candidate = LiveConfig.inherit(owner, object);
             if (!inherited && !selected.isEmpty()) {
                 return new LinkedLive(candidate, Collections.emptyList(), Collections.emptyList());
