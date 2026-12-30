@@ -52,6 +52,77 @@ public class VodSmartPlaybackTest {
         }
     }
 
+    @Test public void alternatingReadyAndBufferingCannotHideFrozenProgress() {
+        int prepared = 0, recovered = 0;
+        for (int i = 0; i <= 30; i++) {
+            PlaybackWatchdog.Action action = monitor.sample(i * 1000L, snapshot(5000, true, 1), i % 8 < 4);
+            if (action == PREPARE) prepared++;
+            if (action == RECOVER) recovered++;
+            if (i == 15) assertEquals(1, recovered);
+        }
+        assertEquals(1, prepared);
+        assertEquals(1, recovered);
+    }
+
+    @Test public void unknownDurationStillDetectsFreezeButKnownEndIsProtected() {
+        for (long duration : new long[]{0, -1, 51000}) {
+            monitor.reset();
+            for (int i = 0; i <= 10; i++) {
+                VodPlaybackCheckpoint sample = new VodPlaybackCheckpoint(null, 50000, duration, 1, true);
+                assertEquals(duration > 0 ? NONE : i == 5 ? PREPARE : i == 10 ? RECOVER : NONE,
+                        monitor.sample(i * 1000L, sample, false));
+            }
+        }
+    }
+
+    @Test public void trickleDoesNotEarnStablePlaybackButSlowMotionAndCoarseTicksDo() {
+        for (int i = 0; i <= 18; i++) {
+            assertEquals(i == 5 ? PREPARE : i == 10 ? RECOVER : NONE,
+                    monitor.sample(i * 1000L, snapshot(i, true, 1), false));
+        }
+        monitor.reset();
+        for (int i = 0; i <= 20; i++) {
+            assertEquals(i == 16 ? STABLE : NONE,
+                    monitor.sample(i * 1000L, snapshot(i / 2 * 500L, true, 0.25f), false));
+        }
+    }
+
+    @Test public void shortBurstsRequireAnAlternativeAndKeepStandbyUntilRecovery() {
+        for (boolean patient : new boolean[]{false, true}) {
+            monitor.reset();
+            long position = 0;
+            int prepares = 0, switches = 0;
+            for (int i = 0; i <= 60; i++) {
+                boolean waiting = i % 9 >= 5;
+                if (!waiting) position += 1000;
+                PlaybackWatchdog.Action action = monitor.sample(i * 1000L, snapshot(position, true, 1), waiting, patient);
+                if (action == PREPARE) prepares++;
+                if (action == FREQUENT_BUFFERING) {
+                    assertTrue(waiting && i >= 45);
+                    switches++;
+                }
+                assertNotEquals(RECOVER, action);
+            }
+            assertEquals(1, prepares);
+            assertEquals(patient ? 0 : 1, switches);
+        }
+    }
+
+    @Test public void oldBurstsExpireAndSeekClearsRecentBuffering() {
+        // Each group contributes 12 seconds. Together they would cross the threshold.
+        for (int secondGroup : new int[]{25, 80}) {
+            monitor.reset();
+            long position = 0;
+            for (int i = 0; i <= secondGroup + 20; i++) {
+                int offset = i < secondGroup ? i : i - secondGroup;
+                boolean waiting = offset < 16 && offset % 8 < 6;
+                if (!waiting) position += 1000;
+                if (secondGroup == 25 && i == 20) position += 30000;
+                assertNotEquals(FREQUENT_BUFFERING, monitor.sample(i * 1000L, snapshot(position, true, 1), waiting));
+            }
+        }
+    }
+
     @Test public void resumeNeedsMovementAtTheRequestedPosition() {
         VodResumeGuard guard = new VodResumeGuard();
         guard.start(450000, 900000, true);

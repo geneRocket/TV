@@ -75,7 +75,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
                 if (generation != coordinator.generation()) return;
                 state = value;
                 if (value.getPhase() != VodPlaybackPhase.READY && value.getPhase() != VodPlaybackPhase.BUFFERING) watchdog.reset();
-                if (recovery != null) recovery.onPhase(value.getPhase());
+                if (recovery != null) recovery.onPhase(value.getPhase(), watchdog.warming());
                 // A real handoff calls startPlayback() before resolving. A different request
                 // (e.g. next episode) supersedes a still-pending detail lookup.
                 if (value.getPhase() == VodPlaybackPhase.RESOLVING && sourceSwitch.isLoading()) {
@@ -166,9 +166,11 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
         boolean waiting = coordinator.state().getPhase() == VodPlaybackPhase.BUFFERING;
         PlaybackWatchdog.Action action = watchdog.sample(java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()),
                 coordinator.observed(snapshot), waiting, waiting && !recovery.hasAlternative());
-        if (action == PlaybackWatchdog.Action.RECOVER) {
-            if (recovery.mayRecover()) coordinator.stalled();
-            else watchdog.reset();
+        if (action == PlaybackWatchdog.Action.RECOVER || action == PlaybackWatchdog.Action.FREQUENT_BUFFERING) {
+            if (recovery.mayRecover()) {
+                recovery.onSample(action);
+                coordinator.stalled();
+            } else watchdog.reset();
         } else recovery.onSample(action);
     }
 

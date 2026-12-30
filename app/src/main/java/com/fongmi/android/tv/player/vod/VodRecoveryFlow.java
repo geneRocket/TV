@@ -117,14 +117,20 @@ public final class VodRecoveryFlow implements AutoCloseable {
         if (closed || action == PlaybackWatchdog.Action.NONE) return;
         if (action == PlaybackWatchdog.Action.PREPARE && mayRecover() && !offline.getAsBoolean()) port.prepareBackups();
         if (action == PlaybackWatchdog.Action.RESUMED) port.cancelBackups();
+        // Repeated buffering is not a transient timeout, even after a long healthy stretch.
+        if (action == PlaybackWatchdog.Action.FREQUENT_BUFFERING) stablePlayback = false;
         if (action == PlaybackWatchdog.Action.STABLE) port.stablePlayback();
     }
 
     public void onPhase(VodPlaybackPhase phase) {
+        onPhase(phase, false);
+    }
+
+    void onPhase(VodPlaybackPhase phase, boolean warming) {
         if (closed) return;
         if (phase != VodPlaybackPhase.ERROR) stopWaiting();
         if (phase == VodPlaybackPhase.READY) {
-            if (readyAtMs < 0) port.cancelBackups();
+            if (readyAtMs < 0 && !warming) port.cancelBackups();
             window.ready();
             if (readyAtMs < 0) readyAtMs = clock.getAsLong();
         } else {

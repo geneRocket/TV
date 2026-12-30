@@ -190,6 +190,25 @@ public class VodRecoveryFlowTest {
         assertEquals(java.util.Arrays.asList("prepareBackups", "cancelBackups"), f.standby);
     }
 
+    @Test public void falseReadyKeepsStandbyAndRepeatedBufferingSkipsTransientRetry() {
+        long[] now = {1000};
+        Fixture f = new Fixture(() -> now[0]);
+        f.work = true;
+        f.recovery.onPhase(VodPlaybackPhase.READY);
+        now[0] += 31000;
+        f.recovery.onPhase(VodPlaybackPhase.BUFFERING);
+        f.standby.clear();
+        f.recovery.onSample(PlaybackWatchdog.Action.PREPARE);
+        f.recovery.onPhase(VodPlaybackPhase.READY, true);
+        assertEquals(java.util.Collections.singletonList("prepareBackups"), f.standby);
+        f.recovery.onPhase(VodPlaybackPhase.BUFFERING);
+        f.recovery.onSample(PlaybackWatchdog.Action.FREQUENT_BUFFERING);
+        f.recovery.onPhase(VodPlaybackPhase.ERROR);
+        f.recovery.recover(ErrorEvent.timeout());
+        assertTrue(f.calls.contains("stopWithError"));
+        assertFalse(f.calls.contains("retry"));
+    }
+
     @Test public void offlineRecoveryWaitsWithoutChargingFailuresOrSwitching() {
         Fixture f = new Fixture();
         boolean[] offline = {true};
