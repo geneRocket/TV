@@ -13,7 +13,19 @@ public final class MemoryPersistence {
     public final List<Integer> historyQueries = new ArrayList<>();
     private String key(int cid, String key) { return cid + ":" + key; }
     public int titleReads, fullReads;
+    Runnable duringHistoryReplace = () -> {};
     public final HistoryDao history = new HistoryDao() {
+        @Override public void replaceHistory(int cid, List<History> rows) {
+            Map<String, History> original = new LinkedHashMap<>(historyRows);
+            try {
+                super.replaceHistory(cid, rows);
+                duringHistoryReplace.run();
+            } catch (RuntimeException failure) {
+                historyRows.clear();
+                historyRows.putAll(original);
+                throw failure;
+            }
+        }
         @Override public List<Title> titles(List<Integer> cids) {
             titleReads++;
             List<Title> result = new ArrayList<>();

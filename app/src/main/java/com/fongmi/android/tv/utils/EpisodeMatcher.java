@@ -16,18 +16,19 @@ public final class EpisodeMatcher {
 
     private static final Pattern AIR_DATE = Pattern.compile(
             "(?<![0-9])((?:19|20)[0-9]{2})(?:([0-9]{2})([0-9]{2})|([./-])([0-9]{1,2})\\4([0-9]{1,2})|年([0-9]{1,2})月([0-9]{1,2})日?)(?![0-9])");
-    private static final Pattern NUMBERED_PART = Pattern.compile("(?:[集話话期日]|[0-9])([上中下](?:集|部|篇)?|前篇|后篇|後篇)$");
+    private static final Pattern NUMBERED_PART = Pattern.compile("(?:[集話话期日]|[0-9])([上中下](?:集|部|篇)?|前篇|后篇|後篇)"
+            + "(?:" + TitleNormalizer.VERSION_SUFFIX + "|webdl)*+$");
     private static final Pattern PREVIEW = Pattern.compile("预告|預告|先导片|先導片|(?i)(?<![a-z])(?:trailer|teaser|preview)(?![a-z])");
-    private static final Pattern SEASON_EPISODE = Pattern.compile("(?i)(?:^|\\b)S(?:EASON)?\\s*0*(\\d{1,3})\\s*[-._ ]*E(?:P(?:ISODE)?)?\\s*0*(\\d{1,4})(?:\\b|$)");
+    private static final Pattern SEASON_EPISODE = Pattern.compile("(?i)(?<![a-z0-9])S(?:EASON)?\\s*0*(\\d{1,3})\\s*[-._ ]*E(?:P(?:ISODE)?)?\\s*0*(\\d{1,4})(?![a-z0-9])");
     private static final Pattern CHINESE_EPISODE = Pattern.compile("第?\\s*0*(\\d{1,4})\\s*[集話话期]");
     private static final Pattern CHINESE_NUMBER_EPISODE = Pattern.compile("第?\\s*([零〇一二兩两三四五六七八九十百千]+)\\s*[集話话期]");
-    private static final Pattern ENGLISH_EPISODE = Pattern.compile("(?i)(?:^|\\b)E(?:P(?:ISODE)?)?\\s*0*(\\d{1,4})(?:\\b|$)");
+    private static final Pattern ENGLISH_EPISODE = Pattern.compile("(?i)(?<![a-z0-9])E(?:P(?:ISODE)?)?\\s*0*(\\d{1,4})(?![a-z0-9])");
     private static final Pattern LABELED_NUMBER = Pattern.compile("^0*(\\d{1,4})\\s*[（(【\\[]");
     private static final Pattern PLAIN_NUMBER = Pattern.compile("^0*(\\d{1,4})$");
     private static final Pattern PLAIN_CHINESE_NUMBER = Pattern.compile("^([零〇一二兩两三四五六七八九十百千]+)$");
     private static final Pattern CHINESE_SEASON = Pattern.compile("第\\s*0*(\\d{1,3})\\s*季");
     private static final Pattern CHINESE_NUMBER_SEASON = Pattern.compile("第\\s*([零〇一二兩两三四五六七八九十百千]+)\\s*季");
-    private static final Pattern SEASON = Pattern.compile("(?i)(?:^|\\b)S(?:EASON)?\\s*0*(\\d{1,3})(?:\\b|$)");
+    private static final Pattern SEASON = Pattern.compile("(?i)(?<![a-z0-9])S(?:EASON)?\\s*0*(\\d{1,3})(?![a-z0-9])");
 
     private EpisodeMatcher() {
     }

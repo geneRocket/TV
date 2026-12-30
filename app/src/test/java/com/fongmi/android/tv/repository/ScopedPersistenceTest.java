@@ -7,6 +7,72 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ScopedPersistenceTest {
+    @Test public void invalidForceSyncCannotEraseHistory() {
+        MemoryPersistence db = new MemoryPersistence();
+        List<Runnable> writes = new ArrayList<>();
+        AtomicInteger changes = new AtomicInteger();
+        HistoryStorage store = storage(db, writes, changes);
+        History old = MemoryPersistence.entry(1, "old", 10);
+        store.save(old);
+        store.sync(1, Collections.singletonList(new History()), true);
+        writes.remove(0).run();
+        assertNotNull(db.history.find(1, old.getKey()));
+        assertEquals(0, changes.get());
+    }
+
+    @Test public void failedForceSyncKeepsHistoryAndPendingProgress() {
+        MemoryPersistence db = new MemoryPersistence();
+        List<Runnable> writes = new ArrayList<>();
+        AtomicInteger changes = new AtomicInteger();
+        HistoryStorage store = storage(db, writes, changes);
+        History old = MemoryPersistence.entry(1, "old", 10);
+        store.save(old);
+        store.find(old, 1);
+        old.setPosition(20);
+        store.saveAsync(old);
+        History first = MemoryPersistence.entry(2, "new", 30);
+        History conflict = first.copy();
+        conflict.setVodName("other");
+        store.sync(1, Arrays.asList(first, conflict), true);
+        writes.remove(1).run();
+        assertEquals(0, changes.get());
+        assertEquals(1, db.history.find(1).size());
+        assertEquals(10, db.history.find(1, old.getKey()).getPosition());
+        assertEquals(20, store.find(old, 1).get(0).getPosition());
+        writes.remove(0).run();
+        assertEquals(20, db.history.find(1, old.getKey()).getPosition());
+    }
+
+    @Test public void forceSyncCancelsOnlyEarlierWritesAndNotifiesOnce() {
+        MemoryPersistence db = new MemoryPersistence();
+        List<Runnable> writes = new ArrayList<>();
+        AtomicInteger changes = new AtomicInteger();
+        HistoryStorage store = storage(db, writes, changes);
+        History old = MemoryPersistence.entry(1, "old", 10);
+        History playing = MemoryPersistence.entry(1, "playing", 20);
+        History remote = MemoryPersistence.entry(2, "new", 30);
+        store.save(remote);
+        store.save(old);
+        store.find(old, 1);
+        store.saveAsync(old);
+        store.saveAsync(playing);
+        db.duringHistoryReplace = () -> {
+            playing.setPosition(40);
+            store.saveAsync(playing);
+        };
+        store.sync(1, Collections.singletonList(remote), true);
+        writes.remove(2).run();
+        assertEquals(1, changes.get());
+        assertTrue(store.find(old, 1).isEmpty());
+        assertNull(store.find(old.getKey(), 1));
+        assertEquals(40, store.find(playing.getKey(), 1).getPosition());
+        writes.forEach(Runnable::run);
+        assertNull(db.history.find(1, old.getKey()));
+        assertEquals(40, db.history.find(1, playing.getKey()).getPosition());
+        assertEquals(30, db.history.find(1, "site@@@new@@@1").getPosition());
+        assertNotNull(db.history.find(2, remote.getKey()));
+    }
+
     @Test public void titleIndexTracksChangesAndPreservesOlderArtworkWithoutFullRowsScan() {
         MemoryPersistence db = new MemoryPersistence();
         List<Runnable> writes = new ArrayList<>();

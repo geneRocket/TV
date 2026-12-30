@@ -2,6 +2,7 @@ package com.fongmi.android.tv.db.dao;
 
 import androidx.room.Dao;
 import androidx.room.Query;
+import androidx.room.Transaction;
 
 import com.fongmi.android.tv.bean.History;
 
@@ -9,6 +10,14 @@ import java.util.List;
 
 @Dao
 public abstract class HistoryDao extends BaseDao<History> {
+
+    @Transaction
+    public void replaceHistory(int cid, List<History> rows) {
+        delete(cid);
+        for (History row : rows) {
+            if (row.getCid() != cid || insert(row) == -1L) throw new IllegalStateException("History import conflict");
+        }
+    }
 
     public static class Title {
         public int cid;

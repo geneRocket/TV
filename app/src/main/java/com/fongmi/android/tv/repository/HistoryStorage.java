@@ -41,6 +41,8 @@ public final class HistoryStorage {
     private final Object QUEUE_LOCK = new Object();
     private static final long REFRESH_THROTTLE_MS = 1000;
     private long lastRefreshAt;
+    // Never reuse a version when an idle key leaves the queue and is enqueued again.
+    private long writeSequence;
 
     void updatePoster(History item, String picture) {
         int cid = item.getCid();
@@ -69,7 +71,7 @@ public final class HistoryStorage {
     public void cancelPendingWrites() {
         synchronized (WRITE_LOCK) {
             synchronized (QUEUE_LOCK) {
-                for (String key : WRITE_VERSIONS.keySet()) WRITE_VERSIONS.merge(key, 1L, Long::sum);
+                for (String key : WRITE_VERSIONS.keySet()) WRITE_VERSIONS.put(key, ++writeSequence);
                 PENDING_WRITES.clear();
             }
         }
@@ -242,7 +244,8 @@ public final class HistoryStorage {
             PendingWrite pending = PENDING_WRITES.get(key);
             if (pending != null && HistoryMergePolicy.supersedes(pending.item, snapshot)) return;
             if (HistoryMergePolicy.supersedes(cache(snapshot), snapshot)) return;
-            long version = WRITE_VERSIONS.merge(key, 1L, Long::sum);
+            long version = ++writeSequence;
+            WRITE_VERSIONS.put(key, version);
             PENDING_WRITES.put(key, new PendingWrite(snapshot, version));
             scheduleWrite(key);
         }
@@ -332,7 +335,7 @@ public final class HistoryStorage {
 
     private void cancelWrite(String key) {
         synchronized (QUEUE_LOCK) {
-            WRITE_VERSIONS.merge(key, 1L, Long::sum);
+            WRITE_VERSIONS.put(key, ++writeSequence);
             PENDING_WRITES.remove(key);
             if (!ACTIVE_WRITES.contains(key)) WRITE_VERSIONS.remove(key);
         }
@@ -411,11 +414,63 @@ public final class HistoryStorage {
         List<History> captured = copy(targets);
         syncExecutor.execute(() -> {
             synchronized (WRITE_LOCK) {
-                if (force) delete(cid);
-                startSync(cid, captured);
+                if (force) {
+                    if (!replaceHistory(cid, captured)) return;
+                } else {
+                    startSync(cid, captured);
+                }
             }
             changed.run();
         });
+    }
+
+    // Called under WRITE_LOCK. Enqueue stays available while Room commits the replacement.
+    private boolean replaceHistory(int cid, List<History> targets) {
+        long cutoff;
+        synchronized (QUEUE_LOCK) {
+            cutoff = writeSequence;
+        }
+        try {
+            dao.get().replaceHistory(cid, replacementRows(cid, targets));
+        } catch (RuntimeException failure) {
+            com.fongmi.android.tv.utils.ThreadPools.log(failure, "History import rolled back.");
+            return false;
+        }
+        titleIndex.clear();
+        synchronized (QUEUE_LOCK) {
+            snapshots.removeMatching(cid, key -> WRITE_VERSIONS.getOrDefault(key, 0L) <= cutoff);
+            String prefix = cid + "@";
+            for (String key : WRITE_VERSIONS.keySet()) {
+                if (key.startsWith(prefix) && WRITE_VERSIONS.get(key) <= cutoff) cancelWrite(key);
+            }
+        }
+        return true;
+    }
+
+    // Apply the usual sync ordering and merge rules without publishing intermediate rows.
+    private List<History> replacementRows(int cid, List<History> targets) {
+        Map<String, List<History>> groups = new LinkedHashMap<>();
+        for (History target : targets) {
+            if (target == null || target.getKey() == null || target.getKey().trim().isEmpty()) {
+                throw new IllegalArgumentException("Missing history key");
+            }
+            target.setKey(PersistedEntryKey.rebase(target.getKey(), cid));
+            target.setCid(cid);
+        }
+        startSync(cid, targets, new SyncAccess() {
+            @Override public List<History> find(History target, int config) {
+                String name = titles.normalizedName(target.getVodName());
+                return groups.computeIfAbsent(isEmpty(name) ? target.getVodName() : name, ignored -> new ArrayList<>());
+            }
+
+            @Override public void update(History target, int config, List<History> items) {
+                items.removeIf(item -> HistoryMergePolicy.mergeInto(target, item, true));
+                items.add(target);
+            }
+        });
+        List<History> rows = new ArrayList<>();
+        for (List<History> group : groups.values()) rows.addAll(group);
+        return rows;
     }
 
     private History copy(History item) { return item == null ? null : item.copy(); }

@@ -82,7 +82,12 @@ final class HistoryCache {
     }
 
     void remove(int cid) {
-        for (String key : new ArrayList<>(entries.keySet())) if (key.startsWith(cid + "@")) entries.remove(key);
+        removeMatching(cid, key -> true);
+    }
+
+    void removeMatching(int cid, Predicate<String> matches) {
+        String prefix = cid + "@";
+        for (String key : entries.keySet()) if (key.startsWith(prefix) && matches.test(key)) entries.remove(key);
     }
 
     List<History> mergeRows(List<Integer> cids, List<History> rows) {

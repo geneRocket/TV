@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 /** Shared title normalization and metadata-suffix stripping for history aggregation and source matching. */
 public final class TitleNormalizer {
 
-    private static final String VERSION_SUFFIX =
+    static final String VERSION_SUFFIX =
             "(?:4k|8k|2160p|1080p|720p|uhd|hdr10\\+?|hdr|bluray|blu-ray|web-dl|webrip|remux|hevc|60fps|120fps|60帧|高码率"
                     + "|dolby|杜比全景声|杜比视界|杜比|蓝光原盘|蓝光|超清|高清版|高清|原盘|完整版|未删减版|导演剪辑版|加长版|修复版|正片|全集"
                     + "|粤语版|国语版|普通话版|粤语中字|国语中字|国粤双语|双语版|中英双字|中文字幕|中字"

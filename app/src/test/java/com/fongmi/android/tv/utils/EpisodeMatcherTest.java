@@ -11,6 +11,27 @@ import static org.junit.Assert.assertEquals;
 public class EpisodeMatcherTest {
 
     @Test
+    public void separatesPartsBeforeReleaseTags() {
+        List<String> names = Arrays.asList("第1期（上）高清", "第1期中 1080P 国语", "第1期（下）高清");
+        assertEquals(2, EpisodeMatcher.find(names, "第1期下", true, -1));
+        assertEquals(1, EpisodeMatcher.find(names, "第1期中", true, -1));
+        assertEquals(false, EpisodeMatcher.sameEpisode(names.get(0), names.get(2)));
+        assertEquals(false, EpisodeMatcher.sameEpisode("第1集", "第1集上 1080P"));
+        assertEquals(true, EpisodeMatcher.sameEpisode("第1集", "第1集 上海之旅"));
+    }
+
+    @Test
+    public void recognizesEpisodeCodesNextToChineseText() {
+        for (String label : Arrays.asList("剧名S01E01", "S01E01国语", "剧名S01E01高清", "剧名EP01国语")) {
+            assertEquals(label, true, EpisodeMatcher.sameEpisode("第1集", label));
+            assertEquals(label, 0, EpisodeMatcher.findByRemoteNumber(Collections.singletonList(label), "1"));
+        }
+        assertEquals(false, EpisodeMatcher.sameEpisode("剧名S02E01国语", "S01E01高清"));
+        assertEquals(null, EpisodeMatcher.episodeNumber("XS01E01"));
+        assertEquals(null, EpisodeMatcher.episodeNumber("S01E01a"));
+    }
+
+    @Test
     public void matchesEquivalentEpisodeFormats() {
         List<String> names = Arrays.asList("第1集", "第2集", "第3集");
         assertEquals(1, EpisodeMatcher.find(names, "S01E02", true, -1));
