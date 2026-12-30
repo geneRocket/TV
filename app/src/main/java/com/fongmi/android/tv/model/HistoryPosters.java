@@ -3,6 +3,7 @@ package com.fongmi.android.tv.model;
 import android.os.SystemClock;
 import android.widget.ImageView;
 
+import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.Setting;
 import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.History;
@@ -94,10 +95,12 @@ public final class HistoryPosters {
                     if (load(item.getVodPic(), item.getSiteKey(), false)) return;
                 } else if (load(alternative.url, alternative.siteKey, false)) return;
             }
-            ImgUtil.rect(title, "", view);
             exhausted = true;
             Long retry = retryAfter.get(key);
-            if (retry != null && SystemClock.elapsedRealtime() < retry) return;
+            if (retry != null && SystemClock.elapsedRealtime() < retry) {
+                ImgUtil.rect(title, "", view);
+                return;
+            }
             String cached = posters.get(key);
             if (cached != null) {
                 detail(cached);
@@ -105,7 +108,12 @@ public final class HistoryPosters {
             }
             String id = item.getVodId();
             Site site = owner.getSite(item.getSiteKey());
-            if (id.isEmpty() || site.isEmpty() || !item.getSiteKey().equals(site.getKey())) return;
+            if (id.isEmpty() || site.isEmpty() || !item.getSiteKey().equals(site.getKey())) {
+                ImgUtil.rect(title, "", view);
+                return;
+            }
+            ImgUtil.clear(view);
+            view.setImageResource(R.drawable.ic_img_loading);
             exhausted = false;
             waiting = true;
             if (pending.add(key)) lookup(key, site, id, title);
@@ -125,8 +133,7 @@ public final class HistoryPosters {
                         HistoryRepository.get().updatePoster(item, url);
                     }
                 } else {
-                    ImgUtil.rect(title, "", view);
-                    failed(key);
+                    unavailable();
                 }
             });
             return true;
@@ -135,7 +142,12 @@ public final class HistoryPosters {
         void detail(String picture) {
             waiting = false;
             exhausted = true;
-            if (!load(picture, item.getSiteKey(), true)) failed(key);
+            if (!load(picture, item.getSiteKey(), true)) unavailable();
+        }
+
+        void unavailable() {
+            ImgUtil.rect(title, "", view);
+            failed(key);
         }
     }
 
