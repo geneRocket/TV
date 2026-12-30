@@ -28,10 +28,10 @@ public class PlaybackReselectionTest {
         Field cache = player.getClass().getDeclaredField("playerState");
         cache.setAccessible(true);
         cache.setInt(player, androidx.media3.common.Player.STATE_BUFFERING);
-        Field players = VideoActivity.class.getDeclaredField("mPlayers");
+        Field players = BaseVideoActivity.class.getDeclaredField("mPlayers");
         players.setAccessible(true);
         players.set(fixture.activity, player);
-        Method buffering = VideoActivity.class.getDeclaredMethod("isBuffering");
+        Method buffering = BaseVideoActivity.class.getDeclaredMethod("isBuffering");
         buffering.setAccessible(true);
         assertEquals(VodPlaybackPhase.IDLE, fixture.playback.flow.state().getPhase());
         assertFalse((Boolean) buffering.invoke(fixture.activity));
@@ -41,7 +41,7 @@ public class PlaybackReselectionTest {
     public void takingControlAfterReadyDoesNotStopSuccessfulPlayback() throws Exception {
         Fixture fixture = new Fixture();
         fixture.playback.recovery.onPhase(VodPlaybackPhase.READY);
-        Method takeControl = VideoActivity.class.getDeclaredMethod("takePlaybackControl");
+        Method takeControl = BaseVideoActivity.class.getDeclaredMethod("takePlaybackControl");
         takeControl.setAccessible(true);
 
         takeControl.invoke(fixture.activity);
@@ -109,7 +109,7 @@ public class PlaybackReselectionTest {
             instance.setAccessible(true);
             activity = (FullscreenVideoActivity) unsafe.getMethod("allocateInstance", Class.class)
                     .invoke(instance.get(null), FullscreenVideoActivity.class);
-            Field recovery = VideoActivity.class.getDeclaredField("mPlaybackFlow");
+            Field recovery = BaseVideoActivity.class.getDeclaredField("mPlaybackFlow");
             recovery.setAccessible(true);
             recovery.set(activity, playback.flow);
             Field candidates = VideoActivity.class.getDeclaredField("mSourceCandidates");
@@ -119,7 +119,7 @@ public class PlaybackReselectionTest {
             Field broken = com.fongmi.android.tv.ui.player.TvVodSourceCandidates.class.getDeclaredField("broken");
             broken.setAccessible(true);
             broken.set(candidates.get(activity), new java.util.HashSet<>());
-            Field lineRecovery = VideoActivity.class.getDeclaredField("mLineRecovery");
+            Field lineRecovery = BaseVideoActivity.class.getDeclaredField("mLineRecovery");
             lineRecovery.setAccessible(true);
             lineRecovery.set(activity, new com.fongmi.android.tv.player.vod.VodLineRecovery());
         }

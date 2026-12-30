@@ -27,8 +27,8 @@ public class PlaybackReselectionTest {
         setField(ViewWidgetVodBinding.class, widget, "progress", progress);
         setField(ActivityVideoBinding.class, binding, "widget", widget);
         setField(VideoActivity.class, fixture.activity, "mBinding", binding);
-        setField(VideoActivity.class, fixture.activity, "mPlaybackCoordinator", fixture.playback.coordinator);
-        setField(VideoActivity.class, fixture.activity, "mUiCallbacks", new CallbackScope(new TaskScheduler() {
+        setField(BaseVideoActivity.class, fixture.activity, "mPlaybackCoordinator", fixture.playback.coordinator);
+        setField(BaseVideoActivity.class, fixture.activity, "mUiCallbacks", new CallbackScope(new TaskScheduler() {
             @Override public void post(Runnable task, long delay) {}
             @Override public void remove(Runnable task) {}
         }));
@@ -52,10 +52,10 @@ public class PlaybackReselectionTest {
         Field cache = player.getClass().getDeclaredField("playerState");
         cache.setAccessible(true);
         cache.setInt(player, androidx.media3.common.Player.STATE_BUFFERING);
-        Field players = VideoActivity.class.getDeclaredField("mPlayers");
+        Field players = BaseVideoActivity.class.getDeclaredField("mPlayers");
         players.setAccessible(true);
         players.set(fixture.activity, player);
-        Method buffering = VideoActivity.class.getDeclaredMethod("isBuffering");
+        Method buffering = BaseVideoActivity.class.getDeclaredMethod("isBuffering");
         buffering.setAccessible(true);
         assertEquals(VodPlaybackPhase.IDLE, fixture.playback.flow.state().getPhase());
         assertFalse((Boolean) buffering.invoke(fixture.activity));
@@ -63,7 +63,7 @@ public class PlaybackReselectionTest {
 
     @Test public void takingControlAfterReadyDoesNotStopSuccessfulPlayback() throws Exception {
         Fixture fixture = new Fixture();
-        Method takeControl = VideoActivity.class.getDeclaredMethod("takePlaybackControl");
+        Method takeControl = BaseVideoActivity.class.getDeclaredMethod("takePlaybackControl");
         takeControl.setAccessible(true);
 
         takeControl.invoke(fixture.activity);
@@ -90,9 +90,9 @@ public class PlaybackReselectionTest {
 
         Fixture() throws Exception {
             activity = allocate(VideoActivity.class);
-            setField(VideoActivity.class, activity, "mPlaybackFlow", playback.flow);
+            setField(BaseVideoActivity.class, activity, "mPlaybackFlow", playback.flow);
             setField(VideoActivity.class, activity, "mBroken", new java.util.HashSet<>());
-            setField(VideoActivity.class, activity, "mLineRecovery", new com.fongmi.android.tv.player.vod.VodLineRecovery());
+            setField(BaseVideoActivity.class, activity, "mLineRecovery", new com.fongmi.android.tv.player.vod.VodLineRecovery());
             playback.recovery.onPhase(VodPlaybackPhase.READY);
         }
     }
