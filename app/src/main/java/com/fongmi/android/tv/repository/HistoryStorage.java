@@ -23,12 +23,14 @@ public final class HistoryStorage {
     private final java.util.concurrent.Executor syncExecutor;
     private final java.util.function.LongSupplier clock;
     private final HistoryAggregator titles;
+    private final HistoryTitleIndex titleIndex;
     public HistoryStorage(java.util.function.Supplier<com.fongmi.android.tv.db.dao.HistoryDao> dao,
                           java.util.function.Consumer<String> deleteTracks, Runnable changed,
                           java.util.concurrent.Executor writer, java.util.concurrent.Executor syncExecutor,
                           java.util.function.LongSupplier clock, java.util.function.Function<String, String> translate) {
         this.dao = dao; this.deleteTracks = deleteTracks; this.changed = changed;
         this.WRITE_EXECUTOR = writer; this.syncExecutor = syncExecutor; this.clock = clock; this.titles = new HistoryAggregator(translate);
+        this.titleIndex = new HistoryTitleIndex(titles);
     }
 
     private final Map<String, PendingWrite> PENDING_WRITES = new ConcurrentHashMap<>();
@@ -58,7 +60,10 @@ public final class HistoryStorage {
     }
 
     public void clearCache() {
-        snapshots.clear();
+        synchronized (WRITE_LOCK) {
+            titleIndex.clear();
+            snapshots.clear();
+        }
     }
 
     public void cancelPendingWrites() {
@@ -119,6 +124,16 @@ public final class HistoryStorage {
         return PersistedEntryKey.config(key, fallback);
     }
 
+    List<History> recent(PersistenceScope scope, int limit) {
+        if (limit <= 0) return Collections.emptyList();
+        synchronized (WRITE_LOCK) {
+            List<Integer> ids = scope.ids();
+            List<History> rows = titleIndex.recent(dao.get(), ids, limit);
+            List<History> visible = titles.aggregateByName(snapshots.mergeRows(ids, rows, item -> true));
+            return visible.size() <= limit ? visible : new ArrayList<>(visible.subList(0, limit));
+        }
+    }
+
     /** Returns loaded history for UI display, aggregated by normalized title across the scope. */
     public List<History> getLoaded(PersistenceScope scope) {
         List<Integer> cids = scope.ids();
@@ -145,6 +160,7 @@ public final class HistoryStorage {
         synchronized (WRITE_LOCK) {
             cancelWrites(cid);
             dao.get().delete(cid);
+            titleIndex.clear();
             snapshots.remove(cid);
         }
         changed.run();
@@ -155,6 +171,7 @@ public final class HistoryStorage {
         synchronized (WRITE_LOCK) {
             for (Integer cid : cids) cancelWrites(cid);
             dao.get().delete(cids);
+            titleIndex.clear();
             for (Integer cid : cids) snapshots.remove(cid);
         }
         changed.run();
@@ -198,6 +215,7 @@ public final class HistoryStorage {
             if (cancelPending) cancelWrite(subject.getCid(), subject.getKey());
             HistoryMergePolicy.preserveCurrentProgressIfNeeded(subject, latest);
             dao.get().insertOrUpdate(subject);
+            titleIndex.saved(subject);
             return cache(subject);
         }
     }
@@ -249,6 +267,7 @@ public final class HistoryStorage {
                     if (latest != null && HistoryMergePolicy.supersedes(latest, pending.item)) continue;
                     HistoryMergePolicy.preserveCurrentProgressIfNeeded(pending.item, latest);
                     dao.get().insertOrUpdate(pending.item);
+                    titleIndex.saved(pending.item);
                     synchronized (QUEUE_LOCK) {
                         if (pending.version == WRITE_VERSIONS.getOrDefault(key, 0L)) cache(pending.item);
                     }
@@ -294,6 +313,7 @@ public final class HistoryStorage {
         synchronized (WRITE_LOCK) {
             cancelWrite(subject.getCid(), subject.getKey());
             dao.get().delete(subject.getCid(), subject.getKey());
+            titleIndex.remove(subject.getKey());
             deleteTracks.accept(subject.getKey());
             snapshots.remove(subject.getCid(), subject.getKey());
         }
@@ -349,11 +369,10 @@ public final class HistoryStorage {
     }
 
     private List<History> findByNormalizedName(String name, List<Integer> cids) {
-        List<History> result = new ArrayList<>();
-        for (History item : snapshots.mergeRows(cids, dao.get().find(cids))) {
-            if (name.equals(titles.normalizedName(item.getVodName()))) result.add(item);
+        synchronized (WRITE_LOCK) {
+            List<History> rows = titleIndex.find(dao.get(), cids, name);
+            return snapshots.mergeRows(cids, rows, item -> name.equals(titles.normalizedName(item.getVodName())));
         }
-        return result;
     }
 
     public void findEpisode(History subject, List<Flag> flags, PersistenceScope scope) {

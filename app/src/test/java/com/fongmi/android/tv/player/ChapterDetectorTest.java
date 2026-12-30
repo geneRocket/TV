@@ -8,6 +8,18 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 public class ChapterDetectorTest {
+    @Test public void skipsContiguousChaptersButKeepsUnlabelledGaps() {
+        List<MediaChapter> chapters = java.util.Arrays.asList(
+                new MediaChapter("前情", 15_000, 30_000),
+                new MediaChapter("OP", 30_000, 90_000),
+                new MediaChapter("ED", 800_000, 860_000),
+                new MediaChapter("下集预告", 860_000, 900_000));
+        assertEquals(0, ChapterDetector.openingAtPosition(chapters, 5_000, 900_000));
+        assertEquals(90_000, ChapterDetector.openingAtPosition(chapters, 16_000, 900_000));
+        assertEquals(100_000, ChapterDetector.findEndingOffsetMs(chapters, 900_000));
+        assertEquals(0, ChapterDetector.findEndingOffsetMs(chapters, 960_000));
+    }
+
 
     @Test
     public void parsesChaptersAndDetectsOpeningAndEnding() {

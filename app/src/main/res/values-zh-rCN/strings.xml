@@ -386,4 +386,8 @@
     <string name="vod_line_changed">播放内容已变化，请重新选择线路</string>
     <string name="vod_line_current">当前线路</string>
     <string name="player_health_empty">无记录</string>
+    <string name="skip_disable_episode">本集不跳过</string>
+    <string name="skip_enable_episode">本集恢复跳过</string>
+    <string name="skip_clear_series">清除整部剧的标记</string>
+    <string name="source_stage_failed">新来源准备失败，继续使用当前来源</string>
 </resources>

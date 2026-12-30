@@ -68,7 +68,6 @@ import com.fongmi.android.tv.ui.custom.PlaybackArtwork;
 import com.fongmi.android.tv.utils.AppTaskScheduler;
 import com.fongmi.android.tv.player.vod.VodSourceSearch;
 import com.fongmi.android.tv.event.RefreshEvent;
-import com.fongmi.android.tv.model.SearchRequestToken;
 import com.fongmi.android.tv.model.SiteViewModel;
 import com.fongmi.android.tv.model.SiteSearchSession;
 import com.fongmi.android.tv.player.IjkUtil;
@@ -78,7 +77,6 @@ import com.fongmi.android.tv.player.exo.ExoUtil;
 import com.fongmi.android.tv.player.PlaybackController;
 import com.fongmi.android.tv.ui.custom.PlaybackVideoViews;
 import com.fongmi.android.tv.ui.custom.PlaybackSubtitleLauncher;
-import com.fongmi.android.tv.player.PlaybackMarkers;
 import com.fongmi.android.tv.player.vod.StartPolicy;
 import com.fongmi.android.tv.player.vod.SourceSwitchCarryOver;
 import com.fongmi.android.tv.player.vod.VodEpisodeCatalog;
@@ -241,30 +239,17 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         activity.startActivity(intent);
     }
 
-    private final VodDetailPresenter mDetail = new VodDetailPresenter(new VodDetailPresenter.Port() {
-        @Override public String nextRequestToken() { return SearchRequestToken.next("detail"); }
-        @Override public String siteKey() { return getKey(); }
-        @Override public String videoId() { return getId(); }
-        @Override public void setPendingRequest(String token) { setPendingDetailRequest(token); }
-        @Override public void cancelPendingRequest() { mPage.cancelRequest(); }
-        @Override public void scheduleSourceTimeout() { scheduleSourceSwitchTimeout(); }
+    private final VodDetailPresenter mDetail = new SharedDetailPort() {
         @Override public void requestDetail(String token) {
             mPage.prefetchHistory();
-            requestPlaybackDetail(token);
+            super.requestDetail(token);
         }
-        @Override public boolean accepts(Result result) { return !isFinishing() && !isDestroyed(); }
-        @Override public void clearSourceTimeout() { clearSourceSwitchTimeout(); mBinding.swipeLayout.setRefreshing(false); }
+        @Override public void clearSourceTimeout() { super.clearSourceTimeout(); mBinding.swipeLayout.setRefreshing(false); }
         @Override public void prepareFor(Vod vod) {}
         @Override public void render(Vod vod) { setDetail(vod); }
-        @Override public boolean isSourceSwitching() { return VideoActivity.this.isSourceSwitching(); }
-        @Override public void resumeSourceSearch() { VideoActivity.this.resumeSourceSearch(); }
         @Override public void continueSourceSwitch() { nextSite(); }
-        @Override public boolean shouldFinishWhenEmpty() { return isFromCollect(); }
-        @Override public boolean hasFallbackName() { return !getName().isEmpty(); }
-        @Override public void finishScreen() { finish(); }
         @Override public void showEmptyState() { showEmpty(); }
         @Override public void showFallbackName() { mBinding.name.setText(getName()); }
-        @Override public void scheduleEmptyFallback() { mUiCallbacks.post(mR4, 10000); }
         @Override public void recoverSource() { checkSearch(false); }
         @Override public void offerOtherSources() {
             showEmpty();
@@ -273,8 +258,7 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
                 start(VideoActivity.this, item.getSiteKey(), item.getVodId(), item.getVodName(), item.getVodPic());
             });
         }
-        @Override public void notifyMessage(String message) { Notify.show(message); }
-    });
+    }.presenter;
 
     @Override
     protected Flag getFlag() {
@@ -391,7 +375,7 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         mR2 = this::setTraffic;
         mR3 = this::setOrient;
         mR4 = this::showEmpty;
-        mR6 = this::onSourceSwitchTimeout;
+        mR6 = mDetail::sourceTimedOut;
         mPiP = new PiP().owner(mPlayers);
         setForeground(true);
         setRecyclerView();
@@ -449,15 +433,13 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         mBinding.control.action.playerVolume.setOnClickListener(view -> com.fongmi.android.tv.ui.dialog.AudioLevelDialog.show(this, false));
         mBinding.control.action.playerLoudness.setOnClickListener(view -> com.fongmi.android.tv.ui.dialog.AudioLevelDialog.show(this, true));
         mBinding.control.action.decode.setOnClickListener(view -> onDecode());
-        mBinding.control.action.ending.setOnClickListener(view -> onEnding());
-        mBinding.control.action.opening.setOnClickListener(view -> onOpening());
+        mMarkers.bind(mBinding.control.action.ending, false);
+        mMarkers.bind(mBinding.control.action.opening, true);
         mBinding.control.action.episodes.setOnClickListener(view -> onEpisodes());
         mBinding.control.action.text.setOnLongClickListener(view -> onTextLong());
         mBinding.control.action.player.setOnLongClickListener(view -> onChoose());
         mBinding.control.action.speed.setOnLongClickListener(view -> onSpeedLong());
         mBinding.control.action.reset.setOnLongClickListener(view -> onResetToggle());
-        mBinding.control.action.ending.setOnLongClickListener(view -> onEndingReset());
-        mBinding.control.action.opening.setOnLongClickListener(view -> onOpeningReset());
         mBinding.video.setOnTouchListener((view, event) -> mKeyDown.onTouchEvent(event));
         mBinding.control.action.getRoot().setOnTouchListener(this::onActionTouch);
         mBinding.swipeLayout.setOnRefreshListener(this::onSwipeRefresh);
@@ -673,10 +655,11 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         mBinding.swipeLayout.setRefreshing(true);
         mBinding.swipeLayout.setEnabled(false);
         mBinding.scroll.scrollTo(0, 0);
-        mClock.setCallback(null);
-        mPlayers.reset();
-        if (mPlaybackFlow != null) mPlaybackFlow.stop();
-        else mPlayers.stop();
+        if (!canHoldSource()) {
+            mClock.setCallback(null);
+            mPlayers.reset();
+            mPlaybackFlow.stop();
+        }
         mPlaybackFlow.resetHistoryGate();
         mPage.clearSelection();
         mFlagAdapter.addAll(new ArrayList<>());
@@ -995,12 +978,7 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
     @Override
     public void onItemClick(Vod item) {
         if (item == null || getBrokenKey(item).equals(getBrokenKey())) return;
-        capturePlaybackPosition();
-        mPlaybackFlow.sources().cancelAutoSelection();
-        mDetail.invalidate();
-        clearSourceSwitchTimeout();
-        mPlaybackFlow.recovery().reset();
-        mPlaybackFlow.sources().select(item);
+        selectSource(item, mDetail);
     }
 
     @Override
@@ -1232,44 +1210,6 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
     @Override
     protected void onDecode(boolean save) {
         mPlaybackFlow.dispatch(PlaybackInput.decode(save));
-    }
-
-    private void onEnding() {
-        if (mPage.history() == null) return;
-        long ending = PlaybackMarkers.endingAt(mPlayers.getPosition(), mPlayers.getDuration());
-        if (ending == PlaybackMarkers.INVALID) return;
-        mPage.history().setEnding(ending);
-        saveHistoryNow();
-        mBinding.control.action.ending.setText(mPlayers.stringToTime(mPage.history().getEnding()));
-        setR1Callback();
-    }
-
-    private boolean onEndingReset() {
-        if (mPage.history() == null) return false;
-        mPage.history().setEnding(0);
-        saveHistoryNow();
-        mBinding.control.action.ending.setText(R.string.play_ed);
-        setR1Callback();
-        return true;
-    }
-
-    private void onOpening() {
-        if (mPage.history() == null) return;
-        long opening = PlaybackMarkers.openingAt(mPlayers.getPosition(), mPlayers.getDuration());
-        if (opening == PlaybackMarkers.INVALID) return;
-        mPage.history().setOpening(opening);
-        saveHistoryNow();
-        mBinding.control.action.opening.setText(mPlayers.stringToTime(mPage.history().getOpening()));
-        setR1Callback();
-    }
-
-    private boolean onOpeningReset() {
-        if (mPage.history() == null) return false;
-        mPage.history().setOpening(0);
-        saveHistoryNow();
-        mBinding.control.action.opening.setText(R.string.play_op);
-        setR1Callback();
-        return true;
     }
 
     private void onEpisodes() {
@@ -1560,12 +1500,6 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
     }
 
     @Override
-    public String subtitlePlaybackKey() {
-        com.fongmi.android.tv.player.vod.VodEpisode episode = mPlaybackFlow.state().getEpisode();
-        return episode == null ? "" : getHistoryKey() + "\n" + episode.getIdentity();
-    }
-
-    @Override
     public void onSubtitleClick() {
         long request = mPlaybackFlow.requestGeneration();
         mUiCallbacks.post(this::hideControl, 200);
@@ -1707,12 +1641,6 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         String artist = title.equals(episode) ? "" : getString(R.string.play_now, episode);
         String artwork = mPage.history() == null ? getPic() : mPage.history().getVodPic();
         mPlayers.setMetadata(title, artist, artwork);
-    }
-
-    private void requestPlaybackDetail(String token) {
-        Result cached = isSourceLoading() ? mVodResolver.backups().takeDetail(getKey(), getId(), token) : null;
-        if (cached == null) mViewModel.detailContent(getKey(), getId(), token);
-        else App.post(() -> mDetail.accept(cached));
     }
 
     private final class RecoveryPort extends SharedRecoveryPort {
@@ -1858,7 +1786,7 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         @Override public void markCurrentSourceBroken() { skipCurrentSource(); }
         @Override public void setManual() { mSiteSearch.setManual(); }
         @Override public void startSourceLoading() { mPlaybackFlow.sourceSwitch().startLoading(); }
-        @Override public void openDetail(Vod vod) { getDetail(vod); }
+        @Override public void openDetail(Vod vod) { openSource(vod, VideoActivity.this::getDetail); }
         @Override public List<Vod> candidates() {
             List<Vod> items = new ArrayList<>();
             for (int i = 0; i < mQuickAdapter.getItemCount(); i++) items.add(mQuickAdapter.get(i));
@@ -1930,15 +1858,7 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         if (!isSourceSwitching()) mPlaybackFlow.sourceSwitch().search(getCurrentSwitchEpisode(), getFlag());
         mPlaybackFlow.sourceSwitch().startLoading();
         mPlaybackFlow.intent().keepCurrentPositionOnNextPlay();
-        getDetail(item);
-    }
-
-    private void resumeSourceSearch() {
-        if (isSourceSwitching()) mPlaybackFlow.sourceSwitch().resumeSearch();
-    }
-
-    private void onSourceSwitchTimeout() {
-        if (isSourceLoading()) mDetail.sourceTimedOut();
+        openSource(item, this::getDetail);
     }
 
     private void showLines() {
@@ -1982,15 +1902,6 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
 
     public void setForeground(boolean foreground) {
         this.foreground = foreground;
-    }
-
-    private void setPendingDetailRequest(String token) {
-        mDetail.expect(token, getKey(), getId());
-        mPage.begin(token, getHistoryKey(), getSiteCid(), getMark(), Setting.getPlaySpeed(), Setting.isIncognito());
-    }
-
-    private boolean isCurrentDetailResult(Result result) {
-        return mDetail.accepts(result);
     }
 
     private boolean isFullscreen() {

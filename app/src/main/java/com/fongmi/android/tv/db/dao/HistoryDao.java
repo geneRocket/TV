@@ -10,6 +10,19 @@ import java.util.List;
 @Dao
 public abstract class HistoryDao extends BaseDao<History> {
 
+    public static class Title {
+        public int cid;
+        public String key;
+        public String vodName;
+        public long createTime;
+    }
+
+    @Query("SELECT cid, `key`, vodName, createTime FROM History WHERE cid IN (:cids)")
+    public abstract List<Title> titles(List<Integer> cids);
+
+    @Query("SELECT * FROM History WHERE `key` IN (:keys)")
+    public abstract List<History> byKeys(List<String> keys);
+
     @Query("SELECT * FROM History WHERE cid = :cid ORDER BY createTime DESC")
     public abstract List<History> find(int cid);
 

@@ -6,6 +6,10 @@ import android.view.ViewGroup;
 import androidx.media3.ui.PlayerView;
 
 import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.utils.Notify;
+import com.fongmi.android.tv.player.vod.VodPlaybackPhase;
+import com.fongmi.android.tv.ui.custom.VodMarkerControls;
+import com.fongmi.android.tv.ui.presenter.VodDetailPresenter;
 import com.fongmi.android.tv.Constant;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.Setting;
@@ -20,6 +24,7 @@ import com.fongmi.android.tv.bean.Sub;
 import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.event.ErrorEvent;
 import com.fongmi.android.tv.model.SiteSearchSession;
+import com.fongmi.android.tv.model.SearchRequestToken;
 import com.fongmi.android.tv.model.SiteViewModel;
 import com.fongmi.android.tv.player.PlaybackController;
 import com.fongmi.android.tv.player.PlaybackInput;
@@ -80,6 +85,7 @@ public abstract class BaseVideoActivity extends BaseActivity {
     protected VodPlaybackFlow mPlaybackFlow;
     protected VodSessionAdapter mSessionAdapter;
     protected VodHistorySession mHistorySession;
+    protected VodMarkerControls mMarkers;
     protected VodPlaybackLifecycle mPlaybackLifecycle;
     protected final CallbackScope mUiCallbacks = new CallbackScope(AppTaskScheduler.get());
     protected final VodHistoryController mHistoryController = new VodHistoryController();
@@ -168,6 +174,8 @@ public abstract class BaseVideoActivity extends BaseActivity {
             }
             @Override public void finish() { BaseVideoActivity.this.finish(); }
         }, MainThreadExecutor.get());
+        mMarkers = new VodMarkerControls(() -> getPage().history(), mPlayers, mPlaybackFlow,
+                this::saveHistoryNow, this::onPlaybackInteraction);
         mPlaybackFlow.installRecovery(recovery, AppTaskScheduler.get());
         mPlaybackFlow.installSources(sources);
         mHistorySession = new VodHistorySession(mPlaybackCoordinator, mPlaybackFlow, mHistoryController, () -> getPage().history(), mPlayers::getChapters);
@@ -374,7 +382,44 @@ public abstract class BaseVideoActivity extends BaseActivity {
         return mPlaybackFlow.sourceSwitch().isLoading();
     }
 
+    protected final void selectSource(Vod item, VodDetailPresenter detail) {
+        capturePlaybackPosition();
+        mPlaybackFlow.sources().cancelAutoSelection();
+        detail.invalidate();
+        clearSourceSwitchTimeout();
+        mPlaybackFlow.recovery().reset();
+        mPlaybackFlow.sources().select(item);
+    }
+
+    protected final boolean canHoldSource() {
+        if (!isSourceLoading()) return false;
+        VodPlaybackPhase phase = mPlaybackFlow.state().getPhase();
+        return phase == VodPlaybackPhase.READY || phase == VodPlaybackPhase.PAUSED;
+    }
+
+    protected final void openSource(Vod item, java.util.function.Consumer<Vod> open) {
+        mVodResolver.backups().cancelSelection();
+        if (!canHoldSource() || getFlag() == null || item.getSite() == null) {
+            open.accept(item);
+            return;
+        }
+        long generation = mPlaybackFlow.requestGeneration();
+        mVodResolver.backups().stage(getFlag(), getCurrentSwitchEpisode(), item, ready -> {
+            if (isFinishing() || isDestroyed() || !isSourceLoading() || !mPlaybackFlow.acceptsRequest(generation)) return;
+            if (!ready) {
+                mPlaybackFlow.intent().clear();
+                clearSourceSwitch();
+                Notify.show(R.string.source_stage_failed);
+                return;
+            }
+            capturePlaybackPosition();
+            mCarryOver = SourceSwitchCarryOver.capture(getPage().history(), mPlayers);
+            open.accept(item);
+        });
+    }
+
     protected void clearSourceSwitch() {
+        if (mVodResolver != null) mVodResolver.backups().cancelSelection();
         clearSourceSwitchTimeout();
         mCarryOver = null;
         mPlaybackFlow.sourceSwitch().clear();
@@ -419,6 +464,7 @@ public abstract class BaseVideoActivity extends BaseActivity {
     }
 
     protected void takePlaybackControl() {
+        if (canHoldSource()) mPlaybackFlow.cancelPendingSwitch();
         mPlaybackFlow.sources().cancelAutoSelection();
         mPlaybackFlow.recovery().takeControl();
     }
@@ -429,6 +475,43 @@ public abstract class BaseVideoActivity extends BaseActivity {
 
     protected boolean canCommitCurrentHistory() {
         return mHistorySession != null && mHistorySession.canCommit();
+    }
+
+    public final String subtitlePlaybackKey() {
+        com.fongmi.android.tv.player.vod.VodEpisode episode = mPlaybackFlow.state().getEpisode();
+        return episode == null ? "" : getHistoryKey() + "\n" + episode.getIdentity();
+    }
+
+    protected final void resumeSourceSearch() {
+        if (isSourceSwitching()) mPlaybackFlow.sourceSwitch().resumeSearch();
+    }
+
+    /** The detail token, scoped history and selected backup must always refer to the same route. */
+    protected abstract class SharedDetailPort implements VodDetailPresenter.Port {
+        public final VodDetailPresenter presenter = new VodDetailPresenter(this);
+
+        @Override public String nextRequestToken() { return SearchRequestToken.next("detail"); }
+        @Override public String siteKey() { return getKey(); }
+        @Override public String videoId() { return getId(); }
+        @Override public void setPendingRequest(String token) {
+            getPage().begin(token, getHistoryKey(), getSiteCid(), getMark(), Setting.getPlaySpeed(), Setting.isIncognito());
+        }
+        @Override public void cancelPendingRequest() { getPage().cancelRequest(); }
+        @Override public void scheduleSourceTimeout() { scheduleSourceSwitchTimeout(); }
+        @Override public void requestDetail(String token) {
+            Result cached = isSourceLoading() ? mVodResolver.backups().takeDetail(getKey(), getId(), token) : null;
+            if (cached == null) mViewModel.detailContent(getKey(), getId(), token);
+            else App.post(() -> presenter.accept(cached));
+        }
+        @Override public boolean accepts(Result result) { return !isFinishing() && !isDestroyed(); }
+        @Override public void clearSourceTimeout() { clearSourceSwitchTimeout(); }
+        @Override public boolean isSourceSwitching() { return BaseVideoActivity.this.isSourceSwitching(); }
+        @Override public void resumeSourceSearch() { BaseVideoActivity.this.resumeSourceSearch(); }
+        @Override public boolean shouldFinishWhenEmpty() { return isFromCollect(); }
+        @Override public boolean hasFallbackName() { return !getName().isEmpty(); }
+        @Override public void finishScreen() { finish(); }
+        @Override public void scheduleEmptyFallback() { mUiCallbacks.post(mR4, 10000); }
+        @Override public void notifyMessage(String message) { Notify.show(message); }
     }
 
     protected void saveHistoryNow() {

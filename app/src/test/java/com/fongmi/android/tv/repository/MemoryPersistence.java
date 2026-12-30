@@ -12,9 +12,29 @@ public final class MemoryPersistence {
     public final Map<String, Keep> keepRows = new LinkedHashMap<>();
     public final List<Integer> historyQueries = new ArrayList<>();
     private String key(int cid, String key) { return cid + ":" + key; }
+    public int titleReads, fullReads;
     public final HistoryDao history = new HistoryDao() {
+        @Override public List<Title> titles(List<Integer> cids) {
+            titleReads++;
+            List<Title> result = new ArrayList<>();
+            for (History row : historyRows.values()) if (cids.contains(row.getCid())) {
+                Title title = new Title();
+                title.cid = row.getCid();
+                title.key = row.getKey();
+                title.vodName = row.getVodName();
+                title.createTime = row.getCreateTime();
+                result.add(title);
+            }
+            return result;
+        }
+        @Override public List<History> byKeys(List<String> keys) {
+            List<History> result = new ArrayList<>();
+            for (History row : historyRows.values()) if (keys.contains(row.getKey())) result.add(row.copy());
+            return result;
+        }
         @Override public List<History> find(int cid) { return find(Collections.singletonList(cid)); }
         @Override public List<History> find(List<Integer> cids) {
+            fullReads++;
             historyQueries.addAll(cids); List<History> result = new ArrayList<>();
             for (History row : historyRows.values()) if (cids.contains(row.getCid())) result.add(row.copy());
             return result;

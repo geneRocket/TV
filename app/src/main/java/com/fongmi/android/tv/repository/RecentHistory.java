@@ -16,6 +16,14 @@ public final class RecentHistory extends History {
             siteKey = source.getSiteKey();
             url = source.getVodPic();
         }
+
+        @Override public boolean equals(Object other) {
+            if (!(other instanceof Poster)) return false;
+            Poster that = (Poster) other;
+            return siteKey.equals(that.siteKey) && url.equals(that.url);
+        }
+
+        @Override public int hashCode() { return 31 * siteKey.hashCode() + url.hashCode(); }
     }
 
     private final transient List<Poster> posters = new ArrayList<>();

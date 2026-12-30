@@ -25,6 +25,55 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 public class VodPlaybackFlowTest {
+    @Test public void episodeExceptionSurvivesReloadAndClearsOnNextEpisode() {
+        Fixture f = new Fixture();
+        f.start();
+        f.flow.setSkipDisabled(true, true);
+        f.flow.reload();
+        f.resolve();
+        assertTrue(f.flow.skipDisabled(true));
+        f.coordinator.setEpisodes(java.util.Arrays.asList(
+                new VodEpisode("one", "site", "flag", "one", "one"),
+                new VodEpisode("two", "site", "flag", "two", "two")));
+        assertTrue(f.coordinator.next());
+        assertFalse(f.flow.skipDisabled(true));
+    }
+
+    @Test public void newPlaybackSupersedesPendingDetailWithoutLeakingPositionIntent() {
+        Fixture f = new Fixture();
+        f.start();
+        f.flow.sourceSwitch().search("1", null);
+        f.flow.sourceSwitch().startLoading();
+        f.flow.intent().keepCurrentPositionOnNextPlay();
+        f.coordinator.replay();
+        assertFalse(f.flow.sourceSwitch().isActive());
+        assertFalse(f.flow.intent().hasKeepCurrentPositionOnNextPlay());
+    }
+
+    @Test public void oldReadyCannotFinishPendingSourceSelection() {
+        Fixture f = new Fixture();
+        f.start();
+        f.flow.sourceSwitch().search("1", null);
+        f.flow.sourceSwitch().startLoading();
+        f.engine.emit(EnginePhase.READY, 42_000);
+        assertTrue(f.flow.sourceSwitch().isLoading());
+        f.flow.sourceSwitch().startPlayback();
+        f.engine.emit(EnginePhase.READY, 44_000);
+        assertFalse(f.flow.sourceSwitch().isActive());
+    }
+
+    @Test public void markerExceptionOnlyAppliesToCurrentPlayback() {
+        Fixture f = new Fixture();
+        f.start();
+        f.flow.setSkipDisabled(false, true);
+        f.flow.onPosition(99_000, 100_000, 0, 5_000);
+        assertTrue(f.order.isEmpty());
+        assertFalse(f.flow.skipDisabled(true));
+        f.flow.setSkipDisabled(false, false);
+        f.flow.onPosition(99_000, 100_000, 0, 5_000);
+        assertEquals(Collections.singletonList("next"), f.order);
+    }
+
     @Test public void backDuringSourceSwitchOnReadyStreamDoesNotStopPlayback() {
         Fixture f = new Fixture();
         java.util.List<String> calls = new ArrayList<>();

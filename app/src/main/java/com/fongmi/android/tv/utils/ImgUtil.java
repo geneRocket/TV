@@ -10,6 +10,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.bumptech.glide.load.DataSource;
 import com.bumptech.glide.load.engine.GlideException;
 import com.bumptech.glide.load.model.GlideUrl;
@@ -96,8 +97,12 @@ public class ImgUtil {
 
     private static void load(String text, String url, Site site, ImageView view, ImageView.ScaleType scaleType, boolean rect, Consumer<Boolean> result) {
         view.setScaleType(scaleType);
-        if (!TextUtils.isEmpty(url)) Glide.with(view).asBitmap().load(getUrl(url, site)).placeholder(R.drawable.ic_img_loading).dontAnimate().sizeMultiplier(Setting.getThumbnail()).signature(getSignature(url)).listener(getListener(view, scaleType, result)).into(view);
-        else {
+        if (!TextUtils.isEmpty(url)) {
+            Glide.with(view).asBitmap().load(getUrl(url, site)).placeholder(R.drawable.ic_img_loading)
+                    .diskCacheStrategy(result == null ? DiskCacheStrategy.AUTOMATIC : DiskCacheStrategy.ALL)
+                    .dontAnimate().sizeMultiplier(Setting.getThumbnail()).signature(getSignature(url))
+                    .listener(getListener(view, scaleType, result)).into(view);
+        } else {
             Glide.with(view).clear(view);
             if (text.length() > 0) view.setImageDrawable(getTextDrawable(text.substring(0, 1), rect));
             else view.setImageResource(R.drawable.ic_img_error);

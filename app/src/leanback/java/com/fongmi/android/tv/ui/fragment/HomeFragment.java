@@ -253,7 +253,7 @@ public class HomeFragment extends BaseFragment implements VodPresenter.OnClickLi
         }
         final int requestId = ++mHistoryRequestId;
         App.execute(() -> {
-            List<History> items = HistoryRepository.get().loaded();
+            List<History> items = HistoryRepository.get().recent(30);
             App.post(() -> {
                 if (!isViewReady() || requestId != mHistoryRequestId) return;
                 boolean currentEnabled = Setting.isHomeHistory();

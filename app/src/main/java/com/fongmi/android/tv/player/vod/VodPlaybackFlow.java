@@ -74,7 +74,15 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
                 state = value;
                 if (value.getPhase() != VodPlaybackPhase.READY && value.getPhase() != VodPlaybackPhase.BUFFERING) watchdog.reset();
                 if (recovery != null) recovery.onPhase(value.getPhase());
-                if (value.getPhase() == VodPlaybackPhase.READY) {
+                // A real handoff calls startPlayback() before resolving. A different request
+                // (e.g. next episode) supersedes a still-pending detail lookup.
+                if (value.getPhase() == VodPlaybackPhase.RESOLVING && sourceSwitch.isLoading()) {
+                    intent.clear();
+                    if (recovery != null) recovery.cancelSourceSwitch();
+                    sourceSwitch.clear();
+                }
+                // A READY callback from the still-playing source cannot complete a pending detail fetch.
+                if (value.getPhase() == VodPlaybackPhase.READY && !sourceSwitch.isLoading()) {
                     sourceSwitch.clear();
                 }
                 for (VodPlaybackObserver observer : new LinkedHashSet<>(observers)) {
@@ -156,6 +164,12 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
         } else recovery.onSample(action);
     }
 
+    public boolean skipDisabled(boolean opening) { return coordinator.skipDisabled(opening); }
+
+    public void setSkipDisabled(boolean opening, boolean disabled) {
+        coordinator.setSkipDisabled(opening, disabled);
+    }
+
     public void onPosition(long position, long duration, long opening, long ending) {
         long generation = coordinator.generation();
         enqueueOwned(() -> {
@@ -163,11 +177,11 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
                     || state.getPhase() != VodPlaybackPhase.READY || coordinator.state().getPhase() != VodPlaybackPhase.READY
                     || !coordinator.wantsPlayback()) return;
             if (duration <= 0) return;
-            if (opening > 0 && opening <= duration / 2 && position > 0 && position < opening && !coordinator.isOpeningSuppressed()) {
+            if (!skipDisabled(true) && opening > 0 && opening <= duration / 2 && position > 0 && position < opening && !coordinator.isOpeningSuppressed()) {
                 port.seekPresentation(opening);
                 coordinator.seekTo(opening);
                 port.onAutoSkip(true, opening);
-            } else if (ending > 0 && ending <= duration / 2 && position >= duration - ending && generation != markerGeneration) {
+            } else if (!skipDisabled(false) && ending > 0 && ending <= duration / 2 && position >= duration - ending && generation != markerGeneration) {
                 markerGeneration = generation;
                 port.onAutoSkip(false, duration - ending);
                 finishEpisode();
@@ -241,6 +255,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
             return true;
         }
         if (sourceSwitch.isActive()) {
+            intent.clear();
             VodPlaybackPhase phase = coordinator.state().getPhase();
             boolean stillPlaying = phase == VodPlaybackPhase.READY || phase == VodPlaybackPhase.PAUSED
                     || phase == VodPlaybackPhase.PREPARING || phase == VodPlaybackPhase.BUFFERING;

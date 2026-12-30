@@ -3,6 +3,7 @@ package com.fongmi.android.tv.model;
 import android.os.SystemClock;
 import android.widget.ImageView;
 
+import com.fongmi.android.tv.Setting;
 import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.bean.Site;
@@ -42,6 +43,8 @@ public final class HistoryPosters {
             cancel();
             owner = config;
         }
+        Request previous = bindings.get(view);
+        if (previous != null && previous.matches(item)) return;
         Request request = new Request(item, view);
         bindings.put(view, request);
         request.next();
@@ -60,7 +63,16 @@ public final class HistoryPosters {
         final String title;
         final Set<String> tried = new HashSet<>();
         int index = -1;
-        boolean waiting;
+        boolean waiting, exhausted;
+        final int quality = Setting.getQuality();
+
+        boolean matches(History next) {
+            if (exhausted || quality != Setting.getQuality() || !item.getKey().equals(next.getKey())
+                    || !java.util.Objects.equals(item.getVodPic(), next.getVodPic())
+                    || !java.util.Objects.equals(item.getVodName(), next.getVodName())) return false;
+            if (waiting && item.getCreateTime() != next.getCreateTime()) return false;
+            return alternatives.equals(RecentHistory.alternatives(next));
+        }
 
         Request(History item, ImageView view) {
             this.item = item;
@@ -83,6 +95,7 @@ public final class HistoryPosters {
                 } else if (load(alternative.url, alternative.siteKey, false)) return;
             }
             ImgUtil.rect(title, "", view);
+            exhausted = true;
             Long retry = retryAfter.get(key);
             if (retry != null && SystemClock.elapsedRealtime() < retry) return;
             String cached = posters.get(key);
@@ -93,6 +106,7 @@ public final class HistoryPosters {
             String id = item.getVodId();
             Site site = owner.getSite(item.getSiteKey());
             if (id.isEmpty() || site.isEmpty() || !item.getSiteKey().equals(site.getKey())) return;
+            exhausted = false;
             waiting = true;
             if (pending.add(key)) lookup(key, site, id, title);
         }
@@ -105,6 +119,7 @@ public final class HistoryPosters {
                 if (!recovered) {
                     if (!success) next();
                 } else if (success) {
+                    exhausted = false;
                     if (!url.equals(posters.get(key))) {
                         posters.put(key, url);
                         HistoryRepository.get().updatePoster(item, url);
@@ -119,6 +134,7 @@ public final class HistoryPosters {
 
         void detail(String picture) {
             waiting = false;
+            exhausted = true;
             if (!load(picture, item.getSiteKey(), true)) failed(key);
         }
     }

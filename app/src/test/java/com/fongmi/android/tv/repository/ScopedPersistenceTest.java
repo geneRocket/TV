@@ -7,6 +7,38 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ScopedPersistenceTest {
+    @Test public void titleIndexTracksChangesAndPreservesOlderArtworkWithoutFullRowsScan() {
+        MemoryPersistence db = new MemoryPersistence();
+        List<Runnable> writes = new ArrayList<>();
+        HistoryStorage store = storage(db, writes, new AtomicInteger());
+        PersistenceScope scope = new PersistenceScope(1, Arrays.asList(1, 2));
+        History old = MemoryPersistence.entry(1, "movie", 10);
+        old.setVodPic("poster");
+        store.save(old);
+        History newer = MemoryPersistence.entry(2, "movie", 20);
+        newer.setCreateTime(200);
+        store.save(newer);
+        store.save(MemoryPersistence.entry(2, "other", 30));
+        List<History> recent = store.recent(scope, 1);
+        assertEquals(1, recent.size());
+        assertEquals(newer.getKey(), recent.get(0).getKey());
+        assertEquals(1, RecentHistory.alternatives(recent.get(0)).size());
+        assertEquals(2, store.find(old, scope).size());
+        newer.setVodName("renamed");
+        newer.setCreateTime(300);
+        store.saveAsync(newer);
+        assertEquals(1, store.find(old, scope).size());
+        assertEquals(1, store.find(newer, scope).size());
+        assertEquals("renamed", store.recent(scope, 1).get(0).getVodName());
+        writes.remove(0).run();
+        assertEquals(1, store.find(newer, scope).size());
+        assertEquals(1, db.titleReads);
+        assertEquals(0, db.fullReads);
+        store.delete(2);
+        assertTrue(store.find(newer, scope).isEmpty());
+        assertEquals(1, store.recent(scope, 10).size());
+    }
+
     private HistoryStorage storage(MemoryPersistence db,List<Runnable> writes,AtomicInteger changes) {
         return new HistoryStorage(()->db.history,key->{},changes::incrementAndGet,writes::add,writes::add,()->5000L,value->value);
     }

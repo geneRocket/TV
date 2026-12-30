@@ -36,6 +36,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     private boolean attemptPrepared;
     private long opening;
     private boolean openingSuppressed;
+    private boolean skipOpeningDisabled, skipEndingDisabled;
     private boolean closed;
     private com.fongmi.android.tv.utils.TaskScheduler timeoutScheduler;
     private long resolveTimeoutMillis;
@@ -47,6 +48,8 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     private boolean playWhenReady = true;
     private boolean playbackAllowed = true;
     private boolean preserveControls;
+    private boolean holdingSource;
+    private boolean seekDuringHandoff;
     private boolean overrideFormat;
     private String recoveryFormat;
     private float resumeSpeed = 1;
@@ -141,6 +144,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         try { position = currentPosition(); }
         catch (RuntimeException ignored) { }
         clearTimeout();
+        holdingSource = false;
         long timedOutRequest = ++requestId;
         pendingRequestId = 0;
         acceptingSession = false;
@@ -238,28 +242,31 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
             preserveControls(!playWhenReady, snapshot.getSpeed());
         }
         if (policy != StartPolicy.KEEP_CURRENT_POSITION) {
+            skipOpeningDisabled = skipEndingDisabled = false;
             preserveControls = false;
             playWhenReady = true;
         }
         long currentPosition = state.getEpisode() == null ? -1 : currentPosition();
         long currentRequest = ++requestId;
+        boolean changed = state.getEpisode() != null && (!target.getSiteKey().equals(state.getEpisode().getSiteKey())
+                || !target.getFlag().equals(state.getEpisode().getFlag()));
+        boolean keep = policy == StartPolicy.KEEP_CURRENT_POSITION;
+        // A working route can keep rendering during resolution. New episodes and failed
+        // sessions must still stop immediately. Reject all events from the old attempt.
+        holdingSource = keep && changed && playbackAllowed && (holdingSource || acceptingSession
+                && (state.getPhase() == VodPlaybackPhase.READY || state.getPhase() == VodPlaybackPhase.PAUSED));
+        seekDuringHandoff = false;
         played = false;
         pendingRequestId = currentRequest;
         parsing = false;
         acceptingSession = false;
         attemptPrepared = false;
         cancelResolve();
-        // Stop only after capturing progress and invalidating old callbacks. A
-        // caller-side stop would discard live progress too early.
-        try { session.stop(); }
-        catch (RuntimeException error) { ThreadPools.log(error, "Previous playback stop failed."); }
+        if (!holdingSource) stopPrevious();
         if (closed || currentRequest != requestId) return;
         VodEpisode episode = episodes.get(index);
         long preserved = preservedPosition(episode, policy);
         long startPosition = startPosition(policy, resumePosition(episode), currentPosition, preserved);
-        boolean changed = state.getEpisode() != null && (!episode.getSiteKey().equals(state.getEpisode().getSiteKey())
-                || !episode.getFlag().equals(state.getEpisode().getFlag()));
-        boolean keep = policy == StartPolicy.KEEP_CURRENT_POSITION;
         // On first selection KEEP_CURRENT_POSITION falls back to history when there is no engine yet.
         boolean fromHistory = policy == StartPolicy.RESUME_SAVED || (keep && preserved < 0 && currentPosition < 0);
         boolean saved = fromHistory && resumePosition(episode) > 0 && resumeDuration > 0;
@@ -288,6 +295,12 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
                 publish(new VodPlaybackState(VodPlaybackPhase.ERROR, episode, index, startPosition, -1, error));
             }
         }
+    }
+
+    private void stopPrevious() {
+        holdingSource = false;
+        try { session.stop(); }
+        catch (RuntimeException error) { ThreadPools.log(error, "Previous playback stop failed."); }
     }
 
     private synchronized void beginParsing(long request) {
@@ -337,7 +350,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         playWhenReady = true;
         if (state.getPhase() == VodPlaybackPhase.ENDED) { replay(); return; }
         updateTimeout(state.getPhase());
-        if (acceptingSession && playbackAllowed) session.play();
+        if ((acceptingSession || holdingSource) && playbackAllowed) session.play();
         if (changed) publishLoadingIntent(previous);
     }
 
@@ -403,6 +416,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         resumeDuration = resumePosition = opening = lastDuration = 0;
         resumeGuard.start(0, 0, false);
         openingSuppressed = false;
+        skipOpeningDisabled = skipEndingDisabled = false;
         preserveControls = false;
         checkpoint = null;
         playWhenReady = true;
@@ -415,7 +429,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         VodPlaybackState previous = state;
         playWhenReady = false;
         updateTimeout(state.getPhase());
-        if (acceptingSession) session.pause();
+        if (acceptingSession || holdingSource) session.pause();
         if (changed) publishLoadingIntent(previous);
     }
 
@@ -424,6 +438,15 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         if (state != previous || !previous.getPhase().isLoading()) return;
         publish(new VodPlaybackState(previous.getPhase(), previous.getEpisode(), previous.getEpisodeIndex(),
                 previous.getPosition(), previous.getDuration(), previous.getError()));
+    }
+
+    synchronized boolean skipDisabled(boolean opening) {
+        return opening ? skipOpeningDisabled : skipEndingDisabled;
+    }
+
+    synchronized void setSkipDisabled(boolean opening, boolean disabled) {
+        if (opening) skipOpeningDisabled = disabled;
+        else skipEndingDisabled = disabled;
     }
 
     synchronized boolean isOpeningSuppressed() {
@@ -442,6 +465,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         resumeGuard.start(0, 0, false);
         if (acceptingSession) session.seekTo(position);
         else if (state.getPhase() == VodPlaybackPhase.RESOLVING) {
+            seekDuringHandoff = true;
             publish(new VodPlaybackState(VodPlaybackPhase.RESOLVING, state.getEpisode(), state.getEpisodeIndex(),
                     Math.max(position, 0), state.getDuration(), null));
         }
@@ -452,6 +476,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         long stoppedPosition = state.getPosition();
         try { stoppedPosition = currentPosition(); }
         catch (RuntimeException ignored) { /* A failed engine must still be stopped. */ }
+        holdingSource = false;
         long stoppingRequest = ++requestId;
         pendingRequestId = 0;
         acceptingSession = false;
@@ -518,9 +543,19 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         float speed = resumeSpeed;
         preserveControls = false;
         try {
+            if (holdingSource && !seekDuringHandoff) {
+                EngineSnapshot live = session.snapshot();
+                if (live != null && live.getSessionId() == session.state().getSessionId()
+                        && live.getPosition() > startPosition) {
+                    startPosition = live.getPosition();
+                    resumeGuard.start(startPosition, lastDuration, true);
+                }
+            }
             PlaybackItem item = itemFactory.create(episode, resolved.getResult(), startPosition)
                     .withPlayWhenReady(playWhenReady && playbackAllowed);
             if (overrideFormat) item = item.withFormat(recoveryFormat);
+            if (closed || expectedRequest != requestId) return;
+            if (holdingSource) stopPrevious();
             if (closed || expectedRequest != requestId) return;
             acceptingSession = true;
             attemptPrepared = true;
@@ -666,6 +701,11 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     }
 
     private void publish(VodPlaybackState next) {
+        if (holdingSource && (next.getPhase() == VodPlaybackPhase.ERROR || next.getPhase() == VodPlaybackPhase.SUSPENDED)) {
+            long owner = requestId;
+            stopPrevious();
+            if (closed || owner != requestId) return;
+        }
         next = withCurrentEpisodeIndex(next);
         state = next;
         if (next.getPhase() == VodPlaybackPhase.READY) played = true;

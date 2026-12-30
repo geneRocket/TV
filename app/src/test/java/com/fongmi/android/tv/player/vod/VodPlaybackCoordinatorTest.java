@@ -32,6 +32,49 @@ import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
 
 public class VodPlaybackCoordinatorTest {
+    @Test public void sourceHandoffKeepsRenderingUntilResolvedAndSamplesLatestPosition() {
+        ManualResolver resolver = new ManualResolver();
+        FakeEngine engine = new FakeEngine();
+        VodPlaybackCoordinator coordinator = coordinator(resolver, engine);
+        coordinator.play(0, StartPolicy.FRESH);
+        resolver.resolve(resolver.lastRequestId);
+        long old = engine.request.getSessionId();
+        engine.emit(EngineEvent.state(old, EnginePhase.READY, 20_000, 500_000));
+        int stops = engine.stops;
+        coordinator.setEpisodes(Collections.singletonList(new VodEpisode("other", "new", "line", "第1集", "new-url")));
+        coordinator.play(0, StartPolicy.KEEP_CURRENT_POSITION);
+        assertEquals(stops, engine.stops);
+        engine.emit(EngineEvent.state(old, EnginePhase.READY, 24_000, 500_000));
+        assertEquals(VodPlaybackPhase.RESOLVING, coordinator.state().getPhase());
+        resolver.resolve(resolver.lastRequestId);
+        assertEquals(stops + 1, engine.stops);
+        assertEquals("new-url", engine.request.getUrl());
+        assertEquals(24_000, engine.request.getStartPosition());
+    }
+
+    @Test public void pausedHandoffRespectsSeekAndSupersededResolver() {
+        ManualResolver resolver = new ManualResolver();
+        FakeEngine engine = new FakeEngine();
+        VodPlaybackCoordinator coordinator = coordinator(resolver, engine);
+        coordinator.play(0, StartPolicy.FRESH);
+        resolver.resolve(resolver.lastRequestId);
+        engine.emit(EngineEvent.state(engine.request.getSessionId(), EnginePhase.READY, 20_000, 500_000));
+        int stops = engine.stops;
+        coordinator.setEpisodes(Arrays.asList(new VodEpisode("a", "a", "line", "1", "url-a"),
+                new VodEpisode("b", "b", "line", "1", "url-b")));
+        coordinator.play(0, StartPolicy.KEEP_CURRENT_POSITION);
+        long first = resolver.lastRequestId;
+        coordinator.play(1, StartPolicy.KEEP_CURRENT_POSITION);
+        coordinator.pause();
+        coordinator.seekTo(5000);
+        resolver.resolve(first);
+        assertEquals(stops, engine.stops);
+        resolver.resolve(resolver.lastRequestId);
+        assertEquals("url-b", engine.request.getUrl());
+        assertEquals(5000, engine.request.getStartPosition());
+        assertFalse(engine.request.isPlayWhenReady());
+    }
+
     @Test public void currentMediaUrlOnlyMatchesPreparedAttempt() {
         ManualResolver resolver = new ManualResolver();
         FakeEngine engine = new FakeEngine();

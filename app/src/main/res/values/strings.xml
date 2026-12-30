@@ -399,4 +399,8 @@
     <string name="vod_line_changed">Playback changed. Open the list again.</string>
     <string name="vod_line_current">Current</string>
     <string name="player_health_empty">No records</string>
+    <string name="skip_disable_episode">Disable for this episode</string>
+    <string name="skip_enable_episode">Enable for this episode</string>
+    <string name="skip_clear_series">Clear series marker</string>
+    <string name="source_stage_failed">Could not prepare this source. Keeping the current one.</string>
 </resources>

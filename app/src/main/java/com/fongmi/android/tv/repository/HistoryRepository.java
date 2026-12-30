@@ -39,6 +39,10 @@ public final class HistoryRepository {
         return storage.get(configId);
     }
 
+    public List<History> recent(int limit) {
+        return storage.recent(scopes.get(), limit);
+    }
+
     public List<History> loaded() {
         return storage.getLoaded(scopes.get());
     }

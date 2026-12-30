@@ -86,10 +86,21 @@ final class HistoryCache {
     }
 
     List<History> mergeRows(List<Integer> cids, List<History> rows) {
+        return mergeRows(cids, rows, null);
+    }
+
+    List<History> mergeRows(List<Integer> cids, List<History> rows, Predicate<History> match) {
         Map<String, History> merged = new LinkedHashMap<>();
-        for (History item : read(rows)) merged.put(cacheKey(item.getCid(), item.getKey()), item);
+        for (History row : rows) {
+            String key = cacheKey(row.getCid(), row.getKey());
+            // Large lists should not evict the entire hot cache on every home refresh.
+            History item = rows.size() > MAX_CACHE_SIZE && !entries.containsKey(key) ? row : store(row, true);
+            if (match == null || match.test(item)) merged.put(key, item);
+        }
         for (History item : entries.values()) {
             if (!cids.contains(item.getCid())) continue;
+            // Only queued changes can introduce a match absent from the persisted index.
+            if (match != null && (!writing.test(cacheKey(item.getCid(), item.getKey())) || !match.test(item))) continue;
             String key = cacheKey(item.getCid(), item.getKey());
             History old = merged.get(key);
             if (HistoryMergePolicy.isNewerOrBetterSameVersion(item, old)) merged.put(key, copy(item));
