@@ -10,6 +10,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.Assert.*;
 
 public class SpiderRepositoryTest {
+    @Test public void historyPosterOnlyUsesMatchingDetail() {
+        Vod other = vod("other", "wrong.jpg");
+        other.setVodName("Title");
+        Vod match = vod("target", "poster.jpg");
+        assertEquals("poster.jpg", SpiderRepository.findPoster(Arrays.asList(other, match), "target", "Title"));
+        assertEquals("", SpiderRepository.findPoster(Arrays.asList(other), "target", "Title"));
+        other.setVodId("");
+        assertEquals("wrong.jpg", SpiderRepository.findPoster(Arrays.asList(other), "target", "Title"));
+        assertEquals("", SpiderRepository.findPoster(Arrays.asList(other), "target", "Different"));
+    }
+
     @Test public void posterHydrationKeepsListingOrderAndMissingEntries() {
         Vod first = vod("a", "");
         Vod missing = vod("b", "");

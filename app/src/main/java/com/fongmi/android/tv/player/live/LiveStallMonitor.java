@@ -15,7 +15,6 @@ public final class LiveStallMonitor {
     private PlaybackPhase phase;
     private boolean ready;
     private long position = -1;
-    private long buffered = -1;
     private boolean advancing;
     private int stationary;
 
@@ -30,7 +29,7 @@ public final class LiveStallMonitor {
         pending = null;
         phase = null;
         ready = advancing = false;
-        position = buffered = -1;
+        position = -1;
         stationary = 0;
     }
 
@@ -69,14 +68,11 @@ public final class LiveStallMonitor {
 
     private boolean stalled(EngineSnapshot value) {
         long current = value.getPosition();
-        long buffer = value.getBufferedPosition();
-        // Some live streams expose only a moving buffer, with no playback clock.
-        boolean bufferOnly = current == 0 && position == 0 && buffered >= 0 && buffer > buffered;
-        advancing = value.isPlaying() && position >= 0 && (current > position || bufferOnly);
+        // Download progress alone cannot prove that the decoder is playing.
+        advancing = value.isPlaying() && position >= 0 && current > position;
         if (advancing) stationary = 0;
         else if (position >= 0) stationary++;
         position = current;
-        buffered = buffer;
         // Allow longer for an initial zero clock, but never wait indefinitely in READY.
         return stationary >= (current == 0 && value.isPlaying() ? 10 : 6);
     }

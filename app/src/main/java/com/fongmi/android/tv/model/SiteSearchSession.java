@@ -39,7 +39,12 @@ public final class SiteSearchSession implements AutoCloseable {
     private final TaskScheduler scheduler;
     private final boolean ownsExecutor;
     private final int concurrency;
-    private final List<Future<?>> workers = new ArrayList<>();
+    private final Map<Future<?>, ExecutorService> workers = new LinkedHashMap<>();
+    private final Supplier<ExecutorService> pluginFactory;
+
+    private static final class PluginDispatch {
+        static final ExecutorService POOL = ThreadPools.newFixed("plugin-dispatch", ThreadPools.searchConcurrency());
+    }
     // Sites that started with the session and are still running.
     private final List<Site> firstBatch = new ArrayList<>();
     private ExecutorService executor;
@@ -59,7 +64,7 @@ public final class SiteSearchSession implements AutoCloseable {
             @Override public void cancel(String token) { viewModel.cancelSearch(token); }
             @Override public void finish(String token) { viewModel.finishSearch(token); }
             @Override public void timedOut(Site site) { SourceHealthRegistry.get().recordFailure(site.getKey()); }
-        }, ThreadPools::siteSearch, AppTaskScheduler.get(), false, concurrency);
+        }, ThreadPools::siteSearch, () -> PluginDispatch.POOL, AppTaskScheduler.get(), false, concurrency);
     }
 
     SiteSearchSession(Backend backend, Supplier<ExecutorService> executorFactory, TaskScheduler scheduler) {
@@ -68,6 +73,12 @@ public final class SiteSearchSession implements AutoCloseable {
 
     SiteSearchSession(Backend backend, Supplier<ExecutorService> executorFactory, TaskScheduler scheduler,
                       boolean ownsExecutor, int concurrency) {
+        this(backend, executorFactory, null, scheduler, ownsExecutor, concurrency);
+    }
+
+    SiteSearchSession(Backend backend, Supplier<ExecutorService> executorFactory, Supplier<ExecutorService> pluginFactory,
+                      TaskScheduler scheduler, boolean ownsExecutor, int concurrency) {
+        this.pluginFactory = pluginFactory;
         this.backend = backend;
         this.executorFactory = executorFactory;
         this.scheduler = scheduler;
@@ -141,14 +152,26 @@ public final class SiteSearchSession implements AutoCloseable {
         deadline = () -> expire(currentGeneration, onComplete);
         scheduler.post(deadline, SEARCH_TIMEOUT_MS);
         executor = executorFactory.get();
+        List<Site> direct = new ArrayList<>();
+        List<Site> plugins = new ArrayList<>();
+        for (Site site : requests) (site.getType() == 3 ? plugins : direct).add(site);
+        int reserved = SearchDispatch.httpWorkers(concurrency, direct.size(), plugins.size());
+        dispatch(executor, direct, reserved, query, currentToken, currentGeneration, onComplete);
+        if (!plugins.isEmpty()) {
+            dispatch(pluginFactory == null ? executor : pluginFactory.get(), plugins,
+                    Math.min(plugins.size(), Math.max(1, concurrency - reserved)), query, currentToken, currentGeneration, onComplete);
+        }
+    }
+
+    private void dispatch(ExecutorService pool, List<Site> requests, int parallel, String query,
+                          String currentToken, int currentGeneration, Runnable onComplete) {
         AtomicInteger next = new AtomicInteger();
-        int parallel = Math.min(concurrency, requests.size());
         for (int i = 0; i < parallel; i++) {
-            workers.add(executor.submit(() -> {
+            workers.put(pool.submit(() -> {
                 int index;
                 while (isCurrent(currentGeneration, currentToken) && (index = next.getAndIncrement()) < requests.size())
                     search(requests.get(index), index < parallel, query, currentToken, currentGeneration, onComplete);
-            }));
+            }), pool);
         }
     }
 
@@ -260,7 +283,7 @@ public final class SiteSearchSession implements AutoCloseable {
     }
 
     private void cancelWorkers() {
-        for (Future<?> worker : workers) ThreadPools.cancel(executor, worker);
+        workers.forEach((worker, pool) -> ThreadPools.cancel(pool, worker));
         workers.clear();
         if (ownsExecutor && executor != null) executor.shutdownNow();
         executor = null;

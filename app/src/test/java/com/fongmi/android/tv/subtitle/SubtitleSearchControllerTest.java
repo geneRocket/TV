@@ -56,10 +56,11 @@ public class SubtitleSearchControllerTest {
     @Test public void episodeSeparatorsDatesAndDimensionsAreNotEpisodeRanges() {
         SubtitleEpisode current = SubtitleEpisode.playback("Show", "S02E05");
         for (String name : Arrays.asList("Show.S02-E05.srt", "Show.S02E05.2026-01-15.srt",
-                "Show.S02E05.1920-1080.ass")) {
+                "Show.S02E05.1920-1080.ass", "Show.S02E05-1080p.srt", "Show.S02E05-4K.ass",
+                "Show.S02E05-2026-01-15.srt", "Show.S02E05-1920x1080.srt")) {
             assertTrue(name, current.isCurrent(SubtitleEpisode.candidate(sub(name), "Show S02")));
         }
-        for (String name : Arrays.asList("Show.S02E05-E12.srt", "Show.S02E05-12.srt",
+        for (String name : Arrays.asList("Show.S02E05-E12.srt", "Show.S02E05-12.srt", "Show.S02E05-12-1080p.srt",
                 "Show 第05至12集.ass", "01-05.srt", "Show.S01-E05.ass")) {
             assertFalse(name, current.isCurrent(SubtitleEpisode.candidate(sub(name), "Show S02")));
         }

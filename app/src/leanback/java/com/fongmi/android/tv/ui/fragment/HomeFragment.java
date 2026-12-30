@@ -26,6 +26,7 @@ import com.fongmi.android.tv.bean.Button;
 import com.fongmi.android.tv.bean.Func;
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.repository.HistoryRepository;
+import com.fongmi.android.tv.model.HistoryPosters;
 import com.fongmi.android.tv.bean.Keep;
 import com.fongmi.android.tv.repository.KeepRepository;
 import com.fongmi.android.tv.repository.VodEntryResolver;
@@ -78,6 +79,7 @@ public class HomeFragment extends BaseFragment implements VodPresenter.OnClickLi
     private int homeUI;
     private String button;
     private int mHistoryRequestId;
+    private final HistoryPosters mHistoryPosters = new HistoryPosters();
     private int mKeepRequestId;
     private final VodEntryResolver mEntryResolver = new VodEntryResolver(this::isActivityReady);
     private String mRecommendStyleKey;
@@ -303,6 +305,7 @@ public class HomeFragment extends BaseFragment implements VodPresenter.OnClickLi
     @Override
     public void onDestroyView() {
         mEntryResolver.cancel();
+        mHistoryPosters.cancel();
         super.onDestroyView();
     }
 
@@ -526,6 +529,20 @@ public class HomeFragment extends BaseFragment implements VodPresenter.OnClickLi
         } else if (resId == R.string.home_setting) {
             SettingActivity.start(getActivity());
         }
+    }
+
+    @Override
+    public void onBindHistory(History item) {
+        mHistoryPosters.load(item, key -> {
+            if (!isViewReady() || mHistoryAdapter == null) return;
+            for (int i = 0; i < mHistoryAdapter.size(); i++) {
+                History current = (History) mHistoryAdapter.get(i);
+                if (key.equals(current.getKey()) && TextUtils.isEmpty(current.getVodPic())) {
+                    mHistoryAdapter.notifyArrayItemRangeChanged(i, 1);
+                    return;
+                }
+            }
+        });
     }
 
     @Override

@@ -45,7 +45,7 @@ import com.fongmi.android.tv.ui.base.ViewType;
 import com.fongmi.android.tv.ui.custom.CustomScroller;
 import com.fongmi.android.tv.ui.custom.CustomTextListener;
 import com.fongmi.android.tv.ui.dialog.SiteDialog;
-import com.fongmi.android.tv.utils.PauseExecutor;
+import com.fongmi.android.tv.model.SearchDispatch;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.PaginationState;
@@ -82,7 +82,7 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
     private CustomScroller mScroller;
     private SiteViewModel mViewModel;
     private final SearchPosters mPosters = new SearchPosters();
-    private PauseExecutor mExecutor;
+    private SearchDispatch mExecutor;
     private List<Site> mSites;
     private String mSearchToken;
     private String mPageToken;
@@ -287,8 +287,8 @@ public class CollectActivity extends BaseActivity implements CustomScroller.Call
         // Keep every result while details cover this screen. Detach at completion or cancellation.
         mViewModel.search().observeForever(mSearchObserver);
         String token = mSearchToken;
-        mExecutor = new PauseExecutor(Math.min(6, ThreadPools.searchConcurrency()), mSites.size());
-        for (Site site : mSites) mExecutor.submit(() -> search(site, keyword, token));
+        mExecutor = new SearchDispatch(Math.min(6, ThreadPools.searchConcurrency()), mSites);
+        for (Site site : mSites) mExecutor.submit(site, () -> search(site, keyword, token));
         scheduleTimeout();
     }
 

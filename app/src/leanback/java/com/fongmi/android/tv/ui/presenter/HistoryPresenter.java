@@ -27,6 +27,8 @@ public class HistoryPresenter extends Presenter {
 
         void onItemClick(History item);
 
+        void onBindHistory(History item);
+
         void onItemDelete(History item);
 
         boolean onLongClick();
@@ -60,6 +62,7 @@ public class HistoryPresenter extends Presenter {
         History item = (History) object;
         ViewHolder holder = (ViewHolder) viewHolder;
         holder.item = item;
+        mListener.onBindHistory(item);
         holder.card.bind(item, delete);
     }
 

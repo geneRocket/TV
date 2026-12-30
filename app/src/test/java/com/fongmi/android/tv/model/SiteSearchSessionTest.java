@@ -28,6 +28,24 @@ public class SiteSearchSessionTest {
     }, scheduler);
     private int completed;
 
+    @Test public void httpRunsWhilePluginDispatchIsBusy() {
+        QueueExecutor http = new QueueExecutor();
+        QueueExecutor plugins = new QueueExecutor();
+        Site plugin = new Site() {
+            @Override public String getKey() { return "plugin"; }
+            @Override public Integer getType() { return 3; }
+        };
+        SiteSearchSession mixed = new SiteSearchSession(backend, () -> http, () -> plugins, scheduler, false, 2);
+        mixed.start(Arrays.asList(plugin, site("http")), "film", false, () -> completed++);
+        http.runAll();
+        assertEquals(Collections.singletonList("http:film"), backend.searches);
+        assertTrue(mixed.hasPending());
+        plugins.runAll();
+        scheduler.runImmediate();
+        assertEquals(Arrays.asList("http:film", "plugin:film"), backend.searches);
+        assertEquals(1, completed);
+    }
+
     @Test public void manualSearchSkipsDisabledSites() {
         Site disabled = site("disabled");
         disabled.setSearchable(Integer.valueOf(0));

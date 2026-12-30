@@ -39,7 +39,7 @@ import com.fongmi.android.tv.ui.base.BaseActivity;
 import com.fongmi.android.tv.ui.fragment.CollectFragment;
 import com.fongmi.android.tv.ui.presenter.CollectPresenter;
 import com.fongmi.android.tv.utils.PaginationState;
-import com.fongmi.android.tv.utils.PauseExecutor;
+import com.fongmi.android.tv.model.SearchDispatch;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.fongmi.android.tv.utils.Util;
@@ -66,7 +66,7 @@ public class CollectActivity extends BaseActivity {
     private PageAdapter mPageAdapter;
     private SiteViewModel mViewModel;
     private final SearchPosters mPosters = new SearchPosters();
-    private PauseExecutor mExecutor;
+    private SearchDispatch mExecutor;
     private List<Site> mSites;
     private final Set<String> mCollectKeys = new HashSet<>();
     private final Map<String, Collect> mCollectMap = new LinkedHashMap<>();
@@ -191,11 +191,11 @@ public class CollectActivity extends BaseActivity {
         // LiveData replays only the last value after STOP. Buffer every in-flight batch
         // until the result page resumes, and detach the observer in stop().
         mViewModel.search().observeForever(mSearchObserver);
-        mExecutor = new PauseExecutor(Math.min(10, ThreadPools.searchConcurrency()), Math.max(1, mSites.size()));
+        mExecutor = new SearchDispatch(Math.min(10, ThreadPools.searchConcurrency()), mSites);
         String keyword = getKeyword();
         String token = mSearchToken;
         AtomicInteger remaining = new AtomicInteger(mSites.size());
-        for (Site site : mSites) mSearchTasks.add(mExecutor.submit(() -> {
+        for (Site site : mSites) mSearchTasks.add(mExecutor.submit(site, () -> {
             try {
                 search(site, keyword, token);
             } finally {

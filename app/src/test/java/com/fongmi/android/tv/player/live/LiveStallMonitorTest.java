@@ -58,16 +58,22 @@ public class LiveStallMonitorTest implements TaskScheduler {
         assertEquals(1, timeouts);
     }
 
-    @Test public void movingBufferCanStandInForMissingClock() {
+    @Test public void movingBufferCannotHideFrozenPlayback() {
         monitor.update(PlaybackPhase.READY);
-        for (int i = 0; i < 15; i++) {
+        for (int i = 0; i < 11; i++) {
             buffered += 2000;
             task.run();
         }
-        assertTrue(monitor.advancing());
-        assertEquals(0, timeouts);
+        assertFalse(monitor.advancing());
+        assertEquals(1, timeouts);
+    }
+
+    @Test public void playingClockThenFrozenRecovers() {
+        monitor.update(PlaybackPhase.READY);
+        task.run();
         position = 2000;
         task.run();
+        assertTrue(monitor.advancing());
         for (int i = 0; i < 6; i++) task.run();
         assertEquals(1, timeouts);
     }

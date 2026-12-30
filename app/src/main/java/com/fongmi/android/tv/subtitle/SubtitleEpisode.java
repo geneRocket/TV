@@ -11,6 +11,10 @@ import java.util.regex.Pattern;
 final class SubtitleEpisode {
     private static final Pattern FILE_NUMBER = Pattern.compile(
             "(?i)^(?:.*[ .\\-])?\\[?(\\d{1,3})\\]?(?:[ .-](?:chs|cht|zh|cn|eng|sc|tc|简体|繁体|双语))*(?:\\.(?:srt|ass|ssa|vtt|sub))$");
+    // Remove release metadata before interpreting a dash as an episode range.
+    private static final Pattern METADATA = Pattern.compile(
+            "(?i)(?<![a-z0-9])(?:(?:19|20)\\d{2}[-./]\\d{1,2}[-./]\\d{1,2}"
+                    + "|\\d{3,4}[x×-]\\d{3,4}|\\d{3,4}[pi]|[248]k)(?![a-z0-9])");
     private static final Pattern PACK = Pattern.compile(
             "(?i)(?:全|共)\\s*[0-9一二三四五六七八九十百]+\\s*[集话話]"
                     + "|(?:EP?|第)\\s*\\d{1,4}\\s*[集话話]?\\s*[-~至–]\\s*(?:S\\d+)?(?:EP?|第)?\\s*\\d{1,4}(?!\\d)"
@@ -42,7 +46,7 @@ final class SubtitleEpisode {
     }
 
     static SubtitleEpisode candidate(Subtitle item, String archive) {
-        String name = normalize(item.getName());
+        String name = METADATA.matcher(normalize(item.getName())).replaceAll(" ").trim();
         Integer foundSeason = EpisodeMatcher.seasonNumber(name);
         if (foundSeason == null) foundSeason = EpisodeMatcher.seasonNumber(normalize(item.getMovieTitle()));
         if (foundSeason == null && archive != null) foundSeason = EpisodeMatcher.seasonNumber(normalize(archive));

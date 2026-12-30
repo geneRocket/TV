@@ -99,13 +99,31 @@ public class SpiderRepository {
     }
 
     private Result detailContent(Site site, String key, String id, boolean selected) throws Exception {
+        return prepareDetailResult(requestDetail(site, key, id, selected));
+    }
+
+    /** Artwork does not need playback source extraction or a change of active spider. */
+    public String historyPoster(Site site, String id, String title) throws Exception {
+        return findPoster(requestDetail(site, site.getKey(), id, false).getList(), id, title);
+    }
+
+    static String findPoster(List<Vod> items, String id, String title) {
+        for (Vod item : items) {
+            if (!id.isEmpty() && id.equals(item.getVodId())) return item.getVodPic();
+        }
+        if (items.size() == 1 && items.get(0).getVodId().isEmpty() && !title.isEmpty()
+                && title.equals(items.get(0).getVodName())) return items.get(0).getVodPic();
+        return "";
+    }
+
+    private Result requestDetail(Site site, String key, String id, boolean selected) throws Exception {
         if (site.getType() == 3) {
             Spider spider = (selected ? site.recent() : site).spider();
             String detailContent = spider.detailContent(java.util.Collections.singletonList(id));
             SpiderDebug.log(detailContent);
-            return prepareDetailResult(Result.fromJson(detailContent));
+            return Result.fromJson(detailContent);
         } else if (site.isEmpty() && "push_agent".equals(key)) {
-            return prepareDetailResult(Result.vod(createPushVod(id)));
+            return Result.vod(createPushVod(id));
         } else if (site.isEmpty()) {
             return Result.empty();
         } else {
@@ -114,7 +132,7 @@ public class SpiderRepository {
             params.put("ids", id);
             String detailContent = call(site, params);
             SpiderDebug.log(detailContent);
-            return prepareDetailResult(Result.fromType(site.getType(), detailContent));
+            return Result.fromType(site.getType(), detailContent);
         }
     }
 
