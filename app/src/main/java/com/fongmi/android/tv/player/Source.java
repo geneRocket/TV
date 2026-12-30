@@ -235,9 +235,49 @@ public class Source {
         return extractor == null ? url : extractor.fetch(url);
     }
 
+    /** A candidate URL may still fail second-stage parsing. Stateless extraction must
+     * not tear down a running local stream until the resolved route is consumed. */
+    public static final class Handoff {
+        private static final ThreadLocal<Handoff> CURRENT = new ThreadLocal<>();
+        private Source owner;
+        private Extractor target;
+        private long expected;
+
+        public <T> T resolve(Callable<T> work) throws Exception {
+            Handoff previous = CURRENT.get();
+            CURRENT.set(this);
+            try {
+                return work.call();
+            } finally {
+                if (previous == null) CURRENT.remove();
+                else CURRENT.set(previous);
+            }
+        }
+
+        public void commit() throws java.io.InterruptedIOException {
+            Source source = owner;
+            if (source == null) return;
+            owner = null;
+            synchronized (source.playbackLock) {
+                if (expected != source.playbackGeneration.get()) {
+                    throw new java.io.InterruptedIOException("Playback owner changed");
+                }
+                source.prepare(target);
+            }
+        }
+    }
+
     long prepare(Extractor extractor) throws java.io.InterruptedIOException {
         synchronized (playbackLock) {
             HttpCallScope.throwIfCancelled();
+            Handoff handoff = Handoff.CURRENT.get();
+            if (handoff != null && (extractor == null || extractor instanceof Video
+                    || extractor instanceof Push || extractor instanceof Proxy || extractor instanceof Strm)) {
+                handoff.owner = this;
+                handoff.target = extractor;
+                handoff.expected = playbackGeneration.get();
+                return handoff.expected;
+            }
             long generation = playbackGeneration.incrementAndGet();
             Extractor previous = activeExtractor;
             // Only JianPian knows whether two differently wrapped URLs share the same task.

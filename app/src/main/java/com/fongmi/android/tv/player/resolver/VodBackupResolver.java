@@ -113,8 +113,18 @@ public final class VodBackupResolver implements AutoCloseable {
         cancelSelection();
         if (pool.isShutdown()) return;
         if (ready(name, candidate)) {
-            done.accept(true);
-            return;
+            for (Slot slot : others) {
+                if (matches(slot, candidate) && slot.detail != null && slot.episode.equals(name) && slot.current()) {
+                    selected = slot;
+                    break;
+                }
+            }
+            if (selected != null) {
+                others.remove(selected);
+                fill();
+                done.accept(true);
+                return;
+            }
         }
         if (selection == null) selection = new TaskScope(pool, AppTaskScheduler.get(),
                 error -> ThreadPools.log(error, "Source preflight failed."), false);
@@ -129,6 +139,11 @@ public final class VodBackupResolver implements AutoCloseable {
             }
             done.accept(slot.detail != null);
         }, error -> null, slot.calls::close);
+    }
+
+    public synchronized ResolveRequest selectedRoute() {
+        if (selected == null || !selected.current() || selected.detail == null) return null;
+        return new ResolveRequest(1, selected.site.getKey(), selected.flag, selected.url);
     }
 
     public synchronized void cancelSelection() {

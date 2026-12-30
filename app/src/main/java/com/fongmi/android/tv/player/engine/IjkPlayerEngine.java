@@ -49,6 +49,14 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
 
     @Override
     public void prepare(EngineRequest request, Listener listener) {
+        prepare(request, listener, false);
+    }
+
+    @Override public void replaceMedia(EngineRequest request, Listener listener) {
+        prepare(request, listener, true);
+    }
+
+    private void prepare(EngineRequest request, Listener listener, boolean replace) {
         requireActive();
         closeBridge();
         this.sessionId = request.getSessionId();
@@ -73,7 +81,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
             }
         }
         scheduler.post(readyFallback, READY_FALLBACK_MS);
-        player.setMediaSource(source, Math.max(request.getStartPosition(), 0), playWhenReady);
+        player.setMediaSource(source, Math.max(request.getStartPosition(), 0), playWhenReady, replace);
         if (phase == EnginePhase.PREPARING) { if (playWhenReady) player.start(); else player.pause(); }
     }
 

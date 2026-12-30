@@ -76,6 +76,7 @@ public final class SwitchablePlayerSession implements PlayerSession {
         releaseDelegate(previous);
     }
 
+    @Override public synchronized long replaceMedia(PlaybackItem item) { requireActive(); return delegate.replaceMedia(item); }
     @Override public synchronized long prepare(PlaybackItem item) { requireActive(); return delegate.prepare(item); }
     @Override public synchronized void play() { requireActive(); delegate.play(); }
     @Override public synchronized void pause() { requireActive(); delegate.pause(); }

@@ -555,11 +555,12 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
                     .withPlayWhenReady(playWhenReady && playbackAllowed);
             if (overrideFormat) item = item.withFormat(recoveryFormat);
             if (closed || expectedRequest != requestId) return;
-            if (holdingSource) stopPrevious();
-            if (closed || expectedRequest != requestId) return;
+            boolean replace = holdingSource;
+            holdingSource = false;
             acceptingSession = true;
             attemptPrepared = true;
-            session.prepare(item);
+            if (replace) session.replaceMedia(item);
+            else session.prepare(item);
             if (!closed && expectedRequest == requestId && restore) {
                 session.setSpeed(speed);
                 if (!playWhenReady || !playbackAllowed) session.pause();

@@ -18,6 +18,21 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
 public class DefaultPlayerSessionTest {
+    @Test public void replacementKeepsOutputAndRejectsLateOldFrames() {
+        FakeEngine engine = new FakeEngine();
+        DefaultPlayerSession session = new DefaultPlayerSession(engine);
+        long old = session.prepare(item("old", 100));
+        engine.listener.onEngineEvent(EngineEvent.state(old, EnginePhase.READY, 500, 3000));
+        long current = session.replaceMedia(item("new", 600));
+        assertEquals(1, engine.replacements);
+        assertEquals(0, engine.stops);
+        engine.listener.onEngineEvent(EngineEvent.state(old, EnginePhase.ENDED, 3000, 3000));
+        assertEquals(PlaybackPhase.PREPARING, session.state().getPhase());
+        engine.listener.onEngineEvent(EngineEvent.state(current, EnginePhase.READY, 600, 3000));
+        assertEquals(PlaybackPhase.READY, session.state().getPhase());
+        assertEquals(current, session.state().getSessionId());
+    }
+
 
     @Test
     public void preparePublishesStateAndForwardsImmutableRequest() {
@@ -353,7 +368,13 @@ public class DefaultPlayerSessionTest {
         @Override public void play() {}
         @Override public void pause() {}
         @Override public void seekTo(long position) { seekPosition = position; }
+        private int replacements, stops;
+        @Override public void replaceMedia(EngineRequest request, Listener listener) {
+            replacements++;
+            prepare(request, listener);
+        }
         @Override public void stop() {
+            stops++;
             if (stopError != null) throw stopError;
             if (emitStop) listener.onEngineEvent(EngineEvent.state(request.getSessionId(), EnginePhase.STOPPED, 0, -1));
         }

@@ -8,13 +8,88 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 public class VodPlaybackResolverTest {
+    private static Result media(String url) {
+        return new Result() {
+            @Override public Integer getParse(Integer def) { return 0; }
+            @Override public String getFlag() { return "HD"; }
+            @Override public String getDanmaku() { return ""; }
+            @Override public String getRealUrl() { return url; }
+            @Override public java.util.Map<String, String> getHeaders() { return java.util.Collections.emptyMap(); }
+        };
+    }
+
+    @Test public void exactStagePublishesOnlyAtHandoffAndResolvesOnce() throws Exception {
+        AtomicInteger calls = new AtomicInteger(), changes = new AtomicInteger();
+        CountDownLatch complete = new CountDownLatch(1);
+        AtomicBoolean ready = new AtomicBoolean();
+        try (VodPlaybackResolver resolver = new VodPlaybackResolver(Executors.newSingleThreadExecutor(), Runnable::run,
+                (site, flag, url) -> {
+                    calls.incrementAndGet();
+                    return media("https://example.com/signed");
+                }, result -> changes.incrementAndGet(), result -> false)) {
+            resolver.stage(new ResolveRequest(1, "b", "HD", "ep"), ok -> {
+                ready.set(ok);
+                complete.countDown();
+            });
+            assertTrue(complete.await(3, TimeUnit.SECONDS));
+            assertTrue(ready.get());
+            assertEquals(0, changes.get());
+            AtomicReference<ResolveResult> resolved = new AtomicReference<>();
+            resolver.resolve(new ResolveRequest(23, "b", "HD", "ep"), new PlaybackResolver.Callback() {
+                @Override public void onResolved(ResolveResult result) { resolved.set(result); }
+                @Override public void onFailure(ResolveFailure failure) { fail(); }
+            });
+            assertEquals(23, resolved.get().getRequestId());
+            assertEquals(1, calls.get());
+            assertEquals(1, changes.get());
+        }
+    }
+
+    @Test public void finalAddressFailureCannotChangePlayerOrPage() throws Exception {
+        for (String url : new String[]{"", "bad-parser"}) {
+            AtomicBoolean changed = new AtomicBoolean();
+            AtomicReference<Boolean> ready = new AtomicReference<>();
+            CountDownLatch done = new CountDownLatch(1);
+            try (VodPlaybackResolver resolver = new VodPlaybackResolver(Executors.newSingleThreadExecutor(), Runnable::run,
+                    (site, flag, id) -> media(url), result -> changed.set(true), result -> {
+                        if (!url.isEmpty()) throw new IllegalStateException("parser unavailable");
+                        return false;
+                    })) {
+                resolver.stage(new ResolveRequest(1, "other", "HD", "ep"), ok -> {
+                    ready.set(ok);
+                    done.countDown();
+                });
+                assertTrue(done.await(3, TimeUnit.SECONDS));
+                assertEquals(Boolean.FALSE, ready.get());
+                assertFalse(changed.get());
+            }
+        }
+    }
+
+    @Test public void cancelledStageIgnoresQueuedDelivery() throws Exception {
+        java.util.concurrent.BlockingQueue<Runnable> tasks = new java.util.concurrent.LinkedBlockingQueue<>();
+        AtomicBoolean called = new AtomicBoolean();
+        try (VodPlaybackResolver resolver = new VodPlaybackResolver(Executors.newSingleThreadExecutor(), tasks::add,
+                (site, flag, id) -> media("https://example.com/old"), result -> called.set(true), result -> false)) {
+            resolver.stage(new ResolveRequest(1, "other", "HD", "ep"), ok -> called.set(true));
+            Runnable late = tasks.poll(3, TimeUnit.SECONDS);
+            assertNotNull(late);
+            resolver.cancelStage();
+            late.run();
+            assertFalse(called.get());
+        }
+    }
+
 
     @Test
     public void nullGatewayResultIsReportedAsFailure() throws Exception {

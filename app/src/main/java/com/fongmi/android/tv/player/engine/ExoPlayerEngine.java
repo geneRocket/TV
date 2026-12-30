@@ -37,6 +37,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     private boolean pendingStartSeek;
     private boolean pendingReady;
     private boolean released;
+    private boolean retainingFrame;
     private volatile List<MediaChapter> chapters = Collections.emptyList();
 
     public ExoPlayerEngine(PlayerView view, int decode, boolean playWithOthers, boolean tunnel) {
@@ -73,7 +74,19 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
 
     @Override
     public void prepare(EngineRequest request, Listener listener) {
+        prepare(request, listener, false);
+    }
+
+    @Override public void replaceMedia(EngineRequest request, Listener listener) {
+        prepare(request, listener, true);
+    }
+
+    private void prepare(EngineRequest request, Listener listener, boolean replace) {
         requireActive();
+        if (replace) {
+            view.setKeepContentOnPlayerReset(true);
+            retainingFrame = true;
+        }
         this.sessionId = request.getSessionId();
         this.requestedStartPosition = request.getStartPosition();
         this.listener = listener;
@@ -116,8 +129,15 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         chapters = Collections.emptyList();
         phase = EnginePhase.STOPPED;
         player.stop();
+        clearRetention();
         player.clearMediaItems();
         emit(null);
+    }
+
+    private void clearRetention() {
+        if (!retainingFrame) return;
+        retainingFrame = false;
+        view.setKeepContentOnPlayerReset(false);
     }
 
     public boolean canAdjustSpeed() { return !tunnel; }
@@ -157,7 +177,10 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
             player.removeListener(this);
         } finally {
             try {
-                if (view.getPlayer() == player) view.setPlayer(null);
+                if (view.getPlayer() == player) {
+                    clearRetention();
+                    view.setPlayer(null);
+                }
             } finally {
                 player.release();
             }
@@ -206,6 +229,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
 
     @Override
     public void onRenderedFirstFrame() {
+        if (acceptsCallbacks()) clearRetention();
         if (!acceptsCallbacks() || !pendingReady || player.getPlaybackState() != Player.STATE_READY) return;
         pendingReady = false;
         phase = player.isPlaying() ? EnginePhase.READY : EnginePhase.PAUSED;

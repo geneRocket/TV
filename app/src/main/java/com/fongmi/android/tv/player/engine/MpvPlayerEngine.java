@@ -151,6 +151,11 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
         }
     }
 
+    @Override public void replaceMedia(EngineRequest request, Listener listener) {
+        // loadfile replace reuses the attached video output. An explicit stop clears it.
+        prepare(request, listener);
+    }
+
     @Override public void prepare(EngineRequest request, Listener listener) {
         requireActive();
         // Settings can change while this engine remains alive between items.

@@ -14,6 +14,20 @@ public final class QualitySelection {
     private int preferred, selected;
     private String[] labels = {}, addresses = {};
 
+    synchronized QualitySelection fork() {
+        QualitySelection copy = new QualitySelection();
+        copy.preferred = preferred;
+        return copy;
+    }
+
+    synchronized void adopt(ResolveRequest request, QualitySelection prepared) {
+        active = request;
+        tried.clear();
+        selected = prepared.selected;
+        labels = prepared.labels;
+        addresses = prepared.addresses;
+    }
+
     synchronized void begin(ResolveRequest request) {
         if (active == null || !active.getSiteKey().equals(request.getSiteKey())
                 || !active.getFlag().equals(request.getFlag()) || !active.getEpisodeUrl().equals(request.getEpisodeUrl())) {

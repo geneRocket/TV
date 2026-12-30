@@ -6,6 +6,7 @@ import android.view.ViewGroup;
 import androidx.media3.ui.PlayerView;
 
 import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.player.resolver.ResolveRequest;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.player.vod.VodPlaybackPhase;
 import com.fongmi.android.tv.ui.custom.VodMarkerControls;
@@ -146,7 +147,7 @@ public abstract class BaseVideoActivity extends BaseActivity {
 
     protected final void createPlaybackFlow(VodRecoveryFlow.Port recovery, VodSourceSearch.Port sources) {
         mVodResolver = new VodPlaybackResolver(ThreadPools.newSingle("vod-resolver"), App::post, new SpiderPlaybackGateway(),
-                this::prepareResolvedResult, result -> isUseParse());
+                this::prepareResolvedResult, this::shouldParse);
         mPlayerSession = new SwitchablePlayerSession(mPlayers.session());
         mPlaybackCoordinator = new VodPlaybackCoordinator(mVodResolver, new DefaultPlaybackItemFactory(mPlayers::getSub), mPlayerSession);
         mPlaybackCoordinator.configureTimeout(AppTaskScheduler.get(), Constant.TIMEOUT_VOD,
@@ -203,11 +204,16 @@ public abstract class BaseVideoActivity extends BaseActivity {
         mPlayers.release();
     }
 
+    private boolean shouldParse(Result result) {
+        return VodConfig.hasParse() && ((result.getPlayUrl().isEmpty()
+                && VodConfig.get().getFlags().contains(result.getFlag())) || result.getJx() == 1);
+    }
+
     private void prepareResolvedResult(Result result) {
         ensureCompatiblePlayer(result);
         String playUrl = result.getPlayUrl();
         mHardcodedParse = playUrl.startsWith("json:") || playUrl.startsWith("parse:");
-        setUseParse(VodConfig.hasParse() && ((playUrl.isEmpty() && VodConfig.get().getFlags().contains(result.getFlag())) || result.getJx() == 1));
+        setUseParse(shouldParse(result));
         renderResolvedResult(result);
     }
 
@@ -392,12 +398,70 @@ public abstract class BaseVideoActivity extends BaseActivity {
     }
 
     protected final boolean canHoldSource() {
-        if (!isSourceLoading()) return false;
+        return isSourceLoading() && hasWorkingSource();
+    }
+
+    private boolean hasWorkingSource() {
         VodPlaybackPhase phase = mPlaybackFlow.state().getPhase();
         return phase == VodPlaybackPhase.READY || phase == VodPlaybackPhase.PAUSED;
     }
 
+    private Runnable stageTimeout;
+
+    protected final boolean cancelPendingSwitch() {
+        boolean staging = stageTimeout != null;
+        if (staging) cancelStage();
+        return mPlaybackFlow.cancelPendingSwitch() || staging;
+    }
+
+    private void cancelStage() {
+        if (stageTimeout != null) mUiCallbacks.remove(stageTimeout);
+        stageTimeout = null;
+        if (mVodResolver != null) mVodResolver.cancelStage();
+    }
+
+    protected final void switchLine(Flag flag, Episode episode, Runnable commit) {
+        if (!hasWorkingSource() || episode == null || TextUtils.isEmpty(episode.getUrl())) {
+            commit.run();
+            return;
+        }
+        prepareRoute(new ResolveRequest(1, getKey(), flag.getFlag(), episode.getUrl()), false, commit);
+    }
+
+    private void prepareRoute(ResolveRequest route, boolean crossSite, Runnable commit) {
+        cancelStage();
+        long generation = mPlaybackFlow.requestGeneration();
+        Runnable timeout = () -> {
+            cancelStage();
+            if (!mPlaybackFlow.acceptsRequest(generation) || isFinishing() || isDestroyed()) return;
+            if (crossSite) {
+                if (!isSourceLoading()) return;
+                mPlaybackFlow.intent().clear();
+                clearSourceSwitch();
+            }
+            Notify.show(R.string.source_stage_failed);
+        };
+        stageTimeout = timeout;
+        mUiCallbacks.post(timeout, Constant.TIMEOUT_VOD);
+        mVodResolver.stage(route, ready -> {
+            if (stageTimeout != timeout) return;
+            mUiCallbacks.remove(timeout);
+            if (!ready) {
+                timeout.run();
+                return;
+            }
+            stageTimeout = null;
+            if (!mPlaybackFlow.acceptsRequest(generation) || isFinishing() || isDestroyed()
+                    || (crossSite && !isSourceLoading())) {
+                cancelStage();
+                return;
+            }
+            commit.run();
+        });
+    }
+
     protected final void openSource(Vod item, java.util.function.Consumer<Vod> open) {
+        cancelStage();
         mVodResolver.backups().cancelSelection();
         if (!canHoldSource() || getFlag() == null || item.getSite() == null) {
             open.accept(item);
@@ -406,19 +470,23 @@ public abstract class BaseVideoActivity extends BaseActivity {
         long generation = mPlaybackFlow.requestGeneration();
         mVodResolver.backups().stage(getFlag(), getCurrentSwitchEpisode(), item, ready -> {
             if (isFinishing() || isDestroyed() || !isSourceLoading() || !mPlaybackFlow.acceptsRequest(generation)) return;
-            if (!ready) {
+            ResolveRequest route = ready ? mVodResolver.backups().selectedRoute() : null;
+            if (route == null) {
                 mPlaybackFlow.intent().clear();
                 clearSourceSwitch();
                 Notify.show(R.string.source_stage_failed);
                 return;
             }
-            capturePlaybackPosition();
-            mCarryOver = SourceSwitchCarryOver.capture(getPage().history(), mPlayers);
-            open.accept(item);
+            prepareRoute(route, true, () -> {
+                capturePlaybackPosition();
+                mCarryOver = SourceSwitchCarryOver.capture(getPage().history(), mPlayers);
+                open.accept(item);
+            });
         });
     }
 
     protected void clearSourceSwitch() {
+        cancelStage();
         if (mVodResolver != null) mVodResolver.backups().cancelSelection();
         clearSourceSwitchTimeout();
         mCarryOver = null;
@@ -464,6 +532,7 @@ public abstract class BaseVideoActivity extends BaseActivity {
     }
 
     protected void takePlaybackControl() {
+        if (stageTimeout != null) cancelStage();
         if (canHoldSource()) mPlaybackFlow.cancelPendingSwitch();
         mPlaybackFlow.sources().cancelAutoSelection();
         mPlaybackFlow.recovery().takeControl();

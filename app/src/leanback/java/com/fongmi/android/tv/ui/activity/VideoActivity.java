@@ -2188,7 +2188,9 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
             Episode matched = mPage.chooseEpisode(target, episode, 0);
             if (matched == null) return;
             takePlaybackControl();
-            if (mPlaybackNavigation.switchFlag(target, true, matched)) hidePreview();
+            switchLine(target, matched, () -> {
+                if (mPlaybackNavigation.switchFlag(target, true, matched)) hidePreview();
+            });
         });
     }
 
@@ -2217,7 +2219,9 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         Episode matched = mPage.chooseEpisode(item, getCurrentSwitchEpisode(), getEpisodePosition());
         if (matched == null) return;
         takePlaybackControl();
-        if (mPlaybackNavigation.switchFlag(item, false, matched)) hidePreview();
+        switchLine(item, matched, () -> {
+            if (mPlaybackNavigation.switchFlag(item, false, matched)) hidePreview();
+        });
     }
 
     private void onParseClick(Parse item) {
@@ -2613,7 +2617,7 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
             hideCenter();
             return;
         }
-        if (mPlaybackFlow.cancelPendingSwitch()) return;
+        if (cancelPendingSwitch()) return;
         if (isVisible(mBinding.control.getRoot())) {
             if (mBinding.control.actionLayout.back()) return;
             hideControl();

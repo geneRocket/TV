@@ -16,6 +16,20 @@ public class SourceLifecycleTest {
         public void exit() {}
     }
 
+    @Test public void failedCandidateDoesNotStopLocalPlaybackAndCommitRunsOnce() throws Exception {
+        Extractor previous = new Extractor();
+        Source source = new Source(Collections.singletonList(previous));
+        source.prepare(previous);
+        new Source.Handoff().resolve(() -> source.prepare(null));
+        assertEquals(0, previous.stops);
+        Source.Handoff next = new Source.Handoff();
+        next.resolve(() -> source.prepare(null));
+        assertEquals(0, previous.stops);
+        next.commit();
+        next.commit();
+        assertEquals(1, previous.stops);
+    }
+
     @Test public void jianPianOwnsSameExtractorTransitionsButStillStopsForOtherMedia() throws Exception {
         AtomicInteger stops = new AtomicInteger();
         JianPian jp = new JianPian() {

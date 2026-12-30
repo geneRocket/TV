@@ -4,6 +4,11 @@ public interface PlayerSession {
 
     long prepare(PlaybackItem item);
 
+    default long replaceMedia(PlaybackItem item) {
+        stop();
+        return prepare(item);
+    }
+
     void play();
 
     void pause();

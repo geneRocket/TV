@@ -27,6 +27,14 @@ public final class DefaultPlayerSession implements PlayerSession, PlayerEngine.L
 
     @Override
     public synchronized long prepare(PlaybackItem item) {
+        return prepare(item, false);
+    }
+
+    @Override public synchronized long replaceMedia(PlaybackItem item) {
+        return prepare(item, true);
+    }
+
+    private long prepare(PlaybackItem item, boolean replace) {
         requireActive();
         if (item == null) throw new IllegalArgumentException("item must not be null");
         long sessionId = ++nextSessionId;
@@ -34,7 +42,9 @@ public final class DefaultPlayerSession implements PlayerSession, PlayerEngine.L
         publish(new PlaybackState(sessionId, PlaybackPhase.PREPARING, item, item.getStartPosition(), -1, null));
         if (released || !acceptingEvents || state.getSessionId() != sessionId) return sessionId;
         try {
-            engine.prepare(new EngineRequest(sessionId, item.getUrl(), item.getHeaders(), item.getFormat(), item.getDrm(), item.getSubtitles(), item.getStartPosition(), item.isForceLive(), item.isPlayWhenReady()), this);
+            EngineRequest request = new EngineRequest(sessionId, item.getUrl(), item.getHeaders(), item.getFormat(), item.getDrm(), item.getSubtitles(), item.getStartPosition(), item.isForceLive(), item.isPlayWhenReady());
+            if (replace) engine.replaceMedia(request, this);
+            else engine.prepare(request, this);
         } catch (RuntimeException error) {
             if (!released && acceptingEvents && state.getSessionId() == sessionId) {
                 publish(new PlaybackState(sessionId, PlaybackPhase.ERROR, item, item.getStartPosition(), -1, error));

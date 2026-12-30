@@ -417,7 +417,7 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         mBinding.control.prev.setOnClickListener(view -> checkPrev());
         mBinding.control.setting.setOnClickListener(view -> onSetting());
         mBinding.control.title.setOnLongClickListener(view -> onChange());
-        mBinding.control.right.back.setOnClickListener(view -> { if (!mPlaybackFlow.cancelPendingSwitch()) onFull(); });
+        mBinding.control.right.back.setOnClickListener(view -> { if (!cancelPendingSwitch()) onFull(); });
         mBinding.control.right.lock.setOnClickListener(view -> onLock());
         mBinding.control.right.rotate.setOnClickListener(view -> onRotate());
         mBinding.control.action.text.setOnClickListener(this::onTrack);
@@ -899,7 +899,8 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         if (item == null || item.isActivated()) return;
         String episode = getCurrentSwitchEpisode();
         takePlaybackControl();
-        switchFlag(item, episode);
+        Episode matched = mPage.chooseEpisode(item, episode, mEpisodeAdapter.getPosition());
+        switchLine(item, matched, () -> switchFlag(item, episode));
     }
 
     private boolean selectFlag(Flag item) {
@@ -1872,7 +1873,10 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
                 return;
             }
             takePlaybackControl();
-            if (switchFlag(target, episode)) Notify.show(getString(R.string.play_switch_flag, target.getShow()));
+            Episode matched = mPage.chooseEpisode(target, episode, mEpisodeAdapter.getPosition());
+            switchLine(target, matched, () -> {
+                if (switchFlag(target, episode)) Notify.show(getString(R.string.play_switch_flag, target.getShow()));
+            });
         });
     }
 
@@ -2179,7 +2183,7 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
 
     @Override
     public void onBackPressed() {
-        if (!isLock() && mPlaybackFlow.cancelPendingSwitch()) return;
+        if (!isLock() && cancelPendingSwitch()) return;
         if (isVisible(mBinding.control.getRoot())) {
             if (mBinding.control.action.actionLayout.back()) return;
             hideControl();

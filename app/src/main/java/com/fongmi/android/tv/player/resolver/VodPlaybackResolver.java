@@ -2,6 +2,7 @@ package com.fongmi.android.tv.player.resolver;
 
 import com.github.catvod.net.HttpCallScope;
 import com.fongmi.android.tv.bean.Result;
+import com.fongmi.android.tv.player.Source;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.github.catvod.utils.Json;
 
@@ -29,6 +30,7 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
     private final PlaybackSourceResolver sourceResolver = new PlaybackSourceResolver();
     private final Set<Task> tasks = new LinkedHashSet<>();
     private volatile Task activeMediaTask;
+    private Task staged;
     private volatile boolean closed;
     public VodPlaybackResolver(ExecutorService executor, Consumer<Runnable> dispatcher, PlaybackGateway gateway,
                                Consumer<Result> resultPrepared, Predicate<Result> useParse) {
@@ -47,17 +49,80 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
     @Override public ResolveHandle resolve(ResolveRequest request, Callback callback) {
         if (request == null) throw new IllegalArgumentException("request must not be null");
         if (callback == null) throw new IllegalArgumentException("callback must not be null");
-        Task task = new Task(request.getRequestId());
+        Task task = new Task(request, quality);
         register(task);
-        quality.begin(request);
+        Task prepared = consume(request);
+        if (prepared != null) {
+            finish(task);
+            try {
+                prepared.handoff.commit();
+                quality.adopt(request, prepared.selection);
+                resultPrepared.accept(prepared.raw);
+                notifyResolved(task, callback, new ResolveResult(task.requestId, prepared.direct));
+            } catch (Exception error) {
+                fail(task, callback, error);
+            }
+            return task;
+        }
+        run(task, callback);
+        return task;
+    }
+
+    /** Resolve the exact candidate through the normal gateway and optional parser without
+     * publishing its UI, quality choices or DRM/player changes to the still-playing page. */
+    public void stage(ResolveRequest request, Consumer<Boolean> completion) {
+        Task task = new Task(request, quality.fork());
+        synchronized (this) {
+            cancelStage();
+            register(task);
+            staged = task;
+        }
+        run(task, new Callback() {
+            @Override public void onResolved(ResolveResult result) {
+                complete(result.getResult());
+            }
+            @Override public void onFailure(ResolveFailure failure) { complete(null); }
+            private void complete(Result direct) {
+                synchronized (VodPlaybackResolver.this) {
+                    if (closed || staged != task || task.cancelled) return;
+                    if (direct == null) staged = null;
+                    else task.direct = direct;
+                }
+                completion.accept(task.direct != null);
+            }
+        });
+    }
+
+    public synchronized void cancelStage() {
+        if (staged != null) cancelLocked(staged);
+        staged = null;
+    }
+
+    private synchronized Task consume(ResolveRequest request) {
+        Task candidate = staged;
+        if (candidate == null) return null;
+        ResolveRequest expected = candidate.request;
+        if (candidate.direct == null || !expected.getSiteKey().equals(request.getSiteKey())
+                || !expected.getFlag().equals(request.getFlag()) || !expected.getEpisodeUrl().equals(request.getEpisodeUrl())) {
+            cancelStage();
+            return null;
+        }
+        staged = null;
+        return candidate;
+    }
+
+    private void run(Task task, Callback callback) {
+        ResolveRequest request = task.request;
+        task.selection.begin(request);
         try {
             Future<?> future = executor.submit(() -> {
                 try {
-                    Result result = task.calls.call(() -> {
-                        Consumer<Result> select = value -> quality.apply(request, value.getUrl());
+                    java.util.concurrent.Callable<Result> work = () -> {
+                        Consumer<Result> select = value -> task.selection.apply(request, value.getUrl());
                         com.fongmi.android.tv.repository.SpiderRepository.PreparedPlayer standby = backups.take(request);
                         return standby != null ? standby.resolve(select) : gateway.resolve(request.getSiteKey(), request.getFlag(), request.getEpisodeUrl(), select);
-                    });
+                    };
+                    Result result = task.calls.call(() -> task.handoff == null ? work.call() : task.handoff.resolve(work));
                     dispatcher.accept(() -> resolveMedia(task, result, callback));
                 } catch (Throwable error) {
                     dispatchFailure(task, callback, error);
@@ -68,7 +133,6 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
             finish(task);
             fail(task, callback, error);
         }
-        return task;
     }
 
     private void resolveMedia(Task task, Result result, Callback callback) {
@@ -79,7 +143,8 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         try {
             if (result == null) throw new IllegalStateException("playback gateway returned null");
             if (!activate(task)) return;
-            resultPrepared.accept(result);
+            if (task.handoff == null) resultPrepared.accept(result);
+            else task.raw = result;
             if (closed || task.cancelled) {
                 finish(task);
                 return;
@@ -93,6 +158,10 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
                         return;
                     }
                     finish(task);
+                    if (media == null || media.getUrl().trim().isEmpty()) {
+                        fail(task, callback, new ParseFailureException("empty playback address"));
+                        return;
+                    }
                     Result direct = Result.empty();
                     direct.setUrl(media.getUrl());
                     direct.setHeader(Json.toObject(media.getHeaders()));
@@ -179,6 +248,7 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         if (closed) return;
         closed = true;
         for (Task task : new LinkedHashSet<>(tasks)) cancel(task);
+        cancelStage();
         backups.close();
         sourceResolver.close();
         executor.shutdownNow();
@@ -194,7 +264,17 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         private final long requestId;
         private volatile boolean cancelled;
         private volatile Future<?> future;
-        private Task(long requestId) { this.requestId = requestId; }
+        private final ResolveRequest request;
+        private final QualitySelection selection;
+        private Result raw, direct;
+        private final Source.Handoff handoff;
+
+        private Task(ResolveRequest request, QualitySelection selection) {
+            this.request = request;
+            this.requestId = request.getRequestId();
+            this.selection = selection;
+            this.handoff = selection == quality ? null : new Source.Handoff();
+        }
         private void setFuture(Future<?> future) {
             this.future = future;
             if (cancelled) future.cancel(true);

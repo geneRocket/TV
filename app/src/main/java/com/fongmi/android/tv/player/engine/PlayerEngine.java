@@ -10,6 +10,12 @@ public interface PlayerEngine {
      */
     void prepare(EngineRequest request, Listener listener);
 
+    /** Replace a playing route without removing its output surface where supported. */
+    default void replaceMedia(EngineRequest request, Listener listener) {
+        stop();
+        prepare(request, listener);
+    }
+
     void play();
 
     void pause();

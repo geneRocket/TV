@@ -231,14 +231,18 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
     }
 
     public void setMediaSource(MediaSource source, long position, boolean playWhenReady) {
+        setMediaSource(source, position, playWhenReady, false);
+    }
+
+    public void setMediaSource(MediaSource source, long position, boolean playWhenReady, boolean replace) {
         resetMediaInfo();
         mTargetState = playWhenReady ? STATE_PLAYING : STATE_PAUSED;
         mStartPosition = Math.max(position, 0);
-        setVideoURI(source.getUri(), source.getHeaders());
+        setVideoURI(source.getUri(), source.getHeaders(), replace);
     }
 
-    private void setVideoURI(Uri uri, Map<String, String> headers) {
-        if (!mKeepContentOnPlayerReset) removeRenderView();
+    private void setVideoURI(Uri uri, Map<String, String> headers, boolean replace) {
+        if (!replace && !mKeepContentOnPlayerReset) removeRenderView();
         openVideo(uri, headers);
         requestLayout();
         invalidate();
