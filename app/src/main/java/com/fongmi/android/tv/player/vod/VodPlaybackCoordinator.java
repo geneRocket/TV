@@ -403,7 +403,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         // Another playback owner can release the delegate before Activity teardown/recreation.
         if (session.state().getPhase() == PlaybackPhase.RELEASED) return;
         if (!allowed) session.pause();
-        else if (acceptingSession && playWhenReady) session.play();
+        else if ((acceptingSession || holdingSource) && playWhenReady) session.play();
     }
 
     /** Starts a new film without retaining the previous film's resume state. */

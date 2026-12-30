@@ -167,7 +167,8 @@ public abstract class BaseLiveActivity extends BaseActivity implements Clock.Cal
     };
 
     protected final boolean shouldShowEpg(Channel item) {
-        return item.isSelected() && mChannel != null && mChannel.equals(item) && mChannel.getGroup().equals(mGroup)
+        // Tapping the current channel while it is recovering retries it.
+        return !mPlaybackFlow.isRecovering() && item.isSelected() && mChannel != null && mChannel.equals(item) && mChannel.getGroup().equals(mGroup)
                 && (!mChannel.getData().getList().isEmpty() || hasHistory(mChannel));
     }
 
@@ -423,7 +424,8 @@ public abstract class BaseLiveActivity extends BaseActivity implements Clock.Cal
         if (mChannel == null || mHistoricalReplay) return;
         int position = mChannel.getData().getSelected() + 1;
         List<EpgData> programs = mChannel.getData().getList();
-        if (position < getProgramCount() && position < programs.size()) replayProgram(programs.get(position), false);
+        // A live stream that ends has only future programmes left; those cannot be replayed.
+        if (position < getProgramCount() && position < programs.size() && !programs.get(position).isFuture()) replayProgram(programs.get(position), false);
         else nextChannel();
     }
 
