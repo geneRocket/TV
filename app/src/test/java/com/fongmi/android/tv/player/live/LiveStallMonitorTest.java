@@ -10,10 +10,11 @@ import static org.junit.Assert.*;
 public class LiveStallMonitorTest implements TaskScheduler {
     private Runnable task;
     private long delay, position, buffered;
+    private long frames = -1;
     private boolean playing = true;
     private int timeouts;
     private final LiveStallMonitor monitor = new LiveStallMonitor(this, () ->
-            new EngineSnapshot(1, EnginePhase.READY, position, -1, buffered, playing, 1, 640, 480), () -> timeouts++);
+            new EngineSnapshot(1, EnginePhase.READY, position, -1, buffered, playing, 1, 640, 480, frames), () -> timeouts++);
 
     @Override public void post(Runnable value, long millis) { task = value; delay = millis; }
     @Override public void remove(Runnable value) { if (task == value) task = null; }
@@ -55,6 +56,21 @@ public class LiveStallMonitorTest implements TaskScheduler {
         position = 12000;
         monitor.update(PlaybackPhase.READY);
         for (int i = 0; i < 7; i++) task.run();
+        assertEquals(1, timeouts);
+    }
+
+    @Test public void presentedFramesKeepClocklessStreamAliveUntilRenderingStops() {
+        monitor.update(PlaybackPhase.READY);
+        for (int i = 0; i < 25; i++) {
+            frames += 50;
+            task.run();
+        }
+        assertTrue(monitor.advancing());
+        assertEquals(0, timeouts);
+        for (int i = 0; i < 10; i++) {
+            buffered += 2000;
+            task.run();
+        }
         assertEquals(1, timeouts);
     }
 

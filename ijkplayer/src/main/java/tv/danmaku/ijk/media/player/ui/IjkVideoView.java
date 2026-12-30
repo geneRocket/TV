@@ -389,6 +389,10 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
         return isInPlaybackState() && mPlayer.isPlaying();
     }
 
+    public long getRenderedFrames() {
+        return mRenderView instanceof TextureRenderView ? ((TextureRenderView) mRenderView).getRenderedFrames() : -1;
+    }
+
     public long getBufferedPosition() {
         if (mPlayer != null) return mCurrentBufferPosition;
         return 0;

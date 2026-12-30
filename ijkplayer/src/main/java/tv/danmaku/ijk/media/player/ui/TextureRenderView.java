@@ -132,6 +132,8 @@ public class TextureRenderView extends TextureView implements IRenderView {
         mSurfaceCallback.removeRenderCallback(callback);
     }
 
+    public long getRenderedFrames() { return mSurfaceCallback.renderedFrames; }
+
     private final SurfaceCallback mSurfaceCallback;
 
     private static final class SurfaceCallback implements SurfaceTextureListener {
@@ -141,6 +143,7 @@ public class TextureRenderView extends TextureView implements IRenderView {
         private int mWidth;
         private int mHeight;
 
+        private volatile long renderedFrames;
         private final WeakReference<TextureRenderView> mWeakRenderView;
         private final Map<IRenderCallback, Object> mRenderCallbackMap = new ConcurrentHashMap<>();
 
@@ -198,6 +201,7 @@ public class TextureRenderView extends TextureView implements IRenderView {
 
         @Override
         public void onSurfaceTextureUpdated(SurfaceTexture surface) {
+            renderedFrames++;
         }
     }
 

@@ -93,7 +93,7 @@ public abstract class BaseLiveActivity extends BaseActivity {
 
     protected abstract void onPlaybackState(PlaybackState state);
 
-    protected abstract void onEnded();
+    protected abstract int getProgramCount();
 
     protected abstract void replayProgram(EpgData item, boolean historical);
 
@@ -102,11 +102,6 @@ public abstract class BaseLiveActivity extends BaseActivity {
     protected abstract Group getGroup(int position);
 
     protected abstract void restoreGroupSelection(Group group, int index, int channel);
-
-    /** Whether a channel that cannot be recovered may be skipped right now. */
-    protected boolean canSkipChannel() {
-        return true;
-    }
 
     protected Live getHome() {
         return LiveConfig.get().getHome();
@@ -201,7 +196,7 @@ public abstract class BaseLiveActivity extends BaseActivity {
             @Override public boolean allowPlayerSwitch() { return !mPlayers.hasDrm(); }
             @Override public void advance(ErrorEvent error) { onError(error); }
             @Override public void error(ErrorEvent error) { onErrorPlayer(error); }
-            @Override public void ended() { if (mChannel != null) onEnded(); }
+            @Override public void ended() { nextEpg(); }
         }, MainThreadExecutor.get(), AppTaskScheduler.get());
         mPlaybackLifecycle = new DirectPlaybackLifecycle(mPlaybackFlow, new DirectPlaybackLifecycle.Port() {
             @Override public void acquireOwnership() { mPlayers.activateAsCurrentPlayer(); }
@@ -253,10 +248,10 @@ public abstract class BaseLiveActivity extends BaseActivity {
         mPlayers.toggleDecode(save);
         mPlayers.init(getExo(), getIjk());
         if (position > 0) mPlayers.setPosition(position);
-        setPlayerView();
+        // Reattach the resolved live/replay source without requesting the channel again.
+        mPlayers.setMediaSource();
         setDecodeView();
         onPlayerChanged();
-        fetch();
     }
 
     protected void selectPlaybackPlayer(int item) {
@@ -303,7 +298,7 @@ public abstract class BaseLiveActivity extends BaseActivity {
                             fetch();
                             return;
                         }
-                        if (Setting.isChange() && canSkipChannel() && mLiveRecovery.exhaust(selected) && nextRecoverableChannel()) return;
+                        if (Setting.isChange() && mLiveRecovery.exhaust(selected) && nextRecoverableChannel()) return;
                         onErrorPlayer(event);
                     }));
             return;
@@ -348,6 +343,14 @@ public abstract class BaseLiveActivity extends BaseActivity {
 
     protected void nextChannel() {
         mNavigation.channel(true, Setting.isAcross());
+    }
+
+    public final void nextEpg() {
+        if (mChannel == null || mHistoricalReplay) return;
+        int position = mChannel.getData().getSelected() + 1;
+        List<EpgData> programs = mChannel.getData().getList();
+        if (position < getProgramCount() && position < programs.size()) replayProgram(programs.get(position), false);
+        else nextChannel();
     }
 
     protected void prevLine() {

@@ -823,15 +823,6 @@ public class LiveActivity extends BaseLiveActivity implements Clock.Callback, Cu
         mPlayers.setMetadata(title, artist, mChannel.getLogo());
     }
 
-    private void checkNext() {
-        if (mHistoricalReplay) return;
-        int current = mChannel.getData().getInRange();
-        int position = mChannel.getData().getSelected() + 1;
-        boolean hasNext = position <= current && position > 0;
-        if (hasNext) onItemClick(mChannel.getData().getList().get(position));
-        else nextChannel();
-    }
-
     private void onPaused() {
         checkPlayImg(false);
         mPlayers.pause();
@@ -1147,13 +1138,8 @@ public class LiveActivity extends BaseLiveActivity implements Clock.Callback, Cu
     }
 
     @Override
-    protected void onEnded() {
-        checkNext();
-    }
-
-    @Override
-    protected boolean canSkipChannel() {
-        return isGone(mBinding.recycler);
+    protected int getProgramCount() {
+        return mEpgDataAdapter.getItemCount();
     }
 
     @Override

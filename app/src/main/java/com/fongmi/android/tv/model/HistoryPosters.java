@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 public final class HistoryPosters {
     private static final ExecutorService POOL = ThreadPools.newFixed("history-poster", 2);
     private final BoundedCache<String, String> posters = new BoundedCache<>(128);
+    private final BoundedCache<String, Long> retryAfter = new BoundedCache<>(128);
     private final Set<String> pending = new HashSet<>();
     private VodConfig owner;
     private TaskScope tasks;
@@ -34,9 +35,11 @@ public final class HistoryPosters {
         String key = item.getKey();
         String poster = posters.get(key);
         if (poster != null) {
-            if (!poster.isEmpty()) item.setVodPic(poster);
+            item.setVodPic(poster);
             return;
         }
+        Long retry = retryAfter.get(key);
+        if (retry != null && android.os.SystemClock.elapsedRealtime() < retry) return;
         String id = item.getVodId();
         String siteKey = item.getSiteKey();
         Site site = config.getSite(siteKey);
@@ -49,8 +52,14 @@ public final class HistoryPosters {
                 15_000, picture -> {
                     pending.remove(key);
                     if (config != VodConfig.get()) return;
+                    if (TextValues.isEmpty(picture)) {
+                        // Retry on a later bind without polling a broken site in the background.
+                        retryAfter.put(key, android.os.SystemClock.elapsedRealtime() + 60_000);
+                        return;
+                    }
+                    retryAfter.remove(key);
                     posters.put(key, picture);
-                    if (!picture.isEmpty()) refresh.accept(key);
+                    refresh.accept(key);
                 }, error -> "", calls::close);
     }
 
@@ -60,5 +69,6 @@ public final class HistoryPosters {
         owner = null;
         pending.clear();
         posters.clear();
+        retryAfter.clear();
     }
 }

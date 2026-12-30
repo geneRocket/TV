@@ -57,7 +57,8 @@ public class SubtitleSearchControllerTest {
         SubtitleEpisode current = SubtitleEpisode.playback("Show", "S02E05");
         for (String name : Arrays.asList("Show.S02-E05.srt", "Show.S02E05.2026-01-15.srt",
                 "Show.S02E05.1920-1080.ass", "Show.S02E05-1080p.srt", "Show.S02E05-4K.ass",
-                "Show.S02E05-2026-01-15.srt", "Show.S02E05-1920x1080.srt")) {
+                "Show.S02E05-2026-01-15.srt", "Show.S02E05-1920x1080.srt",
+                "Show.S02E05-1080p60.srt", "Show.S02E05-10bit.ass", "Show.S02E05-60fps.srt")) {
             assertTrue(name, current.isCurrent(SubtitleEpisode.candidate(sub(name), "Show S02")));
         }
         for (String name : Arrays.asList("Show.S02E05-E12.srt", "Show.S02E05-12.srt", "Show.S02E05-12-1080p.srt",

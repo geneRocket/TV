@@ -7,6 +7,7 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.Metadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.exoplayer.DecoderCounters;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
 
@@ -138,7 +139,10 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         boolean starting = phase == EnginePhase.PREPARING || pendingStartSeek;
         long position = starting ? requestedStartPosition : player.getCurrentPosition();
         long buffered = starting ? requestedStartPosition : player.getBufferedPosition();
-        return new EngineSnapshot(sessionId, phase, position, player.getDuration(), buffered, player.isPlaying(), player.getPlaybackParameters().speed, player.getVideoSize().width, player.getVideoSize().height);
+        DecoderCounters counters = position == 0 && !starting ? player.getVideoDecoderCounters() : null;
+        if (counters != null) counters.ensureUpdated();
+        return new EngineSnapshot(sessionId, phase, position, player.getDuration(), buffered, player.isPlaying(), player.getPlaybackParameters().speed, player.getVideoSize().width, player.getVideoSize().height,
+                counters == null ? -1 : counters.renderedOutputBufferCount);
     }
 
     @Override

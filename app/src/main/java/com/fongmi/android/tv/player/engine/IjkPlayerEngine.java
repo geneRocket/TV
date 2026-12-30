@@ -139,7 +139,7 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
         boolean starting = pendingReady || pendingStartSeek || phase == EnginePhase.PREPARING;
         long position = starting ? requestedStartPosition : player.getCurrentPosition();
         long buffered = starting ? requestedStartPosition : player.getBufferedPosition();
-        return new EngineSnapshot(sessionId, phase, position, player.getDuration(), buffered, player.isPlaying(), player.getSpeed(), player.getVideoWidth(), player.getVideoHeight());
+        return new EngineSnapshot(sessionId, phase, position, player.getDuration(), buffered, player.isPlaying(), player.getSpeed(), player.getVideoWidth(), player.getVideoHeight(), player.getRenderedFrames());
     }
 
     @Override

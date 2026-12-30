@@ -850,14 +850,6 @@ public class LiveActivity extends BaseLiveActivity implements Clock.Callback, Gr
         mPlayers.setMetadata(title, artist, mChannel.getLogo());
     }
 
-    public void nextEpg() {
-        if (mHistoricalReplay) return;
-        int position = mChannel.getData().getSelected() + 1;
-        boolean limit = position > mEpgDataAdapter.size() - 1;
-        if (!limit) onItemClick(mChannel.getData().getList().get(position));
-        else nextChannel();
-    }
-
     private void seekTo(long position) {
         mPlayers.seekTo(position);
         mKeyDown.resetTime();
@@ -1053,8 +1045,8 @@ public class LiveActivity extends BaseLiveActivity implements Clock.Callback, Gr
     }
 
     @Override
-    protected void onEnded() {
-        nextEpg();
+    protected int getProgramCount() {
+        return mEpgDataAdapter.size();
     }
 
     @Override

@@ -15,6 +15,7 @@ public final class LiveStallMonitor {
     private PlaybackPhase phase;
     private boolean ready;
     private long position = -1;
+    private long frames = -1;
     private boolean advancing;
     private int stationary;
 
@@ -29,7 +30,7 @@ public final class LiveStallMonitor {
         pending = null;
         phase = null;
         ready = advancing = false;
-        position = -1;
+        position = frames = -1;
         stationary = 0;
     }
 
@@ -69,7 +70,10 @@ public final class LiveStallMonitor {
     private boolean stalled(EngineSnapshot value) {
         long current = value.getPosition();
         // Download progress alone cannot prove that the decoder is playing.
-        advancing = value.isPlaying() && position >= 0 && current > position;
+        long rendered = value.getRenderedFrames();
+        boolean clocklessOutput = current == 0 && position == 0 && frames >= 0 && rendered > frames;
+        advancing = value.isPlaying() && position >= 0 && (current > position || clocklessOutput);
+        frames = rendered;
         if (advancing) stationary = 0;
         else if (position >= 0) stationary++;
         position = current;

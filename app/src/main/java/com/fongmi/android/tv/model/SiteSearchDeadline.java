@@ -37,15 +37,19 @@ final class SiteSearchDeadline {
         Future<T> task = null;
         try {
             if (plugin != null) {
-                CountDownLatch previous = running.get(plugin);
-                if (previous != null && !previous.await(queueTimeout, TimeUnit.MILLISECONDS)) {
-                    throw new CancellationException("Previous site search still running");
+                // Claim before submission so two simultaneous searches cannot both pass
+                // the check and then race on separate plugin workers.
+                long until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(queueTimeout);
+                CountDownLatch previous;
+                while ((previous = running.putIfAbsent(plugin, finished)) != null) {
+                    long remaining = until - System.nanoTime();
+                    if (remaining <= 0 || !previous.await(remaining, TimeUnit.NANOSECONDS)) {
+                        throw new CancellationException("Previous site search still running");
+                    }
                 }
             }
             task = pool.submit(() -> {
-                boolean acquired = plugin == null || running.putIfAbsent(plugin, finished) == null;
                 started.countDown();
-                if (!acquired) throw new CancellationException("Site search already running");
                 try {
                     return calls.call(request);
                 } finally {
@@ -63,6 +67,10 @@ final class SiteSearchDeadline {
         } finally {
             if (task != null && !task.isDone()) ThreadPools.cancel(pool, task);
             calls.close();
+            // A rejected or cancelled queued task never reaches the worker's finally block.
+            if (plugin != null && started.getCount() != 0 && running.remove(plugin, finished)) {
+                finished.countDown();
+            }
         }
     }
 }

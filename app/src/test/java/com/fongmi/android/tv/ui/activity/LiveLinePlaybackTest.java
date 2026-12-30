@@ -1,6 +1,8 @@
 package com.fongmi.android.tv.ui.activity;
 
 import com.fongmi.android.tv.bean.Channel;
+import com.fongmi.android.tv.bean.Epg;
+import com.fongmi.android.tv.bean.EpgData;
 import com.fongmi.android.tv.player.DirectPlaybackFlow;
 import com.fongmi.android.tv.player.PlaybackInput;
 import com.fongmi.android.tv.player.session.Subscription;
@@ -18,6 +20,36 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 public class LiveLinePlaybackTest {
+    private static final class TestScreen extends LiveActivity {
+        EpgData next;
+        boolean switched;
+        @Override protected int getProgramCount() { return 2; }
+        @Override protected void replayProgram(EpgData program, boolean historical) { next = program; }
+        @Override protected void nextChannel() { switched = true; }
+    }
+
+    @Test public void bothScreensFollowTvProgramOrderAndStopAfterHistoricalReplay() throws Exception {
+        TestScreen screen = allocateActivity(TestScreen.class);
+        EpgData first = new EpgData();
+        EpgData second = new EpgData();
+        first.setSelected(true);
+        Epg epg = new Epg();
+        epg.setList(java.util.Arrays.asList(first, second));
+        screen.mChannel = new Channel();
+        screen.mChannel.setData(epg);
+        screen.nextEpg();
+        assertSame(second, screen.next);
+        assertFalse(screen.switched);
+        first.setSelected(false);
+        second.setSelected(true);
+        screen.mHistoricalReplay = true;
+        screen.nextEpg();
+        assertFalse(screen.switched);
+        screen.mHistoricalReplay = false;
+        screen.nextEpg();
+        assertTrue(screen.switched);
+    }
+
     @Test public void selectingAnotherLineStartsPlaybackAgain() throws Exception {
         assertStartsPlayback("onLine");
         assertStartsPlayback("prevLine");
@@ -36,7 +68,7 @@ public class LiveLinePlaybackTest {
         try (DirectPlaybackFlow flow = new DirectPlaybackFlow(engine, port, Runnable::run)) {
             flow.dispatch(PlaybackInput.action(PlaybackInput.Type.PAUSE));
             assertFalse(flow.playWhenReady(true));
-            LiveActivity activity = allocateActivity();
+            LiveActivity activity = allocateActivity(LiveActivity.class);
             setField(activity, "mPlaybackFlow", flow);
             RuntimeException stopBeforeRendering = new RuntimeException();
             Channel channel = new Channel() {
@@ -60,11 +92,11 @@ public class LiveLinePlaybackTest {
         }
     }
 
-    private static LiveActivity allocateActivity() throws Exception {
+    private static <T extends LiveActivity> T allocateActivity(Class<T> type) throws Exception {
         Class<?> unsafe = Class.forName("sun.misc.Unsafe");
         Field instance = unsafe.getDeclaredField("theUnsafe");
         instance.setAccessible(true);
-        return (LiveActivity) unsafe.getMethod("allocateInstance", Class.class).invoke(instance.get(null), LiveActivity.class);
+        return type.cast(unsafe.getMethod("allocateInstance", Class.class).invoke(instance.get(null), type));
     }
 
     private static void setField(LiveActivity activity, String name, Object value) throws Exception {

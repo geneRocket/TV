@@ -43,8 +43,45 @@ public class SiteSearchDeadlineTest {
             fail("Expected local cancellation");
         } catch (CancellationException expected) {
             assertTrue(SiteViewModel.isSearchCancellation(expected));
+            release.countDown();
+            assertEquals("retry", SiteSearchDeadline.run(pool, "queued", 1000, 1000, new HttpCallScope(), () -> "retry"));
         } finally {
             release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test(timeout = 5000) public void concurrentRequestsForOnePluginRunInOrder() throws Throwable {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        ExecutorService callers = Executors.newFixedThreadPool(2);
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            Future<String> first = callers.submit(() -> {
+                try {
+                    return SiteSearchDeadline.run(pool, "shared", 1000, 2000, new HttpCallScope(), () -> {
+                        entered.countDown();
+                        release.await();
+                        return "first";
+                    });
+                } catch (Throwable error) { throw new AssertionError(error); }
+            });
+            assertTrue(entered.await(1, TimeUnit.SECONDS));
+            Future<String> second = callers.submit(() -> {
+                try {
+                    return SiteSearchDeadline.run(pool, "shared", 1000, 2000, new HttpCallScope(), () -> "second");
+                } catch (Throwable error) { throw new AssertionError(error); }
+            });
+            try {
+                second.get(100, TimeUnit.MILLISECONDS);
+                fail("Concurrent call entered the same plugin");
+            } catch (TimeoutException expected) { }
+            release.countDown();
+            assertEquals("first", first.get());
+            assertEquals("second", second.get());
+        } finally {
+            release.countDown();
+            callers.shutdownNow();
             pool.shutdownNow();
         }
     }
