@@ -22,6 +22,23 @@ public class ConfigSourceSelectionTest {
         return item.url(url);
     }
 
+    @Test(timeout = 5000) public void supersededBatchCannotReturnPartialResults() {
+        ConfigLoadTask.Session session = new ConfigLoadTask.Session();
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            session.run(() -> {
+                ConfigBatch.load(pool, Arrays.asList(source(1, "one")), false,
+                        item -> { throw new AssertionError("Cache disabled"); },
+                        item -> { session.cancel(); return item; },
+                        item -> { throw new AssertionError("Unexpected cache hit"); },
+                        error -> { throw new AssertionError(error); });
+                fail("Cancelled batch returned a result");
+            });
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     @Test(timeout = 5000) public void cachedHomeWaitsForNetworkAndKeepsConfiguredOrder() throws Exception {
         Config slow = source(7, "slow").home("8@home");
         Config home = source(8, "home").json("{'sites':[{'key':'home'}]}");
@@ -85,9 +102,9 @@ public class ConfigSourceSelectionTest {
         List<Config> input = Arrays.asList(first, source(9, " one "), second);
         VodConfigLoader loader = new VodConfigLoader(url ->
                 "{\"sites\":[{\"key\":false},{\"key\":\" shared \",\"api\":\"csp_Test\"}]}");
-        List<Config> unique = loader.getUniqueConfigs(input);
+        List<Config> unique = ConfigBatch.getUniqueConfigs(input);
         assertEquals(Arrays.asList(first, second), unique);
-        assertEquals(unique, new LiveConfigLoader().getUniqueConfigs(input));
+        assertEquals(Arrays.asList("one", "two"), ConfigBatch.getConfigUrls(input));
         JsonObject merged = new JsonObject();
         for (Config item : unique) ConfigMerger.vod(merged, loader.loadResult(item, true).object, item);
         assertEquals(2, merged.getAsJsonArray("sites").size());

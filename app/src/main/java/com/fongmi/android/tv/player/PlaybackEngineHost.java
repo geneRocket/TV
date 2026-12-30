@@ -11,7 +11,15 @@ import com.fongmi.android.tv.player.engine.IjkPlayerEngine;
 import com.fongmi.android.tv.player.engine.MpvPlayerEngine;
 import com.fongmi.android.tv.player.engine.PlayerEngine;
 import com.fongmi.android.tv.player.session.DefaultPlayerSession;
+import com.fongmi.android.tv.player.session.PlaybackItem;
 import com.fongmi.android.tv.player.session.PlaybackObserver;
+import com.fongmi.android.tv.player.session.PlaybackPhase;
+import com.fongmi.android.tv.player.session.PlaybackState;
+import com.fongmi.android.tv.utils.AppTaskScheduler;
+import com.fongmi.android.tv.utils.TaskScheduler;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import com.fongmi.android.tv.player.session.PlayerSession;
 import com.fongmi.android.tv.player.session.Subscription;
 import com.fongmi.android.tv.utils.ThreadPools;
@@ -27,8 +35,16 @@ public final class PlaybackEngineHost implements AutoCloseable {
     private SurfaceView mpv;
     private int type, decode;
     private boolean closed;
-    public PlaybackEngineHost() {}
-    public PlaybackEngineHost(PlayerSession session) { this.session = session; }
+    private final TaskScheduler scheduler;
+    private Runnable timeoutCheck;
+
+    public PlaybackEngineHost() { this(null); }
+    public PlaybackEngineHost(PlayerSession session) { this(session, AppTaskScheduler.get()); }
+    PlaybackEngineHost(PlayerSession session, TaskScheduler scheduler) {
+        this.session = session;
+        this.scheduler = scheduler;
+    }
+
     public void views(PlayerView exo, IjkVideoView ijk) {
         if (closed) throw new IllegalStateException("engine host is closed");
         this.exo = exo; this.ijk = ijk;
@@ -94,7 +110,52 @@ public final class PlaybackEngineHost implements AutoCloseable {
         subscription = session.observe(observer);
     }
 
+    boolean owns(PlayerSession expected, long id) {
+        if (expected == null || session != expected) return false;
+        PlaybackState state = expected.state();
+        return state.getSessionId() == id && state.getPhase() != PlaybackPhase.RELEASED;
+    }
+
+    private boolean preparing(PlayerSession expected, long id) {
+        if (!owns(expected, id)) return false;
+        PlaybackPhase phase = expected.state().getPhase();
+        return phase == PlaybackPhase.PREPARING || phase == PlaybackPhase.BUFFERING;
+    }
+
+    /** prepare() may synchronously notify observers, including one that starts a retry. */
+    void prepare(Supplier<PlaybackItem> item, long timeout, BooleanSupplier current,
+                 Runnable timedOut, Consumer<RuntimeException> failed) {
+        cancelPreparationTimeout();
+        PlayerSession active = session;
+        long previousId = -1;
+        try {
+            if (active == null) throw new IllegalStateException("player session is not initialized");
+            PlaybackItem media = item.get();
+            if (active != session || !current.getAsBoolean()) return;
+            previousId = active.state().getSessionId();
+            long id = active.prepare(media);
+            previousId = -1;
+            if (!current.getAsBoolean() || !preparing(active, id)) return;
+            timeoutCheck = () -> {
+                if (current.getAsBoolean() && preparing(active, id)) timedOut.run();
+            };
+            scheduler.post(timeoutCheck, timeout);
+        } catch (RuntimeException error) {
+            ThreadPools.log(error, "Player media source setup failed.");
+            // A new attempt already owns the timer after the session published an error.
+            if (active != session || (previousId >= 0 && active.state().getSessionId() != previousId)) return;
+            cancelPreparationTimeout();
+            failed.accept(error);
+        }
+    }
+
+    void cancelPreparationTimeout() {
+        if (timeoutCheck != null) scheduler.remove(timeoutCheck);
+        timeoutCheck = null;
+    }
+
     public void releaseEngine() {
+        cancelPreparationTimeout();
         PlayerSession previous = session;
         PlayerEngine previousEngine = engine;
         Subscription previousSubscription = subscription;

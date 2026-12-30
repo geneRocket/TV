@@ -269,12 +269,12 @@ public class VodConfig {
     }
 
     private void loadConfigsCache(List<Config> configs, Callback callback) {
-        setLoadUrls(getConfigUrls(configs));
+        setLoadUrls(ConfigBatch.getConfigUrls(configs));
         loadConfigs(configs, callback, true);
     }
 
     private void loadConfigs(List<Config> configs, Callback callback, boolean cache) {
-        selectedConfigs = getUniqueConfigs(configs);
+        selectedConfigs = ConfigBatch.getUniqueConfigs(configs);
         List<String> urls = new ArrayList<>();
         JsonObject merged = new JsonObject();
         Throwable error = null;
@@ -298,7 +298,7 @@ public class VodConfig {
             }
         }
         ConfigLoadTask.check();
-        setLoadUrls(cache || selectedConfigs.size() > 1 ? getConfigUrls(selectedConfigs) : urls);
+        setLoadUrls(cache || selectedConfigs.size() > 1 ? ConfigBatch.getConfigUrls(selectedConfigs) : urls);
         if (success > 0) parseConfig(merged, callback);
         else if (hasUsableCachedConfig(config)) {
             setPersistCache(false);
@@ -312,19 +312,10 @@ public class VodConfig {
 
     private List<VodConfigLoader.Result> loadConfigResults(List<Config> unique, boolean cache) {
         boolean enabled = Setting.isConfigCacheEnabled();
-        try {
-            return documents.loadAll(ThreadPools.config(), unique, cache && enabled, enabled, item -> {
-                if (!item.isCache()) ConfigLoadTask.background(() -> refreshDepotCache(item));
-            }, error -> ThreadPools.log(error, "VOD config operation failed."));
-        } catch (InterruptedException error) {
-            Thread.currentThread().interrupt();
-            throw new java.util.concurrent.CancellationException("VOD configuration load interrupted");
-        }
+        return documents.loadAll(ThreadPools.config(), unique, cache && enabled, enabled, item -> {
+            if (!item.isCache()) ConfigLoadTask.background(() -> refreshDepotCache(item));
+        }, error -> ThreadPools.log(error, "VOD config operation failed."));
     }
-
-    private List<Config> getUniqueConfigs(List<Config> configs) { return documents.getUniqueConfigs(configs); }
-
-    private List<String> getConfigUrls(List<Config> configs) { return documents.getConfigUrls(configs); }
 
     private void cacheConfig(Config item, JsonObject object) { documents.cacheConfig(item, object); }
 
@@ -333,24 +324,14 @@ public class VodConfig {
         if (urls == null) return;
         Set<String> loaded = new LinkedHashSet<>();
         for (String url : urls) {
-            String value = normalizeConfigUrl(url);
+            String value = ConfigBatch.normalizeConfigUrl(url);
             if (!TextValues.isEmpty(value) && loaded.add(value)) this.loadUrls.add(value);
         }
     }
 
-    private String normalizeConfigUrl(String url) { return documents.normalizeConfigUrl(url); }
-
     private JsonObject loadObject(String url, int depth) throws Throwable { return documents.loadObject(url, depth); }
 
-
-
     private void mergeConfig(JsonObject target, JsonObject source, Config config) { ConfigMerger.vod(target,source,config); }
-
-
-
-
-
-
 
     private void loadCache(Callback callback, Throwable e) {
         if (hasUsableCachedConfig(config)) {
@@ -547,10 +528,6 @@ public class VodConfig {
         for (Site site : sites) jars.add(site.getJar());
         for (String jar : jars) BaseLoader.get().parseJar(jar);
     }
-
-
-
-
 
     private void initParse(JsonObject object) {
         List<Parse> entries = new ArrayList<>();

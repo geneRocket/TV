@@ -18,9 +18,7 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 
 import java.io.File;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -130,22 +128,6 @@ final class LiveConfigLoader {
             this.text = text;
             this.object = object;
         }
-    }
-
-    List<Config> getUniqueConfigs(List<Config> configs) {
-        List<Config> items = new ArrayList<>();
-        Set<String> loaded = new LinkedHashSet<>();
-        for (Config item : configs) {
-            String url = normalizeConfigUrl(item.getUrl());
-            if (TextValues.isEmpty(url) || !loaded.add(url)) continue;
-            if (!url.equals(item.getUrl())) item.url(url);
-            items.add(item);
-        }
-        return items;
-    }
-
-    String normalizeConfigUrl(String url) {
-        return url == null ? "" : url.trim();
     }
 
     String parseName(String url) {

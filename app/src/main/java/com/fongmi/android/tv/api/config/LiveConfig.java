@@ -27,7 +27,6 @@ import com.fongmi.android.tv.ui.activity.LiveActivity;
 import com.fongmi.android.tv.utils.FileChooser;
 import com.fongmi.android.tv.utils.ConfigUrlParser;
 import com.fongmi.android.tv.utils.Notify;
-import com.fongmi.android.tv.utils.OrderedParallelMapper;
 import com.fongmi.android.tv.utils.CacheFirstLoader;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.ThreadPools;
@@ -237,7 +236,7 @@ public class LiveConfig {
     }
 
     private void loadConfigs(List<Config> configs, Callback callback, boolean cache) {
-        selectedConfigs = getUniqueConfigs(configs);
+        selectedConfigs = ConfigBatch.getUniqueConfigs(configs);
         JsonObject merged = new JsonObject();
         Throwable error = null;
         int success = 0;
@@ -280,7 +279,6 @@ public class LiveConfig {
             if (callback != null) ConfigLoadTask.post(() -> callback.error(Notify.getError(R.string.error_config_parse, failure)));
         }
     }
-
 
     private synchronized void addLive(Live live, Config origin) {
         String name = live.getName();
@@ -349,15 +347,8 @@ public class LiveConfig {
         if (cache && !editing) return CacheFirstLoader.load(unique, this::readCachedConfig,
                 item -> !item.isCache(), item -> ConfigLoadTask.background(() -> refreshDepotCache(item)),
                 this::fetchMissingConfig, () -> loadConfigResults(unique, false));
-        try {
-            return OrderedParallelMapper.map(ThreadPools.config(), unique, ConfigLoadTask.bind(item -> {
-                LiveConfigLoader.Result cached = cache ? readCachedConfig(item) : null;
-                return cached == null ? loadConfigResult(item) : cached;
-            }), error -> ThreadPools.log(error, "Live config operation failed."));
-        } catch (InterruptedException error) {
-            Thread.currentThread().interrupt();
-            return Collections.emptyList();
-        }
+        return ConfigBatch.load(ThreadPools.config(), unique, cache, this::readCachedConfig,
+                this::loadConfigResult, item -> {}, error -> ThreadPools.log(error, "Live config operation failed."));
     }
 
     private void fetchMissingConfig(Config item) {
@@ -422,15 +413,9 @@ public class LiveConfig {
         return documents.loadResult(item, Setting.isConfigCacheEnabled());
     }
 
-    private List<Config> getUniqueConfigs(List<Config> configs) { return documents.getUniqueConfigs(configs); }
-
-    private String normalizeConfigUrl(String url) { return documents.normalizeConfigUrl(url); }
-
     private void cacheConfig(Config item, JsonObject object) { documents.cacheConfig(item, object); }
 
     private void cacheConfig(Config item, String text) { documents.cacheConfig(item, text); }
-
-
 
     private void mergeConfig(JsonObject target, JsonObject source) { ConfigMerger.live(target,source); }
 
@@ -549,7 +534,6 @@ public class LiveConfig {
     }
 
     private void refreshDepotCache(Config target) { documents.refreshDepotCache(target); }
-
 
     private synchronized void parseConfig(JsonObject object, Callback callback) {
         try {

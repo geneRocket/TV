@@ -1,6 +1,5 @@
 package com.fongmi.android.tv.api.config;
 
-import com.fongmi.android.tv.utils.OrderedParallelMapper;
 import com.fongmi.android.tv.utils.TextValues;
 
 import com.fongmi.android.tv.api.Decoder;
@@ -10,10 +9,7 @@ import com.fongmi.android.tv.repository.ConfigRepository;
 import com.github.catvod.utils.Json;
 import com.google.gson.JsonObject;
 
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
 
@@ -30,13 +26,9 @@ final class VodConfigLoader {
     }
     /** Resolve every subscription before publishing one ordered configuration. */
     List<Result> loadAll(ExecutorService executor, List<Config> configs, boolean cacheFirst, boolean allowFallback,
-                         Consumer<Config> onCacheHit, Consumer<Throwable> log) throws InterruptedException {
-        return OrderedParallelMapper.map(executor, configs, ConfigLoadTask.bind(item -> {
-            Result cached = cacheFirst ? readCachedConfig(item) : null;
-            if (cached == null) return loadResult(item, allowFallback);
-            onCacheHit.accept(item);
-            return cached;
-        }), log);
+                         Consumer<Config> onCacheHit, Consumer<Throwable> log) {
+        return ConfigBatch.load(executor, configs, cacheFirst, this::readCachedConfig,
+                item -> loadResult(item, allowFallback), onCacheHit, log);
     }
 
     Result readCachedConfig(Config item) {
@@ -63,38 +55,11 @@ final class VodConfigLoader {
         }
     }
 
-    List<Config> getUniqueConfigs(List<Config> configs) {
-        List<Config> items = new ArrayList<>();
-        Set<String> loaded = new LinkedHashSet<>();
-        for (Config item : configs) {
-            String url = normalizeConfigUrl(item.getUrl());
-            if (TextValues.isEmpty(url) || !loaded.add(url)) continue;
-            if (!url.equals(item.getUrl())) item.url(url);
-            items.add(item);
-        }
-        return items;
-    }
-
-    List<String> getConfigUrls(List<Config> configs) {
-        List<String> urls = new ArrayList<>();
-        Set<String> loaded = new LinkedHashSet<>();
-        for (Config item : configs) {
-            String url = normalizeConfigUrl(item.getUrl());
-            if (TextValues.isEmpty(url) || !loaded.add(url)) continue;
-            urls.add(url);
-        }
-        return urls;
-    }
-
     void cacheConfig(Config item, JsonObject object) {
         if (item == null || object == null || TextValues.isEmpty(item.getUrl())) return;
         ConfigLoadTask.check();
         ConfigPayloadValidator.vod(object);
         Config.cacheContent(item, object.toString(), ConfigLoadTask.startedAt());
-    }
-
-    String normalizeConfigUrl(String url) {
-        return url == null ? "" : url.trim();
     }
 
     JsonObject loadObject(String url, int depth) throws Throwable {

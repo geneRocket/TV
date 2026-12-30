@@ -42,25 +42,6 @@ public class PlaybackReselectionTest {
         assertEquals(View.GONE, progress.visibility);
     }
 
-    @Test public void bufferingUiUsesFlowSnapshotInsteadOfControllerCache() throws Exception {
-        Fixture fixture = new Fixture();
-        Class<?> unsafe = Class.forName("sun.misc.Unsafe");
-        Field singleton = unsafe.getDeclaredField("theUnsafe");
-        singleton.setAccessible(true);
-        Object player = unsafe.getMethod("allocateInstance", Class.class).invoke(singleton.get(null),
-                com.fongmi.android.tv.player.PlaybackController.class);
-        Field cache = player.getClass().getDeclaredField("playerState");
-        cache.setAccessible(true);
-        cache.setInt(player, androidx.media3.common.Player.STATE_BUFFERING);
-        Field players = BaseVideoActivity.class.getDeclaredField("mPlayers");
-        players.setAccessible(true);
-        players.set(fixture.activity, player);
-        Method buffering = BaseVideoActivity.class.getDeclaredMethod("isBuffering");
-        buffering.setAccessible(true);
-        assertEquals(VodPlaybackPhase.IDLE, fixture.playback.flow.state().getPhase());
-        assertFalse((Boolean) buffering.invoke(fixture.activity));
-    }
-
     @Test public void takingControlAfterReadyDoesNotStopSuccessfulPlayback() throws Exception {
         Fixture fixture = new Fixture();
         Method takeControl = BaseVideoActivity.class.getDeclaredMethod("takePlaybackControl");

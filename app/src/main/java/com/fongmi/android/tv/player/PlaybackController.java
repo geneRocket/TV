@@ -30,6 +30,7 @@ import com.fongmi.android.tv.event.ErrorEvent;
 import com.fongmi.android.tv.player.exo.ExoUtil;
 import com.fongmi.android.tv.player.engine.EngineSnapshot;
 import com.fongmi.android.tv.player.session.PlaybackItem;
+import com.fongmi.android.tv.player.session.PlaybackObserver;
 import com.fongmi.android.tv.player.session.PlaybackPhase;
 import com.fongmi.android.tv.player.session.PlaybackState;
 import com.fongmi.android.tv.player.session.PlayerSession;
@@ -59,31 +60,27 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     private static final String TAG = PlaybackController.class.getSimpleName();
     private final StringBuilder builder;
     private final Formatter formatter;
-    private Runnable timeoutCheck;
     private final PlaybackErrors errors;
     private final PlaybackCommands commands;
     private final ExternalPlayer externalPlayer;
     private final DanmakuController danmaku;
     private final MediaSessionController mediaSession;
-    private final Set<com.fongmi.android.tv.player.session.PlaybackObserver> observers;
+    private final PlaybackStateRelay states;
+    private final PlaybackTracks tracks;
 
     private final PlaybackEngineHost engines;
     private Map<String, String> headers;
     private final PlaybackSourcePipeline sourcePipeline;
-    private List<Sub> subs;
     private String format;
     private String url;
     private Drm drm;
-    private Sub sub;
     private boolean forceLive;
     private boolean replay;
     private int timeout;
-    private long activeSessionId;
 
     private long position;
     private int decode;
     private int player;
-    private int playerState;
 
     private static final Pattern PATTERN_VOD = Pattern.compile(".*\\.(mp4|mkv|avi|mov|wmv|m4v)(\\?.*)?$");
 
@@ -131,11 +128,11 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         danmaku = new DanmakuController(Setting.isDanmu(), this::prepared);
         formatter = new Formatter(builder, Locale.getDefault());
         position = C.TIME_UNSET;
-        playerState = Player.STATE_IDLE;
         timeout = Constant.TIMEOUT_PLAY;
         mediaSession = new MediaSessionController(activity, this);
-        observers = new LinkedHashSet<>();
         engines = new PlaybackEngineHost();
+        tracks = new PlaybackTracks(engines);
+        states = new PlaybackStateRelay(engines::session);
         sourcePipeline = new PlaybackSourcePipeline(new PlaybackSourcePipeline.Port() {
             @Override public boolean isCurrent() { return PlaybackController.this.isCurrent(); }
             @Override public void resolved(ResolvedMedia media) { applyResolvedMedia(media); }
@@ -174,9 +171,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     }
 
     public boolean ownsSession(PlayerSession expected, long sessionId) {
-        return isCurrent() && expected != null && engines.session() == expected
-                && expected.state().getSessionId() == sessionId
-                && expected.state().getPhase() != PlaybackPhase.RELEASED;
+        return isCurrent() && engines.owns(expected, sessionId);
     }
 
     private void setupEngine() {
@@ -184,8 +179,6 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         player = engines.type();
         decode = engines.decode();
     }
-
-    private void releaseEngine() { engines.releaseEngine(); }
 
     public void setDanmuView(PlaybackDanmakuView view) {
         danmaku.setView(view);
@@ -212,24 +205,13 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         engines.setScale(scale);
     }
 
-    public boolean supportsSubtitleDelay() {
-        return isMpv() && engines.mpv() != null;
-    }
+    public boolean supportsSubtitleDelay() { return tracks.supportsSubtitleDelay(); }
 
-    public long getSubtitleDelay() {
-        return engines.mpv() != null ? engines.mpv().getSubtitleDelay() : 0L;
-    }
+    public long getSubtitleDelay() { return tracks.getSubtitleDelay(); }
 
-    public long addSubtitleDelay(long deltaMs) {
-        if (engines.mpv() == null) return 0L;
-        long next = engines.mpv().getSubtitleDelay() + deltaMs;
-        engines.mpv().setSubtitleDelay(next);
-        return next;
-    }
+    public long addSubtitleDelay(long deltaMs) { return tracks.addSubtitleDelay(deltaMs); }
 
-    public void resetSubtitleDelay() {
-        if (engines.mpv() != null) engines.mpv().setSubtitleDelay(0L);
-    }
+    public void resetSubtitleDelay() { tracks.resetSubtitleDelay(); }
 
     public MediaSessionCompat getSession() {
         return mediaSession.getSession();
@@ -249,11 +231,10 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     }
 
     private void setSubtitleDirect(Sub sub) {
-        if (isSameSub(sub)) return;
+        if (!tracks.select(sub)) return;
         boolean paused = engines.session() != null && engines.session().state().getPhase() == PlaybackPhase.PAUSED;
         float speed = getSpeed();
         String identity = currentIdentity();
-        this.sub = sub;
         if (TextUtils.isEmpty(url)) return;
         long current = getPosition();
         if (isIjk()) setPlayer(PlayerType.EXO);
@@ -264,9 +245,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
 
     /** Changes metadata only; VOD prepares through its flow after attaching a compatible session. */
     public boolean selectSubtitle(Sub selected) {
-        if (isSameSub(selected)) return false;
-        sub = selected;
-        return true;
+        return tracks.select(selected);
     }
 
     private PlaybackInput.Handler inputHandler;
@@ -287,12 +266,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     public void syncDanmakuPosition(long position) { danmaku.seekTo(position); }
 
     public Sub getSub() {
-        return sub;
-    }
-
-    private boolean isSameSub(Sub target) {
-        if (sub == null || target == null) return sub == target;
-        return TextUtils.equals(sub.getUrl(), target.getUrl());
+        return tracks.selected();
     }
 
     public void setDanmakus(List<Danmaku> items) {
@@ -379,15 +353,14 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
 
     public void reset() {
         position = C.TIME_UNSET;
-        removeTimeoutCheck();
+        engines.cancelPreparationTimeout();
         stopParse();
     }
 
     public void clear() {
         headers = null;
         format = null;
-        sub = null;
-        subs = null;
+        tracks.clear();
         danmaku.clearSources();
         drm = null;
         url = null;
@@ -428,23 +401,11 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         return engines.session() == null ? EngineSnapshot.EMPTY : engines.session().snapshot();
     }
 
-    public boolean haveTrack(int type) {
-        if (isExo() && exo() != null) return ExoUtil.haveTrack(exo().getCurrentTracks(), type);
-        if (isIjk() && engines.ijk() != null) return engines.ijk().haveTrack(type);
-        if (isMpv() && engines.mpv() != null) return engines.mpv().haveTrack(type);
-        return false;
-    }
+    public boolean haveTrack(int type) { return tracks.haveTrack(type); }
 
-    public boolean haveMultipleTracks(int type) {
-        if (isExo() && exo() != null) return ExoUtil.trackCount(exo().getCurrentTracks(), type) > 1;
-        if (isIjk() && engines.ijk() != null) return engines.ijk().trackCount(type) > 1;
-        if (isMpv() && engines.mpv() != null) return engines.mpv().getTracks(type).size() > 1;
-        return false;
-    }
+    public boolean haveMultipleTracks(int type) { return tracks.haveMultipleTracks(type); }
 
-    public List<Track> getMpvTracks(int type) {
-        return engines.mpv() != null ? engines.mpv().getTracks(type) : Collections.emptyList();
-    }
+    public List<Track> getMpvTracks(int type) { return tracks.getMpvTracks(type); }
 
     public List<MediaChapter> getChapters() {
         return engines.getChapters();
@@ -464,11 +425,11 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     }
 
     public boolean isBuffering() {
-        return playerState == Player.STATE_BUFFERING;
+        return states.isBuffering();
     }
 
     public boolean isReady() {
-        return playerState == Player.STATE_READY;
+        return states.isReady();
     }
 
     public boolean isEnd() {
@@ -617,13 +578,13 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     public void stop() {
         App.removeCallbacks(danmakuPositionSync);
         errors.invalidate();
-        removeTimeoutCheck();
+        engines.cancelPreparationTimeout();
         stopParse();
         if (engines.session() != null) engines.session().stop();
         mediaSession.setActive(false);
         danmaku.stop();
         setPlaybackState(PlaybackStateCompat.STATE_STOPPED);
-        setPlayerState(Player.STATE_IDLE);
+        states.stopped();
     }
 
     /** Low-level effects used by DirectPlaybackFlow; deliberately bypasses the public input router. */
@@ -662,9 +623,8 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         } catch (RuntimeException e) {
             ThreadPools.log(e, "Danmaku release failed.");
         }
-        observers.clear();
+        states.clear();
         clear();
-        removeTimeoutCheck();
         if (PlaybackOwners.release(this)) {
             M3u8AdFilter.clearSubtitlePlaylistWhitelist();
             App.execute(Source.get().deferStop());
@@ -675,8 +635,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         commands.invalidate();
         errors.invalidate();
         stopParse();
-        releaseEngine();
-        removeTimeoutCheck();
+        engines.releaseEngine();
         pauseDanmu();
     }
 
@@ -747,7 +706,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
 
     private void reloadMediaSource(String identity, boolean playWhenReady) {
         if (TextUtils.isEmpty(url)) return;
-        setMediaSource(identity, headers, url, format, drm, subs, timeout, this.forceLive, playWhenReady);
+        setMediaSource(identity, headers, url, format, drm, tracks.subtitles(), timeout, this.forceLive, playWhenReady);
     }
 
     public void setMediaSource(String url) {
@@ -793,66 +752,27 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         this.format = format;
         this.drm = drm;
         this.forceLive = forceLive;
-        this.subs = checkSub(subs);
+        tracks.prepare(subs);
         if (isIllegal(this.url)) {
             failIllegalUrl();
             return;
         }
         long startPosition = position;
         ensureCompatiblePlayer(this.drm);
-        if (isIjk() && !this.subs.isEmpty()) setPlayer(PlayerType.EXO);
-        removeTimeoutCheck();
-        PlayerSession session = engines.session();
-        long previousId = -1;
-        try {
-            if (session == null) throw new IllegalStateException("player session is not initialized");
+        if (isIjk() && !tracks.subtitles().isEmpty()) setPlayer(PlayerType.EXO);
+        engines.prepare(() -> {
             position = C.TIME_UNSET;
             String itemIdentity = TextUtils.isEmpty(identity) ? this.url : identity;
             boolean effectivePlayWhenReady = inputHandler == null ? playWhenReady : inputHandler.playWhenReady(playWhenReady);
-            PlaybackItem item = new PlaybackItem(itemIdentity, this.url, this.headers, this.format, this.drm,
-                    this.subs, startPosition, this.forceLive, effectivePlayWhenReady);
-            previousId = session.state().getSessionId();
-            long id = session.prepare(item);
-            previousId = -1;
-            if (isPreparing(session, id)) {
-                timeoutCheck = () -> {
-                    if (isPreparing(session, id)) reportError(ErrorEvent.timeout());
-                };
-                App.post(timeoutCheck, timeout);
-            }
-        } catch (RuntimeException e) {
-            ThreadPools.log(e, "Player media source setup failed.");
-            // Once prepare started, DefaultPlayerSession already published ERROR.
-            // Its observer may even have started another attempt with a new timeout.
-            if (session != engines.session() || (previousId >= 0 && session.state().getSessionId() != previousId)) return;
-            removeTimeoutCheck();
-            reportError(ErrorEvent.url(ExoUtil.getRetry(PlaybackException.ERROR_CODE_UNSPECIFIED), PlaybackException.ERROR_CODE_UNSPECIFIED), e);
-            return;
-        }
+            return new PlaybackItem(itemIdentity, this.url, this.headers, this.format, this.drm,
+                    tracks.subtitles(), startPosition, this.forceLive, effectivePlayWhenReady);
+        }, timeout, this::isCurrent, () -> reportError(ErrorEvent.timeout()),
+                error -> reportError(ErrorEvent.url(ExoUtil.getRetry(PlaybackException.ERROR_CODE_UNSPECIFIED),
+                        PlaybackException.ERROR_CODE_UNSPECIFIED), error));
     }
 
-    private boolean isPreparing(PlayerSession session, long id) {
-        if (engines.session() != session || !isCurrent()) return false;
-        PlaybackState state = session.state();
-        return state.getSessionId() == id
-                && (state.getPhase() == PlaybackPhase.PREPARING || state.getPhase() == PlaybackPhase.BUFFERING);
-    }
-
-    private void removeTimeoutCheck() {
-        if (timeoutCheck != null) App.removeCallbacks(timeoutCheck);
-        timeoutCheck = null;
-    }
-
-    private void setPlayerState(int state) {
-        if (playerState == state) return;
-        playerState = state;
-    }
-
-    public void setTrack(List<Track> tracks) {
-        for (Track track : tracks) {
-            if (engines.engine() == null) return;
-            if (track.isExo(player) || track.isIjk(player) || track.isMpv(player)) engines.session().setTrack(track);
-        }
+    public void setTrack(List<Track> selections) {
+        tracks.setTrack(selections);
     }
 
     private void setPlaybackState(int state) {
@@ -873,10 +793,6 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
             default:
                 return host.isEmpty();
         }
-    }
-
-    private List<Sub> checkSub(List<Sub> subs) {
-        return Sub.withSelected(subs, sub);
     }
 
     private String currentTitle = "";
@@ -911,6 +827,7 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
     }
 
     private void onPlaybackState(PlaybackState state) {
+        if (!states.isCurrent(state)) return;
         PlaybackPhase phase = state.getPhase();
         if (state.getItem() != null && phase != PlaybackPhase.STOPPED && phase != PlaybackPhase.RELEASED) {
             PlaybackItem item = state.getItem();
@@ -918,50 +835,36 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
             headers = item.getHeaders();
             format = item.getFormat();
             drm = item.getDrm();
-            subs = item.getSubtitles();
+            tracks.restore(item.getSubtitles());
             forceLive = item.isForceLive();
         }
-        if (state.getSessionId() != 0) activeSessionId = state.getSessionId();
-        for (com.fongmi.android.tv.player.session.PlaybackObserver observer : new LinkedHashSet<>(observers)) {
-            if (engines.session() == null || engines.session().state() != state) return;
-            try {
-                observer.onPlaybackState(state);
-            } catch (RuntimeException error) {
-                ThreadPools.log(error, "Playback observer failed.");
-            }
-        }
-        if (engines.session() == null || engines.session().state() != state) return;
+        if (!states.publish(state)) return;
         mediaSession.setActive(isCurrent() && phase != PlaybackPhase.IDLE && phase != PlaybackPhase.STOPPED
                 && phase != PlaybackPhase.ERROR && phase != PlaybackPhase.RELEASED);
         switch (phase) {
             case IDLE:
             case STOPPED:
-                setPlayerState(Player.STATE_IDLE);
                 setPlaybackState(phase == PlaybackPhase.IDLE ? PlaybackStateCompat.STATE_NONE : PlaybackStateCompat.STATE_STOPPED);
                 break;
             case PREPARING:
             case BUFFERING:
-                setPlayerState(Player.STATE_BUFFERING);
                 setPlaybackState(PlaybackStateCompat.STATE_BUFFERING);
                 updateDanmuPlayingState();
                 break;
             case READY:
             case PAUSED:
-                removeTimeoutCheck();
-                setPlayerState(Player.STATE_READY);
+                engines.cancelPreparationTimeout();
                 updateLiveDecision();
                 setPlaybackState(isPlaying() ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED);
                 updateDanmuPlayingState();
                 break;
             case ENDED:
-                removeTimeoutCheck();
-                setPlayerState(Player.STATE_ENDED);
+                engines.cancelPreparationTimeout();
                 pauseDanmu();
                 setPlaybackState(PlaybackStateCompat.STATE_STOPPED);
                 break;
             case ERROR:
-                removeTimeoutCheck();
-                setPlayerState(Player.STATE_IDLE);
+                engines.cancelPreparationTimeout();
                 setPlaybackState(PlaybackStateCompat.STATE_ERROR);
                 pauseDanmu();
                 dispatchPlaybackError(state.getError());
@@ -971,15 +874,8 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
         }
     }
 
-    public Subscription observe(com.fongmi.android.tv.player.session.PlaybackObserver observer) {
-        if (observer == null) throw new IllegalArgumentException("observer must not be null");
-        observers.add(observer);
-        try {
-            observer.onPlaybackState(engines.session() == null ? PlaybackState.IDLE : engines.session().state());
-        } catch (RuntimeException error) {
-            ThreadPools.log(error, "Playback observer failed.");
-        }
-        return () -> observers.remove(observer);
+    public Subscription observe(PlaybackObserver observer) {
+        return states.observe(observer);
     }
 
     private String currentIdentity() {
