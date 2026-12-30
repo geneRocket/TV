@@ -29,6 +29,19 @@ public class VodSourceSearchTest {
         assertEquals(0, port.searches);
     }
 
+    @Test public void failedOrCancelledManualSelectionCanBeRetried() {
+        Port port = new Port();
+        Vod selected = new Vod();
+        port.candidates.add(selected);
+        VodSourceSearch search = new VodSourceSearch(port);
+        search.select(selected);
+        search.finish();
+        assertSame(selected, port.candidates.get(0));
+        search.select(selected);
+        search.playbackReady("other");
+        assertSame(selected, port.candidates.get(0));
+    }
+
     @Test public void readyAfterManualSelectionRetainsTheRemainingBackup() {
         Port port = new Port();
         Vod selected = new Vod();
@@ -38,6 +51,8 @@ public class VodSourceSearchTest {
         search.select(selected);
         assertSame(selected, port.opened);
         assertEquals(0, port.markedBroken);
+        assertEquals(2, port.candidates.size());
+        search.playbackReady("");
         search.finish();
         assertEquals(1, port.candidates.size());
         search.recover();

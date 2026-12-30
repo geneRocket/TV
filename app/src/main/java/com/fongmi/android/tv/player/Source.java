@@ -52,6 +52,7 @@ public class Source {
     private final Object playbackLock = new Object();
     private volatile Extractor activeExtractor;
     private String activeServiceUrl;
+    private long extractionTicket;
     private final Set<Handoff> pending = new HashSet<>();
 
     private static class Loader {
@@ -284,6 +285,7 @@ public class Source {
             if (source == null || !finished) return;
             synchronized (source.playbackLock) {
                 if (!source.pending.remove(this)) return;
+                source.playbackLock.notifyAll();
                 if (thunder != null) thunder.discardAgainst((Thunder) target);
                 else if (target instanceof JianPian) ((JianPian) target).finishStage(false);
                 else if (target != null && target != source.activeExtractor) target.stop();
@@ -314,13 +316,10 @@ public class Source {
             HttpCallScope.throwIfCancelled();
             Handoff handoff = Handoff.CURRENT.get();
             if (handoff != null && handoff.cancelled) throw new java.io.InterruptedIOException("Cancelled candidate");
-            // Cancelled native calls may still be unwinding. Keep their cleanup
-            // ownership until they return, even if a different protocol starts.
-            for (Handoff previous : new ArrayList<>(pending)) {
-                previous.discard();
-                if (pending.contains(previous) && previous.target == extractor && ownsService(extractor))
-                    throw new java.io.InterruptedIOException("Previous extraction still running");
-            }
+            extractionTicket++;
+            playbackLock.notifyAll();
+            for (Handoff previous : new ArrayList<>(pending)) previous.discard();
+            if (ownsService(extractor)) awaitService(extractor, handoff);
             if (handoff == null) return activate(extractor, false);
             handoff.target = extractor;
             if (extractor instanceof Thunder) handoff.thunder = new Thunder();
@@ -331,8 +330,28 @@ public class Source {
         }
     }
 
+    // Called by the resolver worker. wait releases playbackLock so the old
+    // native call can unwind and discard its task before the latest one starts.
+    private void awaitService(Extractor extractor, Handoff handoff) throws java.io.InterruptedIOException {
+        long ticket = extractionTicket;
+        try {
+            while (true) {
+                HttpCallScope.throwIfCancelled();
+                if (extractionTicket != ticket || (handoff != null && handoff.cancelled))
+                    throw new java.io.InterruptedIOException("Superseded extraction");
+                boolean busy = false;
+                for (Handoff previous : pending) if (previous.target == extractor) busy = true;
+                if (!busy) return;
+                playbackLock.wait();
+            }
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new java.io.InterruptedIOException("Interrupted extraction");
+        }
+    }
+
     private static boolean ownsService(Extractor extractor) {
-        return extractor instanceof JianPian || singleChannel(extractor);
+        return extractor instanceof JianPian || extractor instanceof Thunder || singleChannel(extractor);
     }
 
     private static boolean singleChannel(Extractor extractor) {
@@ -387,6 +406,8 @@ public class Source {
     }
 
     private void stopExtractors() {
+        extractionTicket++;
+        playbackLock.notifyAll();
         for (Handoff handoff : new ArrayList<>(pending)) handoff.discard();
         playbackGeneration.incrementAndGet();
         extractors.forEach(Extractor::stop);

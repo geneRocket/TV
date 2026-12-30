@@ -51,7 +51,9 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
     private boolean loop;
     private Runnable handoff = () -> {};
     private long endedGeneration = -1;
+    private Runnable saveCompletion = () -> {};
     private long markerGeneration = -1;
+    private long skippedEndingStart;
     private final VodPlaybackIntent intent = new VodPlaybackIntent();
     private final PlaybackWatchdog watchdog = new PlaybackWatchdog();
     private final VodHistoryCommitGate historyGate = new VodHistoryCommitGate();
@@ -83,6 +85,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
                 }
                 // A READY callback from the still-playing source cannot complete a pending detail fetch.
                 if (value.getPhase() == VodPlaybackPhase.READY && !sourceSwitch.isLoading()) {
+                    if (sources != null && value.getEpisode() != null) sources.playbackReady(value.getEpisode().getSiteKey());
                     sourceSwitch.clear();
                 }
                 for (VodPlaybackObserver observer : new LinkedHashSet<>(observers)) {
@@ -129,6 +132,10 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
     public boolean canCommitHistory() { return !coordinator.awaitingResume() && historyGate.canCommit(coordinator.state()); }
     public void resetHistoryGate() { historyGate.reset(); }
     public void setLoop(boolean loop) { this.loop = loop; }
+    void setSaveCompletion(Runnable save) { saveCompletion = save; }
+
+    boolean skippedEnding() { return markerGeneration == coordinator.generation(); }
+
     public void setHandoff(Runnable handoff) { this.handoff = handoff == null ? () -> {} : handoff; }
 
     @Override public void onOwnershipLost() {
@@ -178,12 +185,15 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
                     || state.getPhase() != VodPlaybackPhase.READY || coordinator.state().getPhase() != VodPlaybackPhase.READY
                     || !coordinator.wantsPlayback()) return;
             if (duration <= 0) return;
+            coordinator.respectResumedCredits(duration, ending);
             if (!skipDisabled(true) && opening > 0 && opening <= duration / 2 && position > 0 && position < opening && !coordinator.isOpeningSuppressed()) {
                 port.seekPresentation(opening);
                 coordinator.seekTo(opening);
                 port.onAutoSkip(true, opening);
             } else if (!skipDisabled(false) && ending > 0 && ending <= duration / 2 && position >= duration - ending && generation != markerGeneration) {
                 markerGeneration = generation;
+                skippedEndingStart = duration - ending;
+                saveCompletion.run();
                 port.onAutoSkip(false, duration - ending);
                 finishEpisode();
             }
@@ -331,6 +341,11 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
             case PLAY: coordinator.play(); break;
             case PAUSE: coordinator.pause(); break;
             case SEEK:
+                // On the last episode there may be no next item to advance to.
+                if (skippedEnding()) {
+                    markerGeneration = -1;
+                    if (input.getPosition() >= skippedEndingStart) setSkipDisabled(false, true);
+                }
                 watchdog.reset();
                 if (recovery != null) recovery.onSample(PlaybackWatchdog.Action.RESUMED);
                 port.seekPresentation(input.getPosition());

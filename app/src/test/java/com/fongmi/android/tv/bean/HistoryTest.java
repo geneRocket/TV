@@ -139,6 +139,8 @@ public class HistoryTest {
         item.setPosition(3_500_000);
         assertEquals("第1集", item.formatProgressLabel("第1集", "已看完"));
         item.setEnding(120_000);
+        assertEquals("第1集", item.formatProgressLabel("第1集", "已看完"));
+        item.setPosition(item.getDuration());
         assertEquals("第1集 · 已看完", item.formatProgressLabel("第1集", "已看完"));
         item.setDuration(4_000);
         item.setPosition(2_000);

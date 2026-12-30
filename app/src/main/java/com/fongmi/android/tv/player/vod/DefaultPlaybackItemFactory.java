@@ -51,13 +51,21 @@ public final class DefaultPlaybackItemFactory implements PlaybackItemFactory {
     @Override
     public PlaybackItem create(VodEpisode episode, Result result, long startPosition) {
         if (episode == null) throw new IllegalArgumentException("episode must not be null");
+        return create(episode.getIdentity(), result, startPosition);
+    }
+
+    public PlaybackItem preflight(Result result) {
+        return create("candidate", result, 0);
+    }
+
+    private PlaybackItem create(String identity, Result result, long startPosition) {
         if (result == null) throw new IllegalArgumentException("result must not be null");
         String rawUrl = result.getRealUrl();
         Map<String, String> headers = new LinkedHashMap<>(result.getHeaders());
         headers.putAll(tagHeaders.apply(rawUrl));
         String url = urlNormalizer.apply(rawUrl);
         if (blockedUrl.test(url)) throw new BlockedMediaException("Blocked media URL");
-        return new PlaybackItem(episode.getIdentity(), url, headerNormalizer.apply(headers), result.getFormat(),
+        return new PlaybackItem(identity, url, headerNormalizer.apply(headers), result.getFormat(),
                 result.getDrm(), subtitles(result.getSubs()), startPosition, false);
     }
 

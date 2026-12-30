@@ -67,6 +67,17 @@ public class SubtitleSearchControllerTest {
         }
     }
 
+    @Test public void multiSeasonPacksAndCombinedFilesNeedAnUnambiguousMatch() {
+        SubtitleEpisode target = SubtitleEpisode.playback("Show", "S02E05");
+        for (String name : Arrays.asList("Show.S02E05+E06.ass", "Show.S02E05&E06.ass",
+                "Show.S02E05—E07.ass", "第五至第七集.srt")) {
+            assertFalse(name, target.isCurrent(SubtitleEpisode.candidate(sub(name), "Show S02")));
+        }
+        assertTrue(target.isCurrent(SubtitleEpisode.candidate(sub("Show.2x05.srt"), "Show S01-S03")));
+        assertFalse(SubtitleEpisode.playback("Show", "S01E05").isCurrent(
+                SubtitleEpisode.candidate(sub("05.srt"), "Show S01-S03")));
+    }
+
     @Test public void wrongSeasonPackAndTechnicalNumbersAreNotCurrent() {
         controller.playback("Title", "S02E12");
         controller.search("Title", 1);

@@ -120,8 +120,18 @@ public class Thunder implements Source.Extractor {
 
     // The native library may return the same task for equivalent links.
     public void discardAgainst(Thunder other) {
-        if (taskId != null && other.taskId != null && taskId.getTaskId() == other.taskId.getTaskId()) taskId = null;
-        else stop();
+        if (taskId == null) return;
+        GetTaskId keep = other.taskId;
+        if (taskId.getTaskId() != 0 && (keep == null || taskId.getTaskId() != keep.getTaskId())) {
+            // Different files of a torrent share a directory. deleteTask removes every file.
+            if (sharesDirectory(taskId, keep)) XLTaskHelper.get().stopTask(taskId);
+            else XLTaskHelper.get().deleteTask(taskId);
+        }
+        taskId = null;
+    }
+
+    static boolean sharesDirectory(GetTaskId retiring, GetTaskId keep) {
+        return keep != null && Objects.equals(retiring.getSavePath(), keep.getSavePath());
     }
 
     public void adopt(Thunder candidate) {

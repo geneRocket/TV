@@ -5,7 +5,13 @@ import com.fongmi.android.tv.player.extractor.JianPian;
 import org.junit.Test;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.Collections;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CountDownLatch;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertThrows;
 
 public class SourceLifecycleTest {
     private static class Extractor implements Source.Extractor {
@@ -14,6 +20,44 @@ public class SourceLifecycleTest {
         public String fetch(String url) { return url; }
         public void stop() { stops++; }
         public void exit() {}
+    }
+
+    @Test public void latestServiceRequestWaitsForNativeCleanupAndSupersedesMiddle() throws Exception {
+        JianPian jp = new JianPian();
+        Source source = new Source(Collections.singletonList(jp));
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        FutureTask<Long> first = new FutureTask<>(() ->
+                new Source.Handoff().resolve(() -> {
+                    long generation = source.prepare(jp);
+                    started.countDown();
+                    release.await();
+                    return generation;
+                }));
+        new Thread(first).start();
+        try {
+            assertTrue(started.await(3, TimeUnit.SECONDS));
+            FutureTask<Long> middle = new FutureTask<>(() -> source.prepare(jp));
+            waitForWorker(middle);
+            FutureTask<Long> latest = new FutureTask<>(() -> source.prepare(jp));
+            waitForWorker(latest);
+            ExecutionException error = assertThrows(
+                    ExecutionException.class, () -> middle.get(3, TimeUnit.SECONDS));
+            assertTrue(error.getCause() instanceof java.io.InterruptedIOException);
+            release.countDown();
+            assertEquals(first.get(3, TimeUnit.SECONDS) + 1,
+                    latest.get(3, TimeUnit.SECONDS).longValue());
+        } finally {
+            release.countDown();
+        }
+    }
+
+    private static void waitForWorker(Runnable task) throws InterruptedException {
+        Thread thread = new Thread(task);
+        thread.start();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (thread.isAlive() && thread.getState() != Thread.State.WAITING && System.nanoTime() < deadline) Thread.sleep(1);
+        assertEquals(Thread.State.WAITING, thread.getState());
     }
 
     @Test public void specialCandidateOnlyRetiresPreviousAfterCommit() throws Exception {

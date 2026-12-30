@@ -3,6 +3,8 @@ package com.fongmi.android.tv.player.resolver;
 import com.github.catvod.net.HttpCallScope;
 import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.player.Source;
+import com.fongmi.android.tv.player.session.PlaybackItem;
+import java.util.function.Function;
 import com.fongmi.android.tv.utils.ThreadPools;
 import com.github.catvod.utils.Json;
 
@@ -58,7 +60,7 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
                 prepared.handoff.commit();
                 quality.adopt(request, prepared.selection);
                 resultPrepared.accept(prepared.raw);
-                notifyResolved(task, callback, new ResolveResult(task.requestId, prepared.direct));
+                notifyResolved(task, callback, new ResolveResult(task.requestId, prepared.direct, prepared.item));
             } catch (Exception error) {
                 fail(task, callback, error);
             }
@@ -70,7 +72,7 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
 
     /** Resolve the exact candidate through the normal gateway and optional parser without
      * publishing its UI, quality choices or DRM/player changes to the still-playing page. */
-    public void stage(ResolveRequest request, Consumer<Boolean> completion) {
+    public void stage(ResolveRequest request, Function<Result, PlaybackItem> preflight, Consumer<Boolean> completion) {
         Task task = new Task(request, quality.fork());
         synchronized (this) {
             cancelStage();
@@ -79,6 +81,12 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         }
         run(task, new Callback() {
             @Override public void onResolved(ResolveResult result) {
+                try {
+                    task.item = java.util.Objects.requireNonNull(preflight.apply(result.getResult()));
+                } catch (RuntimeException rejected) {
+                    complete(null);
+                    return;
+                }
                 complete(result.getResult());
             }
             @Override public void onFailure(ResolveFailure failure) { complete(null); }
@@ -271,6 +279,7 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         private final ResolveRequest request;
         private final QualitySelection selection;
         private Result raw, direct;
+        private PlaybackItem item;
         private final Source.Handoff handoff;
 
         private Task(ResolveRequest request, QualitySelection selection) {

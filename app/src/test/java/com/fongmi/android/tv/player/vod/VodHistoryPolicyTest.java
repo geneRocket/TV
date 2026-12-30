@@ -18,11 +18,12 @@ public class VodHistoryPolicyTest {
     public void finishedVideoStartsOver() {
         assertEquals(0, VodHistoryPolicy.resumePosition(600_000, 600_000, 0));
         assertEquals(0, VodHistoryPolicy.resumePosition(596_000, 600_000, 0));
-        assertEquals(0, VodHistoryPolicy.resumePosition(520_000, 600_000, 90_000));
+        assertEquals(0, VodHistoryPolicy.resumePosition(600_000, 600_000, 90_000));
     }
 
     @Test
     public void unfinishedVideoResumes() {
+        assertEquals(43 * 60000, VodHistoryPolicy.resumePosition(43 * 60000, 45 * 60000, 3 * 60000));
         assertEquals(590_000, VodHistoryPolicy.resumePosition(590_000, 600_000, 0));
         assertEquals(500_000, VodHistoryPolicy.resumePosition(500_000, 600_000, 90_000));
         // A series marker longer than half of a short episode is ignored.

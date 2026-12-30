@@ -56,6 +56,7 @@ public final class VodSourceSearch implements AutoCloseable {
         void empty(boolean automatic);
     }
 
+    private Vod manualCandidate;
     private final Set<String> candidateKeys = new HashSet<>();
     private final Port port;
     private final Executor callbackDelivery;
@@ -111,11 +112,18 @@ public final class VodSourceSearch implements AutoCloseable {
         if (closed || item == null) return;
         String key = port.sourceKey(item);
         if (key != null && !key.isEmpty() && key.equals(port.currentSourceKey())) return;
-        port.removeCandidate(item);
+        manualCandidate = item;
         port.beginSourceSwitch();
         port.setManual();
         port.startSourceLoading();
         port.openDetail(item);
+    }
+
+    void playbackReady(String site) {
+        Vod item = manualCandidate;
+        manualCandidate = null;
+        if (item != null && java.util.Objects.equals(site, item.getSiteKey())
+                && java.util.Objects.equals(port.currentSourceKey(), port.sourceKey(item))) port.removeCandidate(item);
     }
 
     public boolean hasStandby(VodBackupResolver backups, String episode) {
@@ -253,6 +261,7 @@ public final class VodSourceSearch implements AutoCloseable {
 
     /** Stops result delivery while retaining discovered sources for later recovery. */
     public void finish() {
+        manualCandidate = null;
         standby = null;
         generation++;
         port.cancelSearch();

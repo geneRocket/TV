@@ -25,6 +25,26 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 public class VodPlaybackFlowTest {
+    @Test public void resumingInsideCreditsDoesNotImmediatelySkipThem() {
+        Fixture f = new Fixture();
+        f.coordinator.setResumePosition("one", 90_000, 100_000);
+        f.coordinator.play(0, StartPolicy.RESUME_SAVED);
+        f.resolve();
+        f.engine.emit(EnginePhase.READY, 90_000);
+        f.coordinator.confirmResume(100_000);
+        f.engine.emit(EnginePhase.READY, 91_000);
+        f.coordinator.confirmResume(100_000);
+        f.flow.onPosition(91_000, 100_000, 0, 15_000);
+        assertTrue(f.flow.skipDisabled(false));
+        assertFalse(f.flow.skippedEnding());
+        f.flow.setSkipDisabled(false, false);
+        f.flow.onPosition(92_000, 100_000, 0, 15_000);
+        assertTrue(f.flow.skippedEnding());
+        f.flow.dispatch(PlaybackInput.seek(40_000));
+        assertFalse(f.flow.skippedEnding());
+        assertFalse(f.flow.skipDisabled(false));
+    }
+
     @Test public void episodeExceptionSurvivesReloadAndClearsOnNextEpisode() {
         Fixture f = new Fixture();
         f.start();

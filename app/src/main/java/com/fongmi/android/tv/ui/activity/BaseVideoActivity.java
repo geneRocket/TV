@@ -81,6 +81,7 @@ public abstract class BaseVideoActivity extends BaseActivity {
     protected final VodLineDialog mLineDialog = new VodLineDialog();
     protected PlaybackController mPlayers;
     protected VodPlaybackResolver mVodResolver;
+    private DefaultPlaybackItemFactory itemFactory;
     protected VodPlaybackCoordinator mPlaybackCoordinator;
     protected VodPlaybackFlow mPlaybackFlow;
     protected VodSessionAdapter mSessionAdapter;
@@ -148,7 +149,8 @@ public abstract class BaseVideoActivity extends BaseActivity {
         mVodResolver = new VodPlaybackResolver(ThreadPools.newSingle("vod-resolver"), App::post, new SpiderPlaybackGateway(),
                 this::prepareResolvedResult, this::shouldParse);
         mPlayerSession = new SwitchablePlayerSession(mPlayers.session());
-        mPlaybackCoordinator = new VodPlaybackCoordinator(mVodResolver, new DefaultPlaybackItemFactory(mPlayers::getSub), mPlayerSession);
+        itemFactory = new DefaultPlaybackItemFactory(mPlayers::getSub);
+        mPlaybackCoordinator = new VodPlaybackCoordinator(mVodResolver, itemFactory, mPlayerSession);
         mPlaybackCoordinator.configureTimeout(AppTaskScheduler.get(), Constant.TIMEOUT_VOD,
                 () -> getSite().getTimeout() > 0 ? getSite().getTimeout() : Constant.TIMEOUT_PLAY);
 
@@ -448,7 +450,7 @@ public abstract class BaseVideoActivity extends BaseActivity {
         };
         stageTimeout = timeout;
         mUiCallbacks.post(timeout, Constant.TIMEOUT_VOD);
-        mVodResolver.stage(route, ready -> {
+        mVodResolver.stage(route, itemFactory::preflight, ready -> {
             if (stageTimeout != timeout) return;
             mUiCallbacks.remove(timeout);
             if (!ready) {

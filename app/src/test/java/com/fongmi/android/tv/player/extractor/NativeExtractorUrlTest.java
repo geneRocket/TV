@@ -3,6 +3,7 @@ package com.fongmi.android.tv.player.extractor;
 import com.fongmi.android.tv.bean.Core;
 import com.google.gson.Gson;
 import com.xunlei.downloadlib.ThunderUrl;
+import com.xunlei.downloadlib.parameter.GetTaskId;
 
 import org.junit.Test;
 
@@ -23,6 +24,18 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 public class NativeExtractorUrlTest {
+    @Test public void torrentFilesShareTheirDirectoryEvenWithDifferentTaskIds() {
+        java.io.File folder = new java.io.File("torrent");
+        GetTaskId first = new GetTaskId(folder);
+        GetTaskId second = new GetTaskId(folder);
+        first.mTaskId = 1;
+        second.mTaskId = 2;
+        assertTrue(Thunder.sharesDirectory(first, second));
+        assertTrue(Thunder.sharesDirectory(second, first));
+        assertFalse(Thunder.sharesDirectory(first, null));
+        assertFalse(Thunder.sharesDirectory(first, new GetTaskId(new java.io.File("other"))));
+    }
+
 
     @Test public void normalizesMagnetQueryWithoutChangingTrackersOrLocalTorrentTasks() {
         assertEquals("magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker#part",

@@ -18,6 +18,26 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 public class VodPlaybackResolverTest {
+    private static com.fongmi.android.tv.player.session.PlaybackItem preflight(Result result) {
+        return new com.fongmi.android.tv.player.session.PlaybackItem("candidate", "https://example.com/signed",
+                null, null, null, null, 0, false);
+    }
+
+    @Test public void rejectedPlaybackItemNeverPublishesCandidate() throws Exception {
+        CountDownLatch complete = new CountDownLatch(1);
+        AtomicBoolean changed = new AtomicBoolean();
+        AtomicReference<Boolean> ready = new AtomicReference<>();
+        try (VodPlaybackResolver resolver = new VodPlaybackResolver(Executors.newSingleThreadExecutor(), Runnable::run,
+                (site, flag, url) -> media("https://example.com/ad"), value -> changed.set(true), result -> false)) {
+            resolver.stage(new ResolveRequest(1, "b", "HD", "ep"), result -> {
+                throw new IllegalArgumentException("blocked");
+            }, ok -> { ready.set(ok); complete.countDown(); });
+            assertTrue(complete.await(3, TimeUnit.SECONDS));
+            assertEquals(Boolean.FALSE, ready.get());
+            assertFalse(changed.get());
+        }
+    }
+
     private static Result media(String url) {
         return new Result() {
             @Override public Integer getParse(Integer def) { return 0; }
@@ -37,7 +57,7 @@ public class VodPlaybackResolverTest {
                     calls.incrementAndGet();
                     return media("https://example.com/signed");
                 }, result -> changes.incrementAndGet(), result -> false)) {
-            resolver.stage(new ResolveRequest(1, "b", "HD", "ep"), ok -> {
+            resolver.stage(new ResolveRequest(1, "b", "HD", "ep"), VodPlaybackResolverTest::preflight, ok -> {
                 ready.set(ok);
                 complete.countDown();
             });
@@ -50,6 +70,7 @@ public class VodPlaybackResolverTest {
                 @Override public void onFailure(ResolveFailure failure) { fail(); }
             });
             assertEquals(23, resolved.get().getRequestId());
+            assertNotNull(resolved.get().getPrepared());
             assertEquals(1, calls.get());
             assertEquals(1, changes.get());
         }
@@ -65,7 +86,7 @@ public class VodPlaybackResolverTest {
                         if (!url.isEmpty()) throw new IllegalStateException("parser unavailable");
                         return false;
                     })) {
-                resolver.stage(new ResolveRequest(1, "other", "HD", "ep"), ok -> {
+                resolver.stage(new ResolveRequest(1, "other", "HD", "ep"), VodPlaybackResolverTest::preflight, ok -> {
                     ready.set(ok);
                     done.countDown();
                 });
@@ -81,7 +102,7 @@ public class VodPlaybackResolverTest {
         AtomicBoolean called = new AtomicBoolean();
         try (VodPlaybackResolver resolver = new VodPlaybackResolver(Executors.newSingleThreadExecutor(), tasks::add,
                 (site, flag, id) -> media("https://example.com/old"), result -> called.set(true), result -> false)) {
-            resolver.stage(new ResolveRequest(1, "other", "HD", "ep"), ok -> called.set(true));
+            resolver.stage(new ResolveRequest(1, "other", "HD", "ep"), VodPlaybackResolverTest::preflight, ok -> called.set(true));
             Runnable late = tasks.poll(3, TimeUnit.SECONDS);
             assertNotNull(late);
             resolver.cancelStage();

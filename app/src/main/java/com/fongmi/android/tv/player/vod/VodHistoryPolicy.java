@@ -20,8 +20,8 @@ public final class VodHistoryPolicy {
         if (duration <= 0 || position <= 0) return false;
         // Keep the five-second grace period from swallowing most of a short clip.
         long grace = Math.min(FINISHED_TAIL_MS, duration / 20);
-        long tail = ending > 0 && ending <= duration / 2 ? Math.max(ending, grace) : grace;
-        return position >= duration - tail;
+        // A marker is a preference, not proof that the viewer skipped the credits.
+        return position >= duration - grace;
     }
     public static boolean acceptsPhase(VodPlaybackPhase phase) {
         return phase == VodPlaybackPhase.READY || phase == VodPlaybackPhase.PAUSED

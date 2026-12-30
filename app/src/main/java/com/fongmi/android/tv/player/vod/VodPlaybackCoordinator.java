@@ -36,6 +36,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     private boolean attemptPrepared;
     private long opening;
     private boolean openingSuppressed;
+    private long resumedAt;
     private boolean skipOpeningDisabled, skipEndingDisabled;
     private boolean closed;
     private com.fongmi.android.tv.utils.TaskScheduler timeoutScheduler;
@@ -275,6 +276,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         // On first selection KEEP_CURRENT_POSITION falls back to history when there is no engine yet.
         boolean fromHistory = policy == StartPolicy.RESUME_SAVED || (keep && preserved < 0 && currentPosition < 0);
         boolean saved = fromHistory && resumePosition(episode) > 0 && resumeDuration > 0;
+        resumedAt = saved ? startPosition : 0;
         boolean protect = saved || keep && (changed || resumeGuard.pending());
         resumeGuard.start(protect ? startPosition : 0, saved ? resumeDuration : lastDuration, saved || changed);
         if (!keep) lastDuration = 0;
@@ -445,13 +447,23 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
                 previous.getPosition(), previous.getDuration(), previous.getError()));
     }
 
+    synchronized void respectResumedCredits(long duration, long ending) {
+        if (resumedAt > 0 && ending > 0 && ending <= duration / 2 && resumedAt >= duration - ending) {
+            skipEndingDisabled = true;
+            resumedAt = 0;
+        }
+    }
+
     synchronized boolean skipDisabled(boolean opening) {
         return opening ? skipOpeningDisabled : skipEndingDisabled;
     }
 
     synchronized void setSkipDisabled(boolean opening, boolean disabled) {
         if (opening) skipOpeningDisabled = disabled;
-        else skipEndingDisabled = disabled;
+        else {
+            resumedAt = 0;
+            skipEndingDisabled = disabled;
+        }
     }
 
     synchronized boolean isOpeningSuppressed() {
@@ -461,6 +473,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     // Manual seeks survive a subtitle or decoder reload, unlike an automatic chapter skip.
     synchronized void seekByUser(long position) {
         requireOpen();
+        resumedAt = 0;
         if (acceptingSession || state.getPhase() == VodPlaybackPhase.RESOLVING) openingSuppressed = true;
         seekTo(position);
     }
@@ -556,8 +569,10 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
                     resumeGuard.start(startPosition, lastDuration, true);
                 }
             }
-            PlaybackItem item = itemFactory.create(episode, resolved.getResult(), startPosition)
-                    .withPlayWhenReady(playWhenReady && playbackAllowed);
+            boolean play = playWhenReady && playbackAllowed;
+            PlaybackItem item = resolved.getPrepared() == null
+                    ? itemFactory.create(episode, resolved.getResult(), startPosition).withPlayWhenReady(play)
+                    : resolved.getPrepared().forEpisode(episode.getIdentity(), startPosition, play);
             if (overrideFormat) item = item.withFormat(recoveryFormat);
             if (closed || expectedRequest != requestId) return;
             boolean replace = holdingSource;

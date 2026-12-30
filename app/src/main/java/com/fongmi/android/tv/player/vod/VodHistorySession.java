@@ -29,6 +29,7 @@ public final class VodHistorySession {
         this.history = history;
         this.chapters = chapters == null ? Collections::emptyList : chapters;
         flow.setHandoff(this::save);
+        flow.setSaveCompletion(this::save);
     }
     public boolean canCommit() { return history.get() != null && flow.canCommitHistory(); }
 
@@ -39,9 +40,13 @@ public final class VodHistorySession {
         if (episode != null && flag != null) controller.commitEpisode(current, flag.getFlag(), episode, state);
     }
 
+    private long savedPosition(VodPlaybackCheckpoint snapshot) {
+        return flow.skippedEnding() && snapshot.getDuration() > 0 ? snapshot.getDuration() : snapshot.getPosition();
+    }
+
     public void save() {
         VodPlaybackCheckpoint snapshot = coordinator.checkpoint();
-        controller.saveNow(history.get(), canCommit(), snapshot.getPosition(), snapshot.getDuration());
+        controller.saveNow(history.get(), canCommit(), savedPosition(snapshot), snapshot.getDuration());
     }
     public void tick(long now) {
         History current = history.get();
@@ -56,7 +61,7 @@ public final class VodHistorySession {
             }
         }
         flow.monitor(snapshot);
-        controller.saveTick(current, canCommit(), snapshot.getPosition(), snapshot.getDuration(), now);
+        controller.saveTick(current, canCommit(), savedPosition(snapshot), snapshot.getDuration(), now);
         if (current != null) {
             long opening = current.getOpening();
             long ending = current.getEnding();

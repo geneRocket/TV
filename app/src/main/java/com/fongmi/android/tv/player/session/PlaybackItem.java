@@ -58,6 +58,10 @@ public final class PlaybackItem {
 
     public boolean isPlayWhenReady() { return playWhenReady; }
 
+    public PlaybackItem forEpisode(String episode, long position, boolean play) {
+        return new PlaybackItem(episode, url, headers, format, drm, subtitles, position, forceLive, play);
+    }
+
     public PlaybackItem withFormat(String value) {
         return new PlaybackItem(identity, url, headers, value, drm, subtitles, startPosition, forceLive, playWhenReady);
     }
