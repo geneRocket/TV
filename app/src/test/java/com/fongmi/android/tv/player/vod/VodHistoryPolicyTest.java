@@ -7,6 +7,14 @@ import org.junit.Test;
 public class VodHistoryPolicyTest {
 
     @Test
+    public void switchingWithoutAnEpisodePrefersActualProgress() {
+        assertEquals(120_000, VodHistoryPolicy.fallbackPosition(120_000, 480_000));
+        assertEquals(480_000, VodHistoryPolicy.fallbackPosition(0, 480_000));
+        assertEquals(480_000, VodHistoryPolicy.fallbackPosition(-1, 480_000));
+        assertEquals(0, VodHistoryPolicy.fallbackPosition(0, -1));
+    }
+
+    @Test
     public void finishedVideoStartsOver() {
         assertEquals(0, VodHistoryPolicy.resumePosition(600_000, 600_000, 0));
         assertEquals(0, VodHistoryPolicy.resumePosition(596_000, 600_000, 0));

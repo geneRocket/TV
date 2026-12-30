@@ -64,15 +64,9 @@ import com.fongmi.android.tv.event.CastEvent;
 import com.fongmi.android.tv.event.ErrorEvent;
 import com.fongmi.android.tv.player.PlaybackCommand;
 import com.fongmi.android.tv.player.PlaybackInput;
-import com.fongmi.android.tv.player.vod.VodPlaybackFlow;
-import com.fongmi.android.tv.player.vod.VodSessionAdapter;
-import com.fongmi.android.tv.player.vod.VodPlayerPort;
-import com.fongmi.android.tv.player.vod.VodHistorySession;
-import com.fongmi.android.tv.player.vod.VodPlaybackLifecycle;
 import com.fongmi.android.tv.ui.custom.PlaybackArtwork;
 import com.fongmi.android.tv.utils.AppTaskScheduler;
 import com.fongmi.android.tv.player.vod.VodSourceSearch;
-import com.fongmi.android.tv.utils.MainThreadExecutor;
 import com.fongmi.android.tv.event.RefreshEvent;
 import com.fongmi.android.tv.model.SearchRequestToken;
 import com.fongmi.android.tv.model.SiteViewModel;
@@ -85,15 +79,10 @@ import com.fongmi.android.tv.player.PlaybackController;
 import com.fongmi.android.tv.ui.custom.PlaybackVideoViews;
 import com.fongmi.android.tv.ui.custom.PlaybackSubtitleLauncher;
 import com.fongmi.android.tv.player.PlaybackMarkers;
-import com.fongmi.android.tv.player.resolver.SpiderPlaybackGateway;
-import com.fongmi.android.tv.player.resolver.VodPlaybackResolver;
-import com.fongmi.android.tv.player.session.SwitchablePlayerSession;
 import com.fongmi.android.tv.player.vod.StartPolicy;
-import com.fongmi.android.tv.player.vod.DefaultPlaybackItemFactory;
 import com.fongmi.android.tv.player.vod.SourceSwitchCarryOver;
 import com.fongmi.android.tv.player.vod.VodEpisodeCatalog;
 import com.fongmi.android.tv.player.vod.VodAggregationService;
-import com.fongmi.android.tv.player.vod.VodPlaybackCoordinator;
 import com.fongmi.android.tv.player.vod.VodPlaybackPhase;
 import com.fongmi.android.tv.player.vod.VodPlaybackState;
 import com.fongmi.android.tv.player.Source;
@@ -191,48 +180,6 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
             System::currentTimeMillis, this::onPageHistoryReady);
     private String mSourceKeyword = "";
 
-    private void createPlaybackFlow() {
-        mSessionAdapter = new VodSessionAdapter(mPlayers, mPlayerSession, () -> mPlayers.init(getExo(), getIjk()), () -> {
-            setPlayerView();
-            setDecodeView();
-            setR1Callback();
-        });
-        mPlaybackFlow = new VodPlaybackFlow(mPlaybackCoordinator, new VodPlayerPort(mPlayers, mSessionAdapter) {
-            @Override public void seekPresentation(long position) { mPlayers.syncDanmakuPosition(position); }
-            @Override public void resetLineAttempts() { mLineRecovery.reset(); }
-            @Override public void navigated(boolean next, boolean moved) {
-                setR1Callback();
-                if (!moved) Notify.show(next ? R.string.error_play_next : R.string.error_play_prev);
-            }
-            @Override public void saveBeforeStop() { saveHistoryNow(); }
-            @Override public void onAutoSkip(boolean opening, long positionMs) {
-                if (opening) {
-                    long generation = mPlaybackFlow.requestGeneration();
-                    com.google.android.material.snackbar.Snackbar.make(mBinding.getRoot(), R.string.skip_opening_notice, com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
-                            .setAction(R.string.skip_undo, v -> mPlaybackFlow.undoOpeningSkip(generation))
-                            .show();
-                } else {
-                    Notify.show(R.string.skip_ending_notice);
-                }
-            }
-            @Override public void finish() { VideoActivity.this.finish(); }
-        }, MainThreadExecutor.get());
-        mPlaybackFlow.installRecovery(new RecoveryPort(), com.fongmi.android.tv.utils.AppTaskScheduler.get());
-        mPlaybackFlow.installSources(new SourceSearchPort());
-        mHistorySession = new VodHistorySession(mPlaybackCoordinator, mPlaybackFlow, mHistoryController, () -> mPage.history(), mPlayers::getChapters);
-        mPlaybackLifecycle = new VodPlaybackLifecycle(mPlaybackFlow, new VodPlaybackLifecycle.Port() {
-            @Override public void acquireOwnership() { mPlayers.activateAsCurrentPlayer(); }
-            @Override public void restoreInitialSelection() { if (mPage.history() != null) onReset(false); }
-            @Override public boolean needsEngine() { return mPlayers.isRelease(); }
-            @Override public void rebuildAndAttachEngine() {
-                mPlayers.init(getExo(), getIjk());
-                replacePlayerSession();
-                setPlayerView();
-                setDecodeView();
-            }
-        });
-        mPlayers.setInputHandler(mPlaybackFlow);
-    }
     private boolean foreground;
     private boolean redirect;
     private boolean rotate;
@@ -294,10 +241,6 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         activity.startActivity(intent);
     }
 
-    private int getSiteCid() {
-        return mPage.configId(getKey(), getId(), VodConfig.getCid());
-    }
-
     private final VodDetailPresenter mDetail = new VodDetailPresenter(new VodDetailPresenter.Port() {
         @Override public String nextRequestToken() { return SearchRequestToken.next("detail"); }
         @Override public String siteKey() { return getKey(); }
@@ -333,10 +276,6 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         @Override public void notifyMessage(String message) { Notify.show(message); }
     });
 
-    private String getHistoryKey() {
-        return History.historyKey(getKey(), getId(), getName(), getSiteCid());
-    }
-
     @Override
     protected Flag getFlag() {
         return mPage.flag();
@@ -346,20 +285,13 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         return mEpisodeAdapter.getActivated();
     }
 
-    private int getPlayer() {
-        return mPage.history() != null && mPage.history().getPlayer() != -1 ? mPage.history().getPlayer()
-                : com.fongmi.android.tv.player.SourceHealthRegistry.get().preferredPlayer(getKey(), Setting.getPlayer());
-    }
-
-    private int getScale() {
-        return mPage.history() != null && mPage.history().getScale() != -1 ? mPage.history().getScale() : Setting.getScale();
-    }
-
-    private PlayerView getExo() {
+    @Override
+    protected PlayerView getExo() {
         return mBinding.exo;
     }
 
-    private IjkVideoView getIjk() {
+    @Override
+    protected IjkVideoView getIjk() {
         return mBinding.ijk;
     }
 
@@ -567,7 +499,8 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         mBinding.recommend.setAdapter(mRecommendAdapter = new VodAdapter(recommendListener, Style.rect(), Product.getSpec(this)));
     }
 
-    private void setPlayerView() {
+    @Override
+    protected void setPlayerView() {
         PlaybackVideoViews.render(mPlayers, getExo(), getIjk(), mBinding.control.action.player, mBinding.control.action.speed);
         int audioControls = mPlayers.isExo() || mPlayers.isMpv() ? View.VISIBLE : View.GONE;
         mBinding.control.action.playerVolume.setVisibility(audioControls);
@@ -578,7 +511,8 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         if (mControlDialog != null && mControlDialog.isVisible()) mControlDialog.updatePlayer();
     }
 
-    private void setDecodeView() {
+    @Override
+    protected void setDecodeView() {
         mBinding.control.action.decode.setText(mPlayers.getDecodeText());
         if (mControlDialog != null && mControlDialog.isVisible()) mControlDialog.updateDecode();
     }
@@ -592,25 +526,53 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
     }
 
     private void setPlaybackCoordinator() {
-        mVodResolver = new VodPlaybackResolver(ThreadPools.newSingle("vod-resolver"), App::post,
-                new SpiderPlaybackGateway(), this::prepareResolvedResult, result -> isUseParse());
-        mPlayerSession = new SwitchablePlayerSession(mPlayers.session());
-        mPlaybackCoordinator = new VodPlaybackCoordinator(mVodResolver, new DefaultPlaybackItemFactory(mPlayers::getSub), mPlayerSession);
-        mPlaybackCoordinator.configureTimeout(com.fongmi.android.tv.utils.AppTaskScheduler.get(), Constant.TIMEOUT_VOD,
-                () -> getSite().getTimeout() > 0 ? getSite().getTimeout() : Constant.TIMEOUT_PLAY);
-        createPlaybackFlow();
-        mPlaybackSubscription = mPlaybackFlow.observe(this::renderPlayback);
+        createPlaybackFlow(new RecoveryPort(), new SourceSearchPort());
     }
 
-    private void renderPlayback(VodPlaybackState state) {
-        renderEpisodeSelection(state);
-        updateRecommendationReadiness();
-        if (canCommitCurrentHistory() && state.getPhase() == VodPlaybackPhase.READY && state.getEpisode() != null
-                && mPage.history() != null && getFlag() != null && getEpisode() != null) {
-            updateHistory(getEpisode());
-            mPage.history().setPosition(state.getPosition());
+    @Override
+    protected void restoreSelection() {
+        onReset(false);
+    }
+
+    @Override
+    protected void showSkipNotice(boolean opening) {
+        if (opening) {
+            long generation = mPlaybackFlow.requestGeneration();
+            com.google.android.material.snackbar.Snackbar.make(mBinding.getRoot(), R.string.skip_opening_notice, com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                    .setAction(R.string.skip_undo, v -> mPlaybackFlow.undoOpeningSkip(generation))
+                    .show();
+        } else {
+            Notify.show(R.string.skip_ending_notice);
         }
-        if (canCommitCurrentHistory()) mHistoryController.updateFields(mPage.history(), state.getPosition(), state.getDuration());
+    }
+
+    @Override
+    protected void renderResolvedResult(Result result) {
+        if (mControlDialog != null && mControlDialog.isVisible()) mControlDialog.setParseVisible(isUseParse());
+        mBinding.control.parse.setVisibility(isFullscreen() && isUseParse() ? View.VISIBLE : View.GONE);
+        setQualityVisible(result.getUrl().isMulti());
+        mBinding.swipeLayout.setRefreshing(false);
+        setDanmakus(result.getDanmakus());
+        mQualityAdapter.addAll(result);
+    }
+
+    @Override
+    protected void onPlaybackInteraction() {
+        setR1Callback();
+    }
+
+    @Override
+    protected void onEpisodeBoundary(int message) {
+        Notify.show(message);
+    }
+
+    @Override
+    protected void renderPlayback(VodPlaybackState state) {
+        updateRecommendationReadiness();
+        if (!isCurrentPlayer() || isRedirect()) return;
+        renderEpisodeSelection(state);
+        int index = state.getEpisodeIndex();
+        syncPlaybackHistory(state, index >= 0 && index < mEpisodeAdapter.getItemCount() ? mEpisodeAdapter.getItems().get(index) : null);
         renderPlaybackPhase(state);
     }
 
@@ -871,19 +833,6 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         hidePreview();
     }
 
-    private void prepareResolvedResult(Result result) {
-        ensureCompatiblePlayer(result);
-        String playUrl = result.getPlayUrl();
-        mHardcodedParse = playUrl.startsWith("json:") || playUrl.startsWith("parse:");
-        setUseParse(VodConfig.hasParse() && ((playUrl.isEmpty() && VodConfig.get().getFlags().contains(result.getFlag())) || result.getJx() == 1));
-        if (mControlDialog != null && mControlDialog.isVisible()) mControlDialog.setParseVisible(isUseParse());
-        mBinding.control.parse.setVisibility(isFullscreen() && isUseParse() ? View.VISIBLE : View.GONE);
-        setQualityVisible(result.getUrl().isMulti());
-        mBinding.swipeLayout.setRefreshing(false);
-        setDanmakus(result.getDanmakus());
-        mQualityAdapter.addAll(result);
-    }
-
     private void setDownload(Result result) {
         Notify.dismiss();
         if (result == null || result.isRequestFailed()) {
@@ -893,34 +842,8 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         mDownloader.result(result).start(this);
     }
 
-    private void setDanmakus(List<Danmaku> items) {
-        clearDanmakuView();
-        mPlayers.setDanmakus(items);
-        mDanmakus = mPlayers.getDanmakus();
-        prepareDanmaku(mPlayers.getDanmaku());
-    }
-
     public List<Danmaku> getDanmakus() {
         return mDanmakus == null ? List.of() : new ArrayList<>(mDanmakus);
-    }
-
-    public void setDanmaku(Danmaku item) {
-        if (item == null || item.isEmpty()) {
-            mPlayers.setDanmakus(null);
-            clearDanmakuView();
-            return;
-        }
-        mPlayers.setDanmaku(item);
-        mDanmakus = mPlayers.getDanmakus();
-        mDanmakuLoad.invalidate();
-        prepareDanmaku(mPlayers.getDanmaku());
-    }
-
-    private void clearDanmakuView() {
-        mDanmakus = mPlayers.getDanmakus();
-        mPlayers.resetDanmu();
-        mBinding.danmaku.setVisibility(View.GONE);
-        mDanmakuLoad.invalidate();
     }
 
     public void chooseDanmakuFile() {
@@ -932,14 +855,18 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         startActivityForResult(Intent.createChooser(intent, ""), REQUEST_DANMAKU_FILE);
     }
 
-    private String getDanmakuScope() {
-        com.fongmi.android.tv.player.vod.VodEpisode stateEp = mPlaybackFlow.state().getEpisode();
-        Episode uiEp = getEpisode();
-        String epName = stateEp != null ? stateEp.getName() : (uiEp != null ? uiEp.getName() : "");
-        return getKey() + "|" + getId() + "|" + epName;
+    @Override
+    protected Episode selectedEpisode() {
+        return mEpisodeAdapter != null && mEpisodeAdapter.getItemCount() > 0 ? getEpisode() : null;
     }
 
-    private void prepareDanmaku(Danmaku item) {
+    @Override
+    protected void hideDanmakuView() {
+        mBinding.danmaku.setVisibility(View.GONE);
+    }
+
+    @Override
+    protected void prepareDanmaku(Danmaku item) {
         boolean blocked = !Setting.isDanmuLoad() || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode());
         if (blocked) {
             mDanmakuLoad.invalidate();
@@ -1593,29 +1520,6 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         setDecodeView();
     }
 
-    private void updateHistory(Episode item) {
-        if (getFlag() != null) mHistoryController.commitEpisode(mPage.history(), getFlag().getFlag(), item, mPlaybackFlow.state());
-    }
-
-    @Override
-    protected void capturePlaybackPosition() {
-        long position = getCurrentSwitchPosition();
-        mPlaybackFlow.preservePosition(position);
-        mPlayers.setPosition(position);
-        mHistorySession.save();
-    }
-
-    private long getCurrentSwitchPosition() {
-        long coordinatorPosition = mPlaybackCoordinator == null ? 0 : mPlaybackCoordinator.currentPosition();
-        if (mPlaybackCoordinator != null) {
-            if (mPlaybackFlow.state().getEpisode() != null) return coordinatorPosition;
-            return mPage.history() == null ? 0 : Math.max(mPage.history().getPosition(), 0);
-        }
-        long position = mPlayers == null ? 0 : mPlayers.getPosition();
-        if (position > 0) return position;
-        return mPage.history() == null ? 0 : Math.max(mPage.history().getPosition(), 0);
-    }
-
     private void checkPlayImg(boolean playing) {
         mBinding.control.play.setContentDescription(getString(playing ? R.string.actions_pause : R.string.play));
         mBinding.control.play.setImageResource(playing ? androidx.media3.ui.R.drawable.exo_icon_pause : androidx.media3.ui.R.drawable.exo_icon_play);
@@ -1720,7 +1624,6 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
     }
 
     private void renderPlaybackPhase(VodPlaybackState state) {
-        if (!isCurrentPlayer() || isRedirect()) return;
         mSubtitleDelay.restore(state, mPlayers);
         switch (state.getPhase()) {
             case RESOLVING:
@@ -1795,14 +1698,6 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         mBinding.control.action.audio.setVisibility(visible && mPlayers.haveTrack(C.TRACK_TYPE_AUDIO) ? View.VISIBLE : View.GONE);
         mBinding.control.action.video.setVisibility(visible && mPlayers.haveMultipleTracks(C.TRACK_TYPE_VIDEO) ? View.VISIBLE : View.GONE);
         if (mControlDialog != null && mControlDialog.isVisible()) mControlDialog.setTrackVisible();
-    }
-
-    private void setDefaultTrack() {
-        if (isInitTrack()) {
-            setInitTrack(false);
-            mPlayers.prepared();
-            mPlayers.setTrack(TrackRepository.get().find(getHistoryKey()));
-        }
     }
 
     private void setMetadata() {
@@ -2059,17 +1954,6 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
             takePlaybackControl();
             if (switchFlag(target, episode)) Notify.show(getString(R.string.play_switch_flag, target.getShow()));
         });
-    }
-
-    @Override
-    protected String getCurrentSwitchEpisode() {
-        if (mPlaybackCoordinator != null && mPlaybackFlow.state().getEpisode() != null)
-            return mPlaybackFlow.state().getEpisode().getName();
-        if (mEpisodeAdapter != null && mEpisodeAdapter.getItemCount() > 0 && getEpisode() != null)
-            return getEpisode().getName();
-        if (mPage.history() != null && !TextUtils.isEmpty(mPage.history().getVodRemarks()))
-            return mPage.history().getVodRemarks();
-        return getMark();
     }
 
     private void onPaused() {
@@ -2409,12 +2293,7 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         clearPlaybackTimeout();
         mPage.close();
         mClock.release();
-        if (mPlaybackSubscription != null) mPlaybackSubscription.cancel();
-        mPlayers.setInputHandler(null);
-        if (mPlaybackFlow != null) mPlaybackFlow.close();
-        if (mPlaybackCoordinator != null) mPlaybackCoordinator.close();
-        if (mVodResolver != null) mVodResolver.close();
-        mPlayers.release();
+        releasePlaybackFlow();
         Timer.get().reset();
         PlaybackController owner = mPlayers;
         App.post(() -> PlaybackService.stop(owner), 1000);

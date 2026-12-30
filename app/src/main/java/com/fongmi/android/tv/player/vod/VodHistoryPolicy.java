@@ -6,6 +6,11 @@ public final class VodHistoryPolicy {
 
     private VodHistoryPolicy() {}
 
+    /** While the coordinator has no episode, prefer the live player over a stale saved position. */
+    public static long fallbackPosition(long playerPosition, long savedPosition) {
+        return playerPosition > 0 ? playerPosition : Math.max(0, savedPosition);
+    }
+
     /** A finished video starts over; resuming at its end would end or skip it immediately. */
     public static long resumePosition(long position, long duration, long ending) {
         return isFinished(position, duration, ending) ? 0 : Math.max(0, position);

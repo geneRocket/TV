@@ -1,10 +1,19 @@
 package com.fongmi.android.tv.ui.activity;
 
+import android.text.TextUtils;
 import android.view.ViewGroup;
+
+import androidx.media3.ui.PlayerView;
+
+import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.Constant;
+import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.Setting;
 import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.Danmaku;
+import com.fongmi.android.tv.bean.Episode;
 import com.fongmi.android.tv.bean.Flag;
+import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Sub;
@@ -16,30 +25,42 @@ import com.fongmi.android.tv.player.PlaybackController;
 import com.fongmi.android.tv.player.PlaybackInput;
 import com.fongmi.android.tv.player.PlaybackSeekGesture;
 import com.fongmi.android.tv.player.danmu.DanmakuLoadGate;
+import com.fongmi.android.tv.player.resolver.SpiderPlaybackGateway;
 import com.fongmi.android.tv.player.resolver.VodPlaybackResolver;
 import com.fongmi.android.tv.player.session.Subscription;
 import com.fongmi.android.tv.player.session.SwitchablePlayerSession;
+import com.fongmi.android.tv.player.vod.DefaultPlaybackItemFactory;
 import com.fongmi.android.tv.player.vod.SourceSwitchCarryOver;
 import com.fongmi.android.tv.player.vod.VodHistoryController;
+import com.fongmi.android.tv.player.vod.VodHistoryPolicy;
 import com.fongmi.android.tv.player.vod.VodHistorySession;
 import com.fongmi.android.tv.player.vod.VodLineRecovery;
 import com.fongmi.android.tv.player.vod.VodPlaybackCoordinator;
 import com.fongmi.android.tv.player.vod.VodPlaybackFlow;
 import com.fongmi.android.tv.player.vod.VodPlaybackLifecycle;
+import com.fongmi.android.tv.player.vod.VodPlaybackState;
+import com.fongmi.android.tv.player.vod.VodPlayerPort;
 import com.fongmi.android.tv.player.vod.VodRecoveryFlow;
 import com.fongmi.android.tv.player.vod.VodSessionAdapter;
+import com.fongmi.android.tv.player.vod.VodSourceSearch;
+import com.fongmi.android.tv.repository.TrackRepository;
 import com.fongmi.android.tv.ui.base.BaseActivity;
 import com.fongmi.android.tv.ui.dialog.VodLineDialog;
 import com.fongmi.android.tv.ui.presenter.VodPagePresenter;
 import com.fongmi.android.tv.utils.AppTaskScheduler;
 import com.fongmi.android.tv.utils.CallbackScope;
 import com.fongmi.android.tv.utils.Clock;
+import com.fongmi.android.tv.utils.MainThreadExecutor;
 import com.fongmi.android.tv.utils.ThreadPools;
+
 import java.util.List;
 import java.util.Objects;
+
 import master.flame.danmaku.danmaku.model.android.DanmakuContext;
 
-/** Playback state, small helpers and recovery rules shared by the TV and mobile players. */
+import tv.danmaku.ijk.media.player.ui.IjkVideoView;
+
+/** Playback lifecycle, session state and recovery rules shared by the TV and mobile players. */
 public abstract class BaseVideoActivity extends BaseActivity {
 
     protected static final int REQUEST_DANMAKU_FILE = 9998;
@@ -62,7 +83,7 @@ public abstract class BaseVideoActivity extends BaseActivity {
     protected VodPlaybackLifecycle mPlaybackLifecycle;
     protected final CallbackScope mUiCallbacks = new CallbackScope(AppTaskScheduler.get());
     protected final VodHistoryController mHistoryController = new VodHistoryController();
-    protected Subscription mPlaybackSubscription;
+    private Subscription mPlaybackSubscription;
     protected SwitchablePlayerSession mPlayerSession;
     protected float mSpeedBeforeLongPress = Float.NaN;
     protected boolean fullscreen;
@@ -85,13 +106,187 @@ public abstract class BaseVideoActivity extends BaseActivity {
 
     protected abstract VodPagePresenter getPage();
 
+    protected abstract PlayerView getExo();
+
+    protected abstract IjkVideoView getIjk();
+
+    protected abstract void setPlayerView();
+
+    protected abstract void setDecodeView();
+
+    protected abstract void restoreSelection();
+
+    protected abstract void onEpisodeBoundary(int message);
+
+    protected abstract void showSkipNotice(boolean opening);
+
+    protected abstract void renderResolvedResult(Result result);
+
+    protected abstract void renderPlayback(VodPlaybackState state);
+
+    protected void onSeekPresentation() {}
+
+    protected void onPlaybackInteraction() {}
+
     protected abstract Flag getFlag();
 
-    protected abstract String getCurrentSwitchEpisode();
+    protected abstract Episode selectedEpisode();
+
+    protected abstract void hideDanmakuView();
+
+    protected abstract void prepareDanmaku(Danmaku item);
 
     protected abstract String getVodTitle();
 
-    protected abstract void capturePlaybackPosition();
+    protected final void createPlaybackFlow(VodRecoveryFlow.Port recovery, VodSourceSearch.Port sources) {
+        mVodResolver = new VodPlaybackResolver(ThreadPools.newSingle("vod-resolver"), App::post, new SpiderPlaybackGateway(),
+                this::prepareResolvedResult, result -> isUseParse());
+        mPlayerSession = new SwitchablePlayerSession(mPlayers.session());
+        mPlaybackCoordinator = new VodPlaybackCoordinator(mVodResolver, new DefaultPlaybackItemFactory(mPlayers::getSub), mPlayerSession);
+        mPlaybackCoordinator.configureTimeout(AppTaskScheduler.get(), Constant.TIMEOUT_VOD,
+                () -> getSite().getTimeout() > 0 ? getSite().getTimeout() : Constant.TIMEOUT_PLAY);
+
+        mSessionAdapter = new VodSessionAdapter(mPlayers, mPlayerSession, () -> mPlayers.init(getExo(), getIjk()), () -> {
+            setPlayerView();
+            setDecodeView();
+            onPlaybackInteraction();
+        });
+        mPlaybackFlow = new VodPlaybackFlow(mPlaybackCoordinator, new VodPlayerPort(mPlayers, mSessionAdapter) {
+            @Override public void seekPresentation(long position) {
+                onSeekPresentation();
+                mPlayers.syncDanmakuPosition(position);
+            }
+            @Override public boolean reversePlayback() { return getPage().history() != null && getPage().history().isRevPlay(); }
+            @Override public void resetLineAttempts() { mLineRecovery.reset(); }
+            @Override public void navigated(boolean next, boolean moved) {
+                onPlaybackInteraction();
+                if (!moved) onEpisodeBoundary(next != reversePlayback() ? R.string.error_play_next : R.string.error_play_prev);
+            }
+            @Override public void saveBeforeStop() { saveHistoryNow(); }
+            @Override public void onAutoSkip(boolean opening, long positionMs) {
+                showSkipNotice(opening);
+            }
+            @Override public void finish() { BaseVideoActivity.this.finish(); }
+        }, MainThreadExecutor.get());
+        mPlaybackFlow.installRecovery(recovery, AppTaskScheduler.get());
+        mPlaybackFlow.installSources(sources);
+        mHistorySession = new VodHistorySession(mPlaybackCoordinator, mPlaybackFlow, mHistoryController, () -> getPage().history(), mPlayers::getChapters);
+        mPlaybackLifecycle = new VodPlaybackLifecycle(mPlaybackFlow, new VodPlaybackLifecycle.Port() {
+            @Override public void acquireOwnership() { mPlayers.activateAsCurrentPlayer(); }
+            @Override public void restoreInitialSelection() { if (getPage().history() != null) restoreSelection(); }
+            @Override public boolean needsEngine() { return mPlayers.isRelease(); }
+            @Override public void rebuildAndAttachEngine() {
+                mPlayers.init(getExo(), getIjk());
+                replacePlayerSession();
+                setPlayerView();
+                setDecodeView();
+            }
+        });
+        mPlayers.setInputHandler(mPlaybackFlow);
+        mPlaybackSubscription = mPlaybackFlow.observe(this::renderPlayback);
+    }
+
+    protected final void releasePlaybackFlow() {
+        if (mPlaybackSubscription != null) mPlaybackSubscription.cancel();
+        mPlayers.setInputHandler(null);
+        if (mPlaybackFlow != null) mPlaybackFlow.close();
+        if (mPlaybackCoordinator != null) mPlaybackCoordinator.close();
+        if (mVodResolver != null) mVodResolver.close();
+        mPlayers.release();
+    }
+
+    private void prepareResolvedResult(Result result) {
+        ensureCompatiblePlayer(result);
+        String playUrl = result.getPlayUrl();
+        mHardcodedParse = playUrl.startsWith("json:") || playUrl.startsWith("parse:");
+        setUseParse(VodConfig.hasParse() && ((playUrl.isEmpty() && VodConfig.get().getFlags().contains(result.getFlag())) || result.getJx() == 1));
+        renderResolvedResult(result);
+    }
+
+    protected final void syncPlaybackHistory(VodPlaybackState state, Episode episode) {
+        mHistorySession.sync(state, getFlag(), episode);
+    }
+
+    protected final int getSiteCid() {
+        return getPage().configId(getKey(), getId(), VodConfig.getCid());
+    }
+
+    protected final String getHistoryKey() {
+        return History.historyKey(getKey(), getId(), getName(), getSiteCid());
+    }
+
+    protected final int getPlayer() {
+        return getPage().history() != null && getPage().history().getPlayer() != -1 ? getPage().history().getPlayer()
+                : com.fongmi.android.tv.player.SourceHealthRegistry.get().preferredPlayer(getKey(), Setting.getPlayer());
+    }
+
+    protected final int getScale() {
+        return getPage().history() != null && getPage().history().getScale() != -1 ? getPage().history().getScale() : Setting.getScale();
+    }
+
+    protected final String getCurrentSwitchEpisode() {
+        if (mPlaybackCoordinator != null && mPlaybackFlow.state().getEpisode() != null)
+            return mPlaybackFlow.state().getEpisode().getName();
+        Episode selected = selectedEpisode();
+        if (selected != null) return selected.getName();
+        if (getPage().history() != null && !TextUtils.isEmpty(getPage().history().getVodRemarks())) return getPage().history().getVodRemarks();
+        return getMark();
+    }
+
+    protected final long getCurrentSwitchPosition() {
+        if (mPlaybackCoordinator != null && mPlaybackFlow.state().getEpisode() != null)
+            return mPlaybackCoordinator.currentPosition();
+        long position = mPlayers == null ? 0 : mPlayers.getPosition();
+        History history = getPage().history();
+        return VodHistoryPolicy.fallbackPosition(position, history == null ? 0 : history.getPosition());
+    }
+
+    protected final void capturePlaybackPosition() {
+        long position = getCurrentSwitchPosition();
+        mPlaybackFlow.preservePosition(position);
+        mPlayers.setPosition(position);
+        mHistorySession.save();
+    }
+
+    protected final void setDefaultTrack() {
+        if (isInitTrack()) {
+            setInitTrack(false);
+            mPlayers.prepared();
+            mPlayers.setTrack(TrackRepository.get().find(getHistoryKey()));
+        }
+    }
+
+    protected final void setDanmakus(List<Danmaku> items) {
+        mPlayers.setDanmakus(items);
+        mDanmakus = mPlayers.getDanmakus();
+        prepareDanmaku(mPlayers.getDanmaku());
+    }
+
+    public final void setDanmaku(Danmaku item) {
+        if (item == null || item.isEmpty()) {
+            mPlayers.setDanmakus(null);
+            clearDanmakuView();
+            return;
+        }
+        mPlayers.setDanmaku(item);
+        mDanmakus = mPlayers.getDanmakus();
+        mDanmakuLoad.invalidate();
+        prepareDanmaku(mPlayers.getDanmaku());
+    }
+
+    protected final void clearDanmakuView() {
+        mDanmakus = mPlayers.getDanmakus();
+        mPlayers.resetDanmu();
+        hideDanmakuView();
+        mDanmakuLoad.invalidate();
+    }
+
+    protected final String getDanmakuScope() {
+        com.fongmi.android.tv.player.vod.VodEpisode stateEp = mPlaybackFlow.state().getEpisode();
+        Episode selected = stateEp == null ? selectedEpisode() : null;
+        String epName = stateEp != null ? stateEp.getName() : selected != null ? selected.getName() : "";
+        return getKey() + "|" + getId() + "|" + epName;
+    }
 
     protected abstract void onDecode(boolean save);
 

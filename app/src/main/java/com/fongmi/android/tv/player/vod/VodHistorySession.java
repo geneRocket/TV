@@ -1,5 +1,7 @@
 package com.fongmi.android.tv.player.vod;
 
+import com.fongmi.android.tv.bean.Episode;
+import com.fongmi.android.tv.bean.Flag;
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.player.ChapterDetector;
 import com.fongmi.android.tv.player.MediaChapter;
@@ -29,6 +31,14 @@ public final class VodHistorySession {
         flow.setHandoff(this::save);
     }
     public boolean canCommit() { return history.get() != null && flow.canCommitHistory(); }
+
+    public void sync(VodPlaybackState state, Flag flag, Episode episode) {
+        if (!canCommit()) return;
+        History current = history.get();
+        controller.updateFields(current, state.getPosition(), state.getDuration());
+        if (episode != null && flag != null) controller.commitEpisode(current, flag.getFlag(), episode, state);
+    }
+
     public void save() {
         VodPlaybackCheckpoint snapshot = coordinator.checkpoint();
         controller.saveNow(history.get(), canCommit(), snapshot.getPosition(), snapshot.getDuration());
@@ -41,7 +51,7 @@ public final class VodHistorySession {
             VodEpisode episode = snapshot.getEpisode();
             if (episode != null && canCommit()) {
                 VodPlaybackState state = coordinator.state();
-                controller.commitEpisode(current, episode.getFlag(), com.fongmi.android.tv.bean.Episode.create(episode.getName(), episode.getResolverUrl()),
+                controller.commitEpisode(current, episode.getFlag(), Episode.create(episode.getName(), episode.getResolverUrl()),
                         new VodPlaybackState(state.getPhase(), episode, state.getEpisodeIndex(), snapshot.getPosition(), snapshot.getDuration(), null));
             }
         }

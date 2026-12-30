@@ -25,18 +25,14 @@ import com.fongmi.android.tv.bean.Channel;
 import com.fongmi.android.tv.bean.Epg;
 import com.fongmi.android.tv.bean.EpgData;
 import com.fongmi.android.tv.bean.Group;
-import com.fongmi.android.tv.bean.Keep;
-import com.fongmi.android.tv.repository.KeepRepository;
 import com.fongmi.android.tv.bean.Live;
 import com.fongmi.android.tv.bean.Track;
 import com.fongmi.android.tv.bean.CastVideo;
 import com.fongmi.android.tv.databinding.ActivityLiveBinding;
 import com.fongmi.android.tv.event.ActionEvent;
-import com.fongmi.android.tv.event.RefreshEvent;
 import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.impl.LiveCallback;
 import com.fongmi.android.tv.impl.PassCallback;
-import com.fongmi.android.tv.ui.dialog.LiveHistoryDialog;
 import com.fongmi.android.tv.player.live.LiveChannelNavigator;
 import com.fongmi.android.tv.ui.custom.LiveListLayout;
 import com.fongmi.android.tv.player.IjkUtil;
@@ -45,7 +41,6 @@ import com.fongmi.android.tv.player.PlaybackController;
 import com.fongmi.android.tv.ui.custom.PlaybackVideoViews;
 import com.fongmi.android.tv.ui.custom.PlaybackArtwork;
 import com.fongmi.android.tv.player.PlaybackSeekGesture;
-import com.fongmi.android.tv.player.session.PlaybackState;
 import com.fongmi.android.tv.player.PlaybackInput;
 import com.fongmi.android.tv.server.Server;
 import com.fongmi.android.tv.service.PlaybackService;
@@ -62,7 +57,6 @@ import com.fongmi.android.tv.ui.dialog.TrackDialog;
 import com.fongmi.android.tv.utils.Biometric;
 import com.fongmi.android.tv.utils.Clock;
 import com.fongmi.android.tv.utils.IDMUtil;
-import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.PiP;
 import com.fongmi.android.tv.utils.ResUtil;
 import com.fongmi.android.tv.utils.Traffic;
@@ -79,7 +73,7 @@ import java.util.List;
 
 import tv.danmaku.ijk.media.player.ui.IjkVideoView;
 
-public class LiveActivity extends BaseLiveActivity implements Clock.Callback, CustomKeyDownLive.Listener, TrackDialog.Listener, PlayerDialog.Listener, Biometric.Callback, PassCallback, LiveCallback, GroupAdapter.OnClickListener, ChannelAdapter.OnClickListener, EpgDataAdapter.OnClickListener, CastDialog.Listener, InfoDialog.Listener {
+public class LiveActivity extends BaseLiveActivity implements CustomKeyDownLive.Listener, TrackDialog.Listener, PlayerDialog.Listener, Biometric.Callback, PassCallback, LiveCallback, GroupAdapter.OnClickListener, ChannelAdapter.OnClickListener, EpgDataAdapter.OnClickListener, CastDialog.Listener, InfoDialog.Listener {
 
     private ActivityLiveBinding mBinding;
     private ChannelAdapter mChannelAdapter;
@@ -91,7 +85,6 @@ public class LiveActivity extends BaseLiveActivity implements Clock.Callback, Cu
     private Runnable mR1;
     private Runnable mR2;
     private Runnable mR3;
-    private Clock mClock;
     private boolean foreground;
     private boolean redirect;
     private boolean rotate;
@@ -105,10 +98,6 @@ public class LiveActivity extends BaseLiveActivity implements Clock.Callback, Cu
         if (!LiveConfig.isEmpty()) context.startActivity(new Intent(context, LiveActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("empty", false));
     }
 
-    private boolean isEmpty() {
-        return getIntent().getBooleanExtra("empty", true);
-    }
-
     @Override
     protected PlayerView getExo() {
         return mBinding.exo;
@@ -117,10 +106,6 @@ public class LiveActivity extends BaseLiveActivity implements Clock.Callback, Cu
     @Override
     protected IjkVideoView getIjk() {
         return mBinding.ijk;
-    }
-
-    private Group getKeep() {
-        return mGroupAdapter.get(0);
     }
 
     @Override
@@ -212,7 +197,7 @@ public class LiveActivity extends BaseLiveActivity implements Clock.Callback, Cu
                 mGroupAdapter.setSelected(index);
                 mChannelAdapter.addAll(group.getChannel());
             }
-            @Override public void play(Channel channel) { onItemClick(channel); }
+            @Override public void play(Channel channel) { setChannel(channel); }
         });
 
         mBinding.group.setItemAnimator(null);
@@ -261,14 +246,6 @@ public class LiveActivity extends BaseLiveActivity implements Clock.Callback, Cu
         getIjk().setResizeMode(scale);
         mPlayers.setScale(scale);
         mBinding.control.action.scale.setText(ResUtil.getStringArray(R.array.select_scale)[scale]);
-    }
-
-    private void checkLive() {
-        if (isEmpty()) {
-            LiveConfig.reload(getCallback());
-        } else {
-            getLive();
-        }
     }
 
     @Override
@@ -444,21 +421,8 @@ public class LiveActivity extends BaseLiveActivity implements Clock.Callback, Cu
         hideUI();
     }
 
-    private boolean hasHistory(Channel channel) {
-        return mViewModel.hasHistory(LiveConfig.get().getHome(), channel);
-    }
-
-    private void showHistory() {
-        Channel channel = mChannel;
-        if (channel == null || !hasHistory(channel)) return;
-        int line = channel.getLine();
-        Live source = LiveConfig.get().getHome();
-        LiveHistoryDialog.show(this, mViewModel, source, channel, program -> {
-            if (mChannel == channel && channel.getLine() == line && LiveConfig.get().getHome() == source) replayProgram(program, true);
-        });
-    }
-
-    private void hideEpg() {
+    @Override
+    protected void hideEpg() {
         mBinding.widget.epg.setVisibility(View.GONE);
     }
 
@@ -576,7 +540,8 @@ public class LiveActivity extends BaseLiveActivity implements Clock.Callback, Cu
         getIjk().setDefaultArtwork(drawable);
     }
 
-    private void setArtwork(String url) { mArtwork.load(url); }
+    @Override
+    protected void setArtwork(String url) { mArtwork.load(url); }
 
     @Override
     public void onItemClick(Group item) {
@@ -591,67 +556,36 @@ public class LiveActivity extends BaseLiveActivity implements Clock.Callback, Cu
     }
 
     @Override
-    public void onItemClick(Channel item) {
-        if (!mPlaybackFlow.isRecovering() && item.isSelected() && mChannel != null && mChannel.equals(item) && mChannel.getGroup().equals(mGroup)
-                && (!mChannel.getData().getList().isEmpty() || hasHistory(mChannel))) {
-            showEpg(item);
-        } else {
-            if (!mLiveRecovery.beginChannel(item, mPlaybackFlow.isRecovering())) return;
-            mPlaybackFlow.beginSource();
-            mGroup.setPosition(mChannelAdapter.setSelected(item.group(mGroup)));
-            mPlayers.setPlayer(Setting.getLivePlayer());
-            setArtwork(item.getLogo());
-            mChannel = item;
-            setPlayerView();
-            showInfo();
-            hideUI();
-            fetch();
+    protected void activateSelection() {
+        if (mChannel.getGroup() == mGroup && mGroup != null) {
+            int position = mChannelAdapter.setSelected(mChannel);
+            if (position >= 0) mGroup.setPosition(position);
         }
     }
 
     @Override
-    public boolean onLongClick(Channel item) {
-        if (mGroup.isHidden()) return false;
-        boolean exist = Keep.exist(item.getName());
-        Notify.show(exist ? R.string.keep_del : R.string.keep_add);
-        if (exist) delKeep(item);
-        else addKeep(item);
-        return true;
+    protected void selectProgram(EpgData item) {
+        mEpgDataAdapter.setSelected(item);
+    }
+
+    @Override
+    protected void removeFavoriteFromList(Channel item) {
+        if (mGroup.isKeep()) mChannelAdapter.remove(item);
+    }
+
+    @Override
+    public void onItemClick(Channel item) {
+        if (shouldShowEpg(item)) {
+            showEpg(item);
+        } else {
+            setChannel(item.group(mGroup));
+            hideUI();
+        }
     }
 
     @Override
     public void onItemClick(EpgData item) {
         replayProgram(item, false);
-    }
-
-    @Override
-    protected void replayProgram(EpgData item, boolean historical) {
-        mLiveData.replay(item, () -> {
-            mPlaybackFlow.beginSource();
-            mLiveRecovery.replay(item);
-            mProbes.clear();
-            Notify.show(getString(R.string.play_ready, item.getTitle()));
-            mHistoricalReplay = historical;
-            if (!historical) mEpgDataAdapter.setSelected(item);
-            mPlayers.clear();
-            mPlayers.stop();
-            showProgress();
-            hideEpg();
-        });
-    }
-
-    private void addKeep(Channel item) {
-        getKeep().add(item);
-        Keep keep = new Keep();
-        keep.setKey(item.getName());
-        keep.setType(1);
-        KeepRepository.get().save(keep);
-    }
-
-    private void delKeep(Channel item) {
-        if (mGroup.isKeep()) mChannelAdapter.remove(item);
-        getKeep().getChannel().removeIf(channel -> channel.getName().equals(item.getName()));
-        KeepRepository.get().delete(item.getName());
     }
 
     @Override
@@ -694,17 +628,10 @@ public class LiveActivity extends BaseLiveActivity implements Clock.Callback, Cu
     }
 
     @Override
-    protected void resetAdapter() {
-        mViewModel.cancelFallback();
-        mProbes.clear();
-        mListLayout.reset();
+    protected void clearChannelViews() {
         mEpgDataAdapter.clear();
         mChannelAdapter.clear();
         mGroupAdapter.clear();
-        mHides.clear();
-        mLiveRecovery.reset(false);
-        mChannel = null;
-        mGroup = null;
     }
 
     @Override
@@ -714,13 +641,6 @@ public class LiveActivity extends BaseLiveActivity implements Clock.Callback, Cu
     @Override
     public void onTimeChanged() {
         onTimeChangeDisplaySpeed();
-    }
-
-    @Override
-    public void setLive(Live item) {
-        hideControl();
-        mViewModel.getLive(item, item.isActivated());
-        if (mChannel == null) showProgress();
     }
 
     @Override
@@ -762,62 +682,29 @@ public class LiveActivity extends BaseLiveActivity implements Clock.Callback, Cu
         }
     }
 
-    @Subscribe(threadMode = ThreadMode.MAIN)
-    public void onRefreshEvent(RefreshEvent event) {
-        if (!isCurrentPlayer()) return;
-        switch (event.getType()) {
-            case LIVE:
-                setLive(getHome());
-                break;
-        }
+    @Override
+    protected void renderPaused() {
+        checkPlayImg(false);
     }
 
     @Override
-    protected void onPlaybackState(PlaybackState state) {
-        if (!isCurrentPlayer()) return;
-        switch (state.getPhase()) {
-            case PREPARING:
-                mLiveRecovery.preparing();
-                setTrackVisible(false);
-                mClock.setCallback(this);
-                break;
-            case IDLE:
-            case STOPPED:
-                break;
-            case BUFFERING:
-                showProgress();
-                break;
-            case PAUSED:
-                hideProgress();
-                checkPlayImg(false);
-                break;
-            case READY:
-                mLiveRecovery.ready();
-                setMetadata();
-
-                hideProgress();
-                mPlayers.reset();
-                setTrackVisible(true);
-                checkPlayImg(true);
-                mBinding.control.size.setText(mPlayers.getSizeText());
-                mBinding.display.size.setText(mPlayers.getSizeText());
-                if (isVisible(mBinding.control.getRoot())) showControl();
-                break;
-            case ENDED:
-                break;
-            default:
-                break;
-        }
+    protected void renderReady(String size) {
+        checkPlayImg(true);
+        mBinding.control.size.setText(size);
+        mBinding.display.size.setText(size);
+        if (isVisible(mBinding.control.getRoot())) showControl();
     }
 
-    private void setTrackVisible(boolean visible) {
+    @Override
+    protected void setTrackVisible(boolean visible) {
         mBinding.control.action.text.setVisibility(visible && mPlayers.haveTrack(C.TRACK_TYPE_TEXT) ? View.VISIBLE : View.GONE);
         mBinding.control.action.speed.setVisibility(visible && mPlayers.isVod() ? View.VISIBLE : View.GONE);
         mBinding.control.action.audio.setVisibility(visible && mPlayers.haveTrack(C.TRACK_TYPE_AUDIO) ? View.VISIBLE : View.GONE);
         mBinding.control.action.video.setVisibility(visible && mPlayers.haveMultipleTracks(C.TRACK_TYPE_VIDEO) ? View.VISIBLE : View.GONE);
     }
 
-    private void setMetadata() {
+    @Override
+    protected void setMetadata() {
         String title = mBinding.widget.name.getText().toString();
         String artist = mBinding.widget.play.getText().toString();
         mPlayers.setMetadata(title, artist, mChannel.getLogo());

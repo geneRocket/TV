@@ -1,6 +1,5 @@
 package com.fongmi.android.tv.ui.activity;
 
-
 import androidx.lifecycle.ViewModelProvider;
 import androidx.media3.ui.PlayerView;
 import androidx.media3.ui.SubtitleView;
@@ -12,8 +11,10 @@ import com.fongmi.android.tv.api.config.LiveConfig;
 import com.fongmi.android.tv.bean.Channel;
 import com.fongmi.android.tv.bean.EpgData;
 import com.fongmi.android.tv.bean.Group;
+import com.fongmi.android.tv.bean.Keep;
 import com.fongmi.android.tv.bean.Live;
 import com.fongmi.android.tv.event.ErrorEvent;
+import com.fongmi.android.tv.event.RefreshEvent;
 import com.fongmi.android.tv.impl.Callback;
 import com.fongmi.android.tv.model.LiveViewModel;
 import com.fongmi.android.tv.player.DirectPlaybackFlow;
@@ -24,11 +25,14 @@ import com.fongmi.android.tv.player.live.LiveChannelNavigator;
 import com.fongmi.android.tv.player.live.LiveDataConnection;
 import com.fongmi.android.tv.player.live.LiveRecovery;
 import com.fongmi.android.tv.player.session.PlaybackState;
+import com.fongmi.android.tv.repository.KeepRepository;
 import com.fongmi.android.tv.ui.base.BaseActivity;
 import com.fongmi.android.tv.ui.custom.LiveListLayout;
 import com.fongmi.android.tv.ui.custom.PlaybackSubtitleLauncher;
+import com.fongmi.android.tv.ui.dialog.LiveHistoryDialog;
 import com.fongmi.android.tv.utils.AppTaskScheduler;
 import com.fongmi.android.tv.utils.CallbackScope;
+import com.fongmi.android.tv.utils.Clock;
 import com.fongmi.android.tv.utils.MainThreadExecutor;
 import com.fongmi.android.tv.utils.Notify;
 import com.fongmi.android.tv.utils.ProbeScheduler;
@@ -36,10 +40,15 @@ import com.fongmi.android.tv.utils.ThreadPools;
 
 import java.util.List;
 
+import org.greenrobot.eventbus.Subscribe;
+import org.greenrobot.eventbus.ThreadMode;
+
 import tv.danmaku.ijk.media.player.ui.IjkVideoView;
 
 /** Live playback, recovery and channel switching shared by the TV and mobile screens. */
-public abstract class BaseLiveActivity extends BaseActivity {
+public abstract class BaseLiveActivity extends BaseActivity implements Clock.Callback {
+
+    protected Clock mClock;
 
     protected LiveViewModel mViewModel;
     protected LiveDataConnection mLiveData;
@@ -67,7 +76,19 @@ public abstract class BaseLiveActivity extends BaseActivity {
 
     protected abstract void setGroup(Live live);
 
-    protected abstract void resetAdapter();
+    protected abstract void clearChannelViews();
+
+    private void resetAdapter() {
+        mUiCallbacks.remove(activateChannel);
+        mViewModel.cancelFallback();
+        mProbes.clear();
+        mListLayout.reset();
+        clearChannelViews();
+        mHides.clear();
+        mLiveRecovery.reset(false);
+        mChannel = null;
+        mGroup = null;
+    }
 
     protected abstract void setEpg();
 
@@ -91,11 +112,64 @@ public abstract class BaseLiveActivity extends BaseActivity {
     protected void onPlayerChanged() {
     }
 
-    protected abstract void onPlaybackState(PlaybackState state);
+    protected abstract void setTrackVisible(boolean visible);
+
+    protected abstract void setMetadata();
+
+    protected abstract void renderReady(String size);
+
+    protected void renderPaused() {}
+
+    private void onPlaybackState(PlaybackState state) {
+        if (!isCurrentPlayer()) return;
+        switch (state.getPhase()) {
+            case PREPARING:
+                mLiveRecovery.preparing();
+                setTrackVisible(false);
+                mClock.setCallback(this);
+                break;
+            case BUFFERING:
+                showProgress();
+                break;
+            case PAUSED:
+                hideProgress();
+                renderPaused();
+                break;
+            case READY:
+                mLiveRecovery.ready();
+                setMetadata();
+                hideProgress();
+                mPlayers.reset();
+                setTrackVisible(true);
+                renderReady(mPlayers.getSizeText());
+                break;
+            default:
+                break;
+        }
+    }
 
     protected abstract int getProgramCount();
 
-    protected abstract void replayProgram(EpgData item, boolean historical);
+    protected abstract void selectProgram(EpgData item);
+
+    protected abstract void removeFavoriteFromList(Channel item);
+
+    protected abstract void setArtwork(String url);
+
+    protected abstract void hideEpg();
+
+    protected abstract void activateSelection();
+
+    private final Runnable activateChannel = () -> {
+        if (mChannel == null) return;
+        activateSelection();
+        fetch();
+    };
+
+    protected final boolean shouldShowEpg(Channel item) {
+        return item.isSelected() && mChannel != null && mChannel.equals(item) && mChannel.getGroup().equals(mGroup)
+                && (!mChannel.getData().getList().isEmpty() || hasHistory(mChannel));
+    }
 
     protected abstract int getGroupCount();
 
@@ -378,5 +452,94 @@ public abstract class BaseLiveActivity extends BaseActivity {
         SubtitleView view = mPlayers.isIjk() ? getIjk().getSubtitleView() : getExo().getSubtitleView();
         PlaybackSubtitleLauncher.show(this, mUiCallbacks, view, "", true,
                 () -> mPlaybackFlow.accepts(request), mPlayers, mPlayers::setSub);
+    }
+
+    protected final void checkLive() {
+        if (getIntent().getBooleanExtra("empty", true)) {
+            LiveConfig.reload(getCallback());
+        } else {
+            getLive();
+        }
+    }
+
+    public void setLive(Live item) {
+        hideControl();
+        mViewModel.getLive(item, item.isActivated());
+        if (mChannel == null) showProgress();
+    }
+
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onRefreshEvent(RefreshEvent event) {
+        if (!isCurrentPlayer()) return;
+        switch (event.getType()) {
+            case LIVE:
+                setLive(getHome());
+                break;
+        }
+    }
+
+    protected final boolean hasHistory(Channel channel) {
+        return mViewModel.hasHistory(LiveConfig.get().getHome(), channel);
+    }
+
+    protected final void showHistory() {
+        Channel channel = mChannel;
+        if (channel == null || !hasHistory(channel)) return;
+        int line = channel.getLine();
+        Live source = LiveConfig.get().getHome();
+        LiveHistoryDialog.show(this, mViewModel, source, channel, program -> {
+            if (mChannel == channel && channel.getLine() == line && LiveConfig.get().getHome() == source) replayProgram(program, true);
+        });
+    }
+
+    public boolean onLongClick(Channel item) {
+        if (mGroup.isHidden()) return false;
+        boolean exist = Keep.exist(item.getName());
+        Notify.show(exist ? R.string.keep_del : R.string.keep_add);
+        if (exist) delKeep(item);
+        else addKeep(item);
+        return true;
+    }
+
+    private void addKeep(Channel item) {
+        getGroup(0).add(item);
+        Keep keep = new Keep();
+        keep.setKey(item.getName());
+        keep.setType(1);
+        KeepRepository.get().save(keep);
+    }
+
+    private void delKeep(Channel item) {
+        removeFavoriteFromList(item);
+        getGroup(0).getChannel().removeIf(channel -> channel.getName().equals(item.getName()));
+        KeepRepository.get().delete(item.getName());
+    }
+
+    protected void replayProgram(EpgData item, boolean historical) {
+        mLiveData.replay(item, () -> {
+            mPlaybackFlow.beginSource();
+            mLiveRecovery.replay(item);
+            mProbes.clear();
+            mUiCallbacks.remove(activateChannel);
+            Notify.show(getString(R.string.play_ready, item.getTitle()));
+            mHistoricalReplay = historical;
+            if (!historical) selectProgram(item);
+            mPlayers.clear();
+            mPlayers.stop();
+            showProgress();
+            hideEpg();
+        });
+    }
+
+    protected final void setChannel(Channel item) {
+        if (!mLiveRecovery.beginChannel(item, mPlaybackFlow.isRecovering())) return;
+        mUiCallbacks.remove(activateChannel);
+        mPlaybackFlow.beginSource();
+        mPlayers.setPlayer(Setting.getLivePlayer());
+        setArtwork(item.getLogo());
+        mUiCallbacks.post(activateChannel, 100);
+        mChannel = item;
+        setPlayerView();
+        showInfo();
     }
 }
