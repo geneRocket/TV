@@ -39,6 +39,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import com.fongmi.android.tv.utils.TaskScope;
 
@@ -235,12 +236,15 @@ public class LiveViewModel extends ViewModel {
             fallbackTasks.add(key);
             Live draft = source.playlistCopy(false);
             HttpCallScope calls = new HttpCallScope();
+            AtomicBoolean started = new AtomicBoolean();
             tasks.submit(key, () -> calls.call(() -> {
+                started.set(true);
                 LiveParser.start(draft);
                 return LiveFallback.find(selected, draft);
             }), 5000, result -> {
                 fallbackTasks.remove(key);
-                visited.add(source.getName());
+                // A source still queued at the deadline was never tried; keep it for the next failure.
+                if (started.get()) visited.add(source.getName());
                 if (result != null) {
                     cancelFallback();
                     done.accept(result);

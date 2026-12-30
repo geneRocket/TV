@@ -26,7 +26,8 @@ final class SiteSearchDeadline {
     static <T> T run(Site site, HttpCallScope calls, Callable<T> request) throws Throwable {
         boolean plugin = site.getType() == 3;
         return run(plugin ? Workers.PLUGINS : Workers.HTTP, plugin ? site.getKey() : null,
-                1000, 10_000, calls, request);
+                // HTTP requests are cancellable, so their queue drains; a stuck plugin may never return.
+                plugin ? 1000 : 10_000, 10_000, calls, request);
     }
 
     static <T> T run(ExecutorService pool, String plugin, long queueTimeout, long timeout,
