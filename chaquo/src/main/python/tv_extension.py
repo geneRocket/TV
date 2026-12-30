@@ -34,6 +34,15 @@ def save(path, response):
         pass
 
 
+def header_text(value):
+    # HTTP header strings use Latin-1. Map every byte losslessly for the key only.
+    if isinstance(value, bytes):
+        return value.decode("latin-1")
+    if isinstance(value, str):
+        return value
+    raise TypeError("Unsupported HTTP header type")
+
+
 def wrap(send, registered, policy):
     def cached(session, request, **kwargs):
         if (request.method != "GET" or request.body is not None or kwargs.get("stream")
@@ -42,7 +51,11 @@ def wrap(send, registered, policy):
         ttl = policy.ttl()
         if not ttl:
             return send(session, request, **kwargs)
-        key = json.dumps([request.url, sorted(request.headers.items())]).encode()
+        try:
+            headers = sorted((header_text(k), header_text(v)) for k, v in request.headers.items())
+            key = json.dumps([request.url, headers]).encode()
+        except (TypeError, ValueError):
+            return send(session, request, **kwargs)
         path = os.path.join(str(policy.directory("py").getAbsolutePath()), hashlib.sha256(key).hexdigest() + ".ext")
         try:
             with open(path, "rb") as f:
