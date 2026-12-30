@@ -30,6 +30,24 @@ public class JianPianTest {
         @Override String playbackUrl(String path) { return path; }
     }
 
+    @Test public void stagingPreservesActivePathAndOnlyRetiresLosingTask() throws Exception {
+        Fake jp = new Fake();
+        jp.fetch("xg://host/1");
+        jp.events.clear();
+        jp.stage("xg://host/2", () -> true);
+        jp.finishStage(false);
+        assertEquals(Arrays.asList("start ftp://host/2", "add ftp://host/2",
+                "pause ftp://host/2", "remove ftp://host/2"), jp.events);
+        jp.events.clear();
+        jp.stage("xg://host/1", () -> true);
+        jp.finishStage(false);
+        assertTrue(jp.events.isEmpty());
+        jp.stage("xg://host/3", () -> true);
+        jp.finishStage(true);
+        assertEquals(Arrays.asList("start ftp://host/3", "add ftp://host/3",
+                "pause ftp://host/1", "remove ftp://host/1"), jp.events);
+    }
+
     @Test public void sameResourceAcrossPlayersResumesWithoutDeletingOrRegisteringAgain() throws Exception {
         Fake jp = new Fake();
         jp.fetch("tvbox-xg:xgplay://host/a+b.mp4|metadata");

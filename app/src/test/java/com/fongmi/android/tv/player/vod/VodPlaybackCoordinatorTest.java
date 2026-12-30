@@ -460,6 +460,21 @@ public class VodPlaybackCoordinatorTest {
     }
 
     @Test
+    public void onlyRebufferingAfterReadyCanHoldSource() {
+        ManualResolver resolver = new ManualResolver();
+        FakeEngine engine = new FakeEngine();
+        VodPlaybackCoordinator coordinator = coordinator(resolver, engine);
+        coordinator.play(0, StartPolicy.FRESH);
+        resolver.resolve(resolver.lastRequestId);
+        long id = engine.request.getSessionId();
+        engine.emit(EngineEvent.state(id, EnginePhase.BUFFERING, 0, 900_000));
+        assertFalse(coordinator.hasWorkingSource());
+        engine.emit(EngineEvent.state(id, EnginePhase.READY, 2000, 900_000));
+        engine.emit(EngineEvent.state(id, EnginePhase.BUFFERING, 3000, 900_000));
+        assertTrue(coordinator.hasWorkingSource());
+    }
+
+    @Test
     public void keepCurrentPositionFallsBackToSavedHistoryBeforePlaybackStarts() {
         ManualResolver resolver = new ManualResolver();
         FakeEngine engine = new FakeEngine();

@@ -62,7 +62,7 @@ public final class VodLineDialog {
                 .setTitle(choices.size() == 1 ? activity.getString(R.string.vod_line_only)
                         : activity.getString(R.string.vod_line) + " · " + episode)
                 .setAdapter(adapter, (d, index) -> {
-                    if (index > 0 && !activity.isFinishing() && !activity.isDestroyed())
+                    if (!activity.isFinishing() && !activity.isDestroyed())
                         select.accept(choices.get(index));
                 })
                 .setNegativeButton(android.R.string.cancel, null).create();

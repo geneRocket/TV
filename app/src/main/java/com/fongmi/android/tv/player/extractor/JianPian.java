@@ -16,7 +16,7 @@ import java.util.function.BooleanSupplier;
 public class JianPian implements Source.Extractor {
 
     private P2PClass p2p;
-    private String path;
+    private String path, stagedPath;
     private enum State { PLAYING, PAUSED, STOPPED }
     private State state = State.STOPPED;
 
@@ -62,6 +62,34 @@ public class JianPian implements Source.Extractor {
             pause(path);
             state = State.PAUSED;
             throw failure;
+        }
+    }
+
+    /** Register a separate path without pausing or clearing the playing task. */
+    public synchronized String stage(String url, BooleanSupplier current) throws Exception {
+        checkCurrent(current);
+        String next = decodePath(UrlUtil.stripTag(url));
+        if (next.equals(path) && state == State.PLAYING) return playbackUrl(next);
+        stagedPath = next;
+        start(next, !next.equals(path));
+        checkCurrent(current);
+        return playbackUrl(next);
+    }
+
+    public synchronized void finishStage(boolean commit) {
+        if (stagedPath == null) return;
+        String retired = commit ? path : stagedPath;
+        if (commit) {
+            path = stagedPath;
+            state = State.PLAYING;
+        }
+        stagedPath = null;
+        if (retired == null || retired.equals(path) && (commit || state == State.PLAYING)) return;
+        try {
+            pause(retired);
+            if (!retired.equals(path)) remove(retired);
+        } catch (Exception error) {
+            com.fongmi.android.tv.utils.ThreadPools.log(error, "Failed to retire JianPian task");
         }
     }
 

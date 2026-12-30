@@ -118,6 +118,18 @@ public class Thunder implements Source.Extractor {
         return url != null && url.startsWith("magnet://");
     }
 
+    // The native library may return the same task for equivalent links.
+    public void discardAgainst(Thunder other) {
+        if (taskId != null && other.taskId != null && taskId.getTaskId() == other.taskId.getTaskId()) taskId = null;
+        else stop();
+    }
+
+    public void adopt(Thunder candidate) {
+        discardAgainst(candidate);
+        taskId = candidate.taskId;
+        candidate.taskId = null;
+    }
+
     @Override
     public void stop() {
         if (taskId == null) return;

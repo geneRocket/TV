@@ -58,8 +58,12 @@ public class PlaybackReselectionTest {
         Fixture fixture = new Fixture();
         Flag current = new Flag();
         current.setActivated(current);
+        Field pending = BaseVideoActivity.class.getDeclaredField("manualLinePending");
+        pending.setAccessible(true);
+        pending.setBoolean(fixture.activity, true);
 
         fixture.activity.onItemClick(current);
+        assertFalse(pending.getBoolean(fixture.activity));
 
         assertFalse(fixture.playback.recovery.isActive());
         assertTrue(fixture.playback.tasks.isEmpty());

@@ -16,6 +16,43 @@ public class SourceLifecycleTest {
         public void exit() {}
     }
 
+    @Test public void specialCandidateOnlyRetiresPreviousAfterCommit() throws Exception {
+        Extractor previous = new Extractor();
+        Extractor candidate = new Extractor();
+        Source source = new Source(java.util.Arrays.asList(previous, candidate));
+        source.prepare(previous);
+        Source.Handoff failed = new Source.Handoff();
+        failed.resolve(() -> source.prepare(candidate));
+        failed.discard();
+        failed.discard();
+        assertEquals(1, candidate.stops);
+        assertEquals(0, previous.stops);
+        Source.Handoff next = new Source.Handoff();
+        next.resolve(() -> source.prepare(candidate));
+        assertEquals(0, previous.stops);
+        next.commit();
+        next.discard();
+        assertEquals(1, previous.stops);
+        assertEquals(1, candidate.stops);
+    }
+
+    @Test public void cancelledWorkerReleasesOnlyItsCandidateAfterAnotherStageStarts() throws Exception {
+        Extractor playing = new Extractor(), slow = new Extractor(), latest = new Extractor();
+        Source source = new Source(java.util.Arrays.asList(playing, slow, latest));
+        source.prepare(playing);
+        Source.Handoff first = new Source.Handoff(), second = new Source.Handoff();
+        first.resolve(() -> {
+            source.prepare(slow);
+            second.resolve(() -> source.prepare(latest));
+            return null;
+        });
+        assertEquals(1, slow.stops);
+        assertEquals(0, playing.stops);
+        second.commit();
+        assertEquals(1, playing.stops);
+        assertEquals(0, latest.stops);
+    }
+
     @Test public void failedCandidateDoesNotStopLocalPlaybackAndCommitRunsOnce() throws Exception {
         Extractor previous = new Extractor();
         Source source = new Source(Collections.singletonList(previous));

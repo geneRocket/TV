@@ -896,7 +896,11 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
 
     @Override
     public void onItemClick(Flag item) {
-        if (item == null || item.isActivated()) return;
+        if (item == null) return;
+        if (item.isActivated()) {
+            cancelManualLineSwitch();
+            return;
+        }
         String episode = getCurrentSwitchEpisode();
         takePlaybackControl();
         Episode matched = mPage.chooseEpisode(item, episode, mEpisodeAdapter.getPosition());
@@ -1867,6 +1871,10 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         Flag current = getFlag();
         String episode = getCurrentSwitchEpisode();
         mLineDialog.show(this, getKey(), mPage.flags(), current, episode, target -> {
+            if (target == current) {
+                cancelManualLineSwitch();
+                return;
+            }
             if (!TextUtils.equals(token, mDetail.token()) || current != getFlag()
                     || !TextUtils.equals(episode, getCurrentSwitchEpisode())) {
                 Notify.show(R.string.vod_line_changed);

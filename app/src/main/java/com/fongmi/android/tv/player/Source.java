@@ -51,6 +51,8 @@ public class Source {
     private final java.util.concurrent.atomic.AtomicLong playbackGeneration = new java.util.concurrent.atomic.AtomicLong();
     private final Object playbackLock = new Object();
     private volatile Extractor activeExtractor;
+    private String activeServiceUrl;
+    private final Set<Handoff> pending = new HashSet<>();
 
     private static class Loader {
         static volatile Source INSTANCE = new Source();
@@ -223,9 +225,24 @@ public class Source {
         HttpCallScope.throwIfCancelled();
         Extractor extractor = getExtractor(url);
         long generation = prepare(extractor);
+        Handoff candidate = Handoff.CURRENT.get();
+        if (candidate != null && candidate.thunder != null) extractor = candidate.thunder;
         if (extractor instanceof JianPian) {
             parseSetter.accept(0);
+            if (candidate != null) return ((JianPian) extractor).stage(url, () ->
+                    !candidate.cancelled && generation == playbackGeneration.get());
             return ((JianPian) extractor).fetch(url, () -> generation == playbackGeneration.get());
+        }
+        if (singleChannel(extractor)) {
+            synchronized (extractor) {
+                HttpCallScope.throwIfCancelled();
+                if (candidate != null) candidate.serviceUrl = url;
+                String local = extract(extractor, url, parseSetter);
+                synchronized (playbackLock) {
+                    if (candidate == null && generation == playbackGeneration.get()) activeServiceUrl = url;
+                }
+                return local;
+            }
         }
         return extract(extractor, url, parseSetter);
     }
@@ -235,12 +252,14 @@ public class Source {
         return extractor == null ? url : extractor.fetch(url);
     }
 
-    /** A candidate URL may still fail second-stage parsing. Stateless extraction must
-     * not tear down a running local stream until the resolved route is consumed. */
+    /** A candidate only owns its provisional task until final parsing succeeds. */
     public static final class Handoff {
         private static final ThreadLocal<Handoff> CURRENT = new ThreadLocal<>();
-        private Source owner;
+        private volatile Source owner;
+        private volatile boolean cancelled, finished;
         private Extractor target;
+        private Thunder thunder;
+        private String serviceUrl;
         private long expected;
 
         public <T> T resolve(Callable<T> work) throws Exception {
@@ -248,21 +267,44 @@ public class Source {
             CURRENT.set(this);
             try {
                 return work.call();
+            } catch (Exception error) {
+                cancelled = true;
+                throw error;
             } finally {
                 if (previous == null) CURRENT.remove();
                 else CURRENT.set(previous);
+                finished = true;
+                if (cancelled) discard();
+            }
+        }
+
+        public void discard() {
+            cancelled = true;
+            Source source = owner;
+            if (source == null || !finished) return;
+            synchronized (source.playbackLock) {
+                if (!source.pending.remove(this)) return;
+                if (thunder != null) thunder.discardAgainst((Thunder) target);
+                else if (target instanceof JianPian) ((JianPian) target).finishStage(false);
+                else if (target != null && target != source.activeExtractor) target.stop();
+                else if (serviceUrl != null && source.activeServiceUrl != null && !serviceUrl.equals(source.activeServiceUrl)) {
+                    String previous = source.activeServiceUrl;
+                    App.execute(() -> source.restoreChannel(target, expected, previous));
+                }
             }
         }
 
         public void commit() throws java.io.InterruptedIOException {
             Source source = owner;
             if (source == null) return;
-            owner = null;
             synchronized (source.playbackLock) {
-                if (expected != source.playbackGeneration.get()) {
+                if (cancelled || expected != source.playbackGeneration.get() || !source.pending.remove(this))
                     throw new java.io.InterruptedIOException("Playback owner changed");
-                }
-                source.prepare(target);
+                owner = null;
+                if (thunder != null) ((Thunder) target).adopt(thunder);
+                if (target instanceof JianPian) ((JianPian) target).finishStage(true);
+                source.activate(target, true);
+                source.activeServiceUrl = serviceUrl;
             }
         }
     }
@@ -271,20 +313,59 @@ public class Source {
         synchronized (playbackLock) {
             HttpCallScope.throwIfCancelled();
             Handoff handoff = Handoff.CURRENT.get();
-            if (handoff != null && (extractor == null || extractor instanceof Video
-                    || extractor instanceof Push || extractor instanceof Proxy || extractor instanceof Strm)) {
-                handoff.owner = this;
-                handoff.target = extractor;
-                handoff.expected = playbackGeneration.get();
-                return handoff.expected;
+            if (handoff != null && handoff.cancelled) throw new java.io.InterruptedIOException("Cancelled candidate");
+            // Cancelled native calls may still be unwinding. Keep their cleanup
+            // ownership until they return, even if a different protocol starts.
+            for (Handoff previous : new ArrayList<>(pending)) {
+                previous.discard();
+                if (pending.contains(previous) && previous.target == extractor && ownsService(extractor))
+                    throw new java.io.InterruptedIOException("Previous extraction still running");
             }
-            long generation = playbackGeneration.incrementAndGet();
-            Extractor previous = activeExtractor;
-            // Only JianPian knows whether two differently wrapped URLs share the same task.
-            if (previous != null && !(previous == extractor && extractor instanceof JianPian)) previous.stop();
-            activeExtractor = extractor;
-            return generation;
+            if (handoff == null) return activate(extractor, false);
+            handoff.target = extractor;
+            if (extractor instanceof Thunder) handoff.thunder = new Thunder();
+            handoff.expected = playbackGeneration.get();
+            handoff.owner = this;
+            pending.add(handoff);
+            return handoff.expected;
         }
+    }
+
+    private static boolean ownsService(Extractor extractor) {
+        return extractor instanceof JianPian || singleChannel(extractor);
+    }
+
+    private static boolean singleChannel(Extractor extractor) {
+        return extractor instanceof TVBus || extractor instanceof ZLive || extractor instanceof Force;
+    }
+
+    // These native services may change the channel inside fetch itself. Replay
+    // the previous command only while it still belongs to the current session.
+    private void restoreChannel(Extractor target, long generation, String url) {
+        synchronized (target) {
+            synchronized (playbackLock) {
+                if (generation != playbackGeneration.get() || activeExtractor != target) return;
+                for (Handoff newer : pending) if (newer.target == target) return;
+            }
+            try {
+                target.fetch(url);
+            } catch (Exception error) {
+                ThreadPools.log(error, "Failed to restore local channel");
+            } finally {
+                synchronized (playbackLock) {
+                    if (activeExtractor != target) target.stop();
+                }
+            }
+        }
+    }
+
+    private long activate(Extractor extractor, boolean staged) {
+        long generation = playbackGeneration.incrementAndGet();
+        Extractor previous = activeExtractor;
+        if (previous != null && !(previous == extractor && (staged || extractor instanceof JianPian))) previous.stop();
+        activeExtractor = extractor;
+        activeServiceUrl = null;
+        return generation;
     }
 
     public void cancelPreloads() {
@@ -306,9 +387,11 @@ public class Source {
     }
 
     private void stopExtractors() {
+        for (Handoff handoff : new ArrayList<>(pending)) handoff.discard();
         playbackGeneration.incrementAndGet();
         extractors.forEach(Extractor::stop);
         activeExtractor = null;
+        activeServiceUrl = null;
     }
 
     public Runnable deferStop() {
@@ -327,6 +410,7 @@ public class Source {
         if (extractors == null) return;
         parseCache.clear();
         activeExtractor = null;
+        activeServiceUrl = null;
         App.execute(() -> extractors.forEach(Extractor::exit));
     }
 

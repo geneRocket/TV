@@ -72,7 +72,10 @@ public final class LiveStallMonitor {
         // Download progress alone cannot prove that the decoder is playing.
         long rendered = value.getRenderedFrames();
         boolean clocklessOutput = current == 0 && position == 0 && frames >= 0 && rendered > frames;
-        advancing = value.isPlaying() && position >= 0 && (current > position || clocklessOutput);
+        // An audio clock can keep ticking after the video renderer freezes.
+        boolean frozenVideo = value.getVideoWidth() > 0 && value.getVideoHeight() > 0
+                && rendered >= 0 && rendered == frames;
+        advancing = value.isPlaying() && position >= 0 && !frozenVideo && (current > position || clocklessOutput);
         frames = rendered;
         if (advancing) stationary = 0;
         else if (position >= 0) stationary++;

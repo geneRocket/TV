@@ -783,7 +783,10 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
             @Override
             public void onChildViewHolderSelected(@NonNull RecyclerView parent, @Nullable RecyclerView.ViewHolder child, int position, int subposition) {
                 mUiCallbacks.remove(mR8);
-                if (parent.hasFocus()) mUiCallbacks.post(mR8, 200);
+                if (parent.hasFocus()) {
+                    cancelManualLineSwitch();
+                    mUiCallbacks.post(mR8, 200);
+                }
             }
         });
         getEpisodeView().addOnChildViewHolderSelectedListener(new OnChildViewHolderSelectedListener() {
@@ -2180,6 +2183,10 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         Flag current = getFlag();
         String episode = getCurrentSwitchEpisode();
         mLineDialog.show(this, getKey(), mPage.flags(), current, episode, target -> {
+            if (target == current) {
+                cancelManualLineSwitch();
+                return;
+            }
             if (!TextUtils.equals(token, mDetail.token()) || current != getFlag()
                     || !TextUtils.equals(episode, getCurrentSwitchEpisode())) {
                 Notify.show(R.string.vod_line_changed);
@@ -2203,11 +2210,14 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
         int position = mBinding.flag.getSelectedPosition();
         if (position < 0 || position >= mFlagAdapter.size()) return;
         Flag item = (Flag) mFlagAdapter.get(position);
-        if (mBinding.flag.hasFocus() && !item.isActivated()) switchManualFlag(item);
+        if (!mBinding.flag.hasFocus()) return;
+        if (item.isActivated()) cancelManualLineSwitch();
+        else switchManualFlag(item);
     }
 
     private void onFlagClick(Flag item) {
         if (item.isActivated()) {
+            cancelManualLineSwitch();
             if (!isFullscreen()) enterFullscreen();
             return;
         }

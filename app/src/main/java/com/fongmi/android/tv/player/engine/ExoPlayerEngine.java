@@ -159,7 +159,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         boolean starting = phase == EnginePhase.PREPARING || pendingStartSeek;
         long position = starting ? requestedStartPosition : player.getCurrentPosition();
         long buffered = starting ? requestedStartPosition : player.getBufferedPosition();
-        DecoderCounters counters = position == 0 && !starting ? player.getVideoDecoderCounters() : null;
+        DecoderCounters counters = !starting ? player.getVideoDecoderCounters() : null;
         if (counters != null) counters.ensureUpdated();
         return new EngineSnapshot(sessionId, phase, position, player.getDuration(), buffered, player.isPlaying(), player.getPlaybackParameters().speed, player.getVideoSize().width, player.getVideoSize().height,
                 counters == null ? -1 : counters.renderedOutputBufferCount);

@@ -10,11 +10,12 @@ import static org.junit.Assert.*;
 public class LiveStallMonitorTest implements TaskScheduler {
     private Runnable task;
     private long delay, position, buffered;
+    private int width = 640;
     private long frames = -1;
     private boolean playing = true;
     private int timeouts;
     private final LiveStallMonitor monitor = new LiveStallMonitor(this, () ->
-            new EngineSnapshot(1, EnginePhase.READY, position, -1, buffered, playing, 1, 640, 480, frames), () -> timeouts++);
+            new EngineSnapshot(1, EnginePhase.READY, position, -1, buffered, playing, 1, width, 480, frames), () -> timeouts++);
 
     @Override public void post(Runnable value, long millis) { task = value; delay = millis; }
     @Override public void remove(Runnable value) { if (task == value) task = null; }
@@ -82,6 +83,26 @@ public class LiveStallMonitorTest implements TaskScheduler {
         }
         assertFalse(monitor.advancing());
         assertEquals(1, timeouts);
+    }
+
+    @Test public void audioClockCannotMaskFrozenVideo() {
+        frames = 40;
+        monitor.update(PlaybackPhase.READY);
+        for (int i = 0; i < 7; i++) {
+            position += 2000;
+            task.run();
+        }
+        assertEquals(1, timeouts);
+    }
+
+    @Test public void audioOnlyAndUnavailableCountersUseClock() {
+        monitor.update(PlaybackPhase.READY);
+        for (int i = 0; i < 20; i++) {
+            if (i == 10) { width = 0; frames = 0; }
+            position += 2000;
+            task.run();
+        }
+        assertEquals(0, timeouts);
     }
 
     @Test public void playingClockThenFrozenRecovers() {

@@ -8,7 +8,6 @@ import androidx.media3.ui.PlayerView;
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.player.resolver.ResolveRequest;
 import com.fongmi.android.tv.utils.Notify;
-import com.fongmi.android.tv.player.vod.VodPlaybackPhase;
 import com.fongmi.android.tv.ui.custom.VodMarkerControls;
 import com.fongmi.android.tv.ui.presenter.VodDetailPresenter;
 import com.fongmi.android.tv.Constant;
@@ -402,11 +401,15 @@ public abstract class BaseVideoActivity extends BaseActivity {
     }
 
     private boolean hasWorkingSource() {
-        VodPlaybackPhase phase = mPlaybackFlow.state().getPhase();
-        return phase == VodPlaybackPhase.READY || phase == VodPlaybackPhase.PAUSED;
+        return mPlaybackFlow.hasWorkingSource();
     }
 
     private Runnable stageTimeout;
+    private boolean manualLinePending;
+
+    protected final void cancelManualLineSwitch() {
+        if (manualLinePending) cancelStage();
+    }
 
     protected final boolean cancelPendingSwitch() {
         boolean staging = stageTimeout != null;
@@ -415,6 +418,7 @@ public abstract class BaseVideoActivity extends BaseActivity {
     }
 
     private void cancelStage() {
+        manualLinePending = false;
         if (stageTimeout != null) mUiCallbacks.remove(stageTimeout);
         stageTimeout = null;
         if (mVodResolver != null) mVodResolver.cancelStage();
@@ -430,6 +434,7 @@ public abstract class BaseVideoActivity extends BaseActivity {
 
     private void prepareRoute(ResolveRequest route, boolean crossSite, Runnable commit) {
         cancelStage();
+        manualLinePending = !crossSite;
         long generation = mPlaybackFlow.requestGeneration();
         Runnable timeout = () -> {
             cancelStage();
@@ -451,6 +456,7 @@ public abstract class BaseVideoActivity extends BaseActivity {
                 return;
             }
             stageTimeout = null;
+            manualLinePending = false;
             if (!mPlaybackFlow.acceptsRequest(generation) || isFinishing() || isDestroyed()
                     || (crossSite && !isSourceLoading())) {
                 cancelStage();

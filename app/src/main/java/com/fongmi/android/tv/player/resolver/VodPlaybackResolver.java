@@ -85,7 +85,10 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
             private void complete(Result direct) {
                 synchronized (VodPlaybackResolver.this) {
                     if (closed || staged != task || task.cancelled) return;
-                    if (direct == null) staged = null;
+                    if (direct == null) {
+                        task.handoff.discard();
+                        staged = null;
+                    }
                     else task.direct = direct;
                 }
                 completion.accept(task.direct != null);
@@ -235,6 +238,7 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
     private void cancelLocked(Task task) {
         if (task == null) return;
         task.cancelled = true;
+        if (task.handoff != null) task.handoff.discard();
         task.calls.close();
         tasks.remove(task);
         if (task.future != null) task.future.cancel(true);

@@ -125,6 +125,7 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
     public long requestGeneration() { return coordinator.generation(); }
     public boolean acceptsRequest(long generation) { return !closed && port.isCurrent() && generation == coordinator.generation(); }
     public VodPlaybackIntent intent() { return intent; }
+    public boolean hasWorkingSource() { return coordinator.hasWorkingSource(); }
     public boolean canCommitHistory() { return !coordinator.awaitingResume() && historyGate.canCommit(coordinator.state()); }
     public void resetHistoryGate() { historyGate.reset(); }
     public void setLoop(boolean loop) { this.loop = loop; }

@@ -128,6 +128,12 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     private java.util.function.BooleanSupplier patientBuffering = () -> false;
     private boolean played;
 
+    public synchronized boolean hasWorkingSource() {
+        VodPlaybackPhase phase = state.getPhase();
+        return phase == VodPlaybackPhase.READY || phase == VodPlaybackPhase.PAUSED
+                || (phase == VodPlaybackPhase.BUFFERING && played);
+    }
+
     synchronized void patientBuffering(java.util.function.BooleanSupplier patient) { patientBuffering = patient; }
 
     synchronized boolean monitoringAllowed() {
@@ -253,8 +259,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         boolean keep = policy == StartPolicy.KEEP_CURRENT_POSITION;
         // A working route can keep rendering during resolution. New episodes and failed
         // sessions must still stop immediately. Reject all events from the old attempt.
-        holdingSource = keep && changed && playbackAllowed && (holdingSource || acceptingSession
-                && (state.getPhase() == VodPlaybackPhase.READY || state.getPhase() == VodPlaybackPhase.PAUSED));
+        holdingSource = keep && changed && playbackAllowed && (holdingSource || acceptingSession && hasWorkingSource());
         seekDuringHandoff = false;
         played = false;
         pendingRequestId = currentRequest;
