@@ -17,7 +17,7 @@ public class LiveServiceOwnershipTest {
         PlaybackController oldPlayer = (PlaybackController) allocate.invoke(unsafe, PlaybackController.class);
         PlaybackController currentPlayer = (PlaybackController) allocate.invoke(unsafe, PlaybackController.class);
         LiveActivity oldPage = (LiveActivity) allocate.invoke(unsafe, LiveActivity.class);
-        Field controller = LiveActivity.class.getDeclaredField("mPlayers"); controller.setAccessible(true);
+        Field controller = com.fongmi.android.tv.ui.activity.BaseLiveActivity.class.getDeclaredField("mPlayers"); controller.setAccessible(true);
         controller.set(oldPage, oldPlayer);
         Field servicePlayer = PlaybackService.class.getDeclaredField("player"); servicePlayer.setAccessible(true);
         Field serviceInstance = PlaybackService.class.getDeclaredField("instance"); serviceInstance.setAccessible(true);

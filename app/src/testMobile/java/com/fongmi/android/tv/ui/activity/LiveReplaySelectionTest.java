@@ -28,7 +28,7 @@ public class LiveReplaySelectionTest {
         Field instance = unsafe.getDeclaredField("theUnsafe");
         instance.setAccessible(true);
         LiveActivity activity = (LiveActivity) unsafe.getMethod("allocateInstance", Class.class).invoke(instance.get(null), LiveActivity.class);
-        Field field = LiveActivity.class.getDeclaredField("mPlaybackFlow");
+        Field field = BaseLiveActivity.class.getDeclaredField("mPlaybackFlow");
         field.setAccessible(true);
         field.set(activity, flow);
         LiveDataConnection connection = new LiveDataConnection(null, null, false, new LiveDataConnection.Port() {
@@ -37,7 +37,7 @@ public class LiveReplaySelectionTest {
             @Override public void renderEpg() {}
             @Override public void renderLive(Live live) {}
         });
-        Field data = LiveActivity.class.getDeclaredField("mLiveData");
+        Field data = BaseLiveActivity.class.getDeclaredField("mLiveData");
         data.setAccessible(true);
         data.set(activity, connection);
         EpgData future = new EpgData();

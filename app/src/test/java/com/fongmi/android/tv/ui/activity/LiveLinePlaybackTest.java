@@ -47,7 +47,8 @@ public class LiveLinePlaybackTest {
             };
             channel.addUrls("https://example.com/a", "https://example.com/b");
             setField(activity, "mChannel", channel);
-            Method select = LiveActivity.class.getDeclaredMethod(methodName);
+            Class<?> owner = methodName.equals("onLine") ? LiveActivity.class : BaseLiveActivity.class;
+            Method select = owner.getDeclaredMethod(methodName);
             select.setAccessible(true);
             try {
                 select.invoke(activity);
@@ -67,7 +68,7 @@ public class LiveLinePlaybackTest {
     }
 
     private static void setField(LiveActivity activity, String name, Object value) throws Exception {
-        Field field = LiveActivity.class.getDeclaredField(name);
+        Field field = BaseLiveActivity.class.getDeclaredField(name);
         field.setAccessible(true);
         field.set(activity, value);
     }

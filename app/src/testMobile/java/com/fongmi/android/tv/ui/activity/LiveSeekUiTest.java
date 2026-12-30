@@ -146,7 +146,7 @@ public class LiveSeekUiTest {
 
     public static class TestLiveActivity extends LiveActivity {
         int progressShows;
-        @Override void showProgress() { progressShows++; }
+        @Override protected void showProgress() { progressShows++; }
     }
 
     private static <T> T allocate(Class<T> type) throws Exception {
