@@ -51,21 +51,21 @@ public class SpiderRepository {
             String homeContent = spider.homeContent(true);
             SpiderDebug.log(homeContent);
             Result result = Result.fromJson(homeContent);
-            if (!result.getList().isEmpty()) return result;
+            if (!result.getList().isEmpty()) return absolutePictures(result, site);
             String homeVideoContent = spider.homeVideoContent();
             SpiderDebug.log(homeVideoContent);
             result.setList(Result.fromJson(homeVideoContent).getList());
-            return result;
+            return absolutePictures(result, site);
         } else if (site.getType() == 4) {
             ArrayMap<String, String> params = new ArrayMap<>();
             params.put("filter", "true");
             String homeContent = call(site, params);
             SpiderDebug.log(homeContent);
-            return Result.fromJson(homeContent);
+            return absolutePictures(Result.fromJson(homeContent), site);
         } else {
             String homeContent = call(OkHttp.newCall(site.getApi(), site.getHeaders()));
             SpiderDebug.log(homeContent);
-            return fetchPic(site, Result.fromType(site.getType(), homeContent));
+            return fetchPic(site, absolutePictures(Result.fromType(site.getType(), homeContent), site));
         }
     }
 
@@ -76,7 +76,7 @@ public class SpiderRepository {
             Spider spider = site.recent().spider();
             String categoryContent = spider.categoryContent(tid, page, filter, extend);
             SpiderDebug.log(categoryContent);
-            return Result.fromJson(categoryContent);
+            return absolutePictures(Result.fromJson(categoryContent), site);
         } else {
             ArrayMap<String, String> params = new ArrayMap<>();
             if (site.getType() == 1 && !extend.isEmpty()) params.put("f", App.gson().toJson(extend));
@@ -86,7 +86,7 @@ public class SpiderRepository {
             params.put("pg", page);
             String categoryContent = call(site, params);
             SpiderDebug.log(categoryContent);
-            return Result.fromType(site.getType(), categoryContent);
+            return absolutePictures(Result.fromType(site.getType(), categoryContent), site);
         }
     }
 
@@ -99,12 +99,12 @@ public class SpiderRepository {
     }
 
     private Result detailContent(Site site, String key, String id, boolean selected) throws Exception {
-        return prepareDetailResult(requestDetail(site, key, id, selected));
+        return prepareDetailResult(absolutePictures(requestDetail(site, key, id, selected), site));
     }
 
     /** Artwork does not need playback source extraction or a change of active spider. */
     public String historyPoster(Site site, String id, String title) throws Exception {
-        return findPoster(requestDetail(site, site.getKey(), id, false).getList(), id, title);
+        return findPoster(absolutePictures(requestDetail(site, site.getKey(), id, false), site).getList(), id, title);
     }
 
     static String findPoster(List<Vod> items, String id, String title) {
@@ -290,6 +290,20 @@ public class SpiderRepository {
 
     private Result attachSite(Result result, Site site) {
         for (Vod vod : result.getList()) vod.setSite(site);
+        return absolutePictures(result, site);
+    }
+
+    /**
+     * Resolve relative artwork while the owning site is known. Home and category items carry no
+     * site, and favorites, history and playback artwork keep only the address.
+     */
+    private static Result absolutePictures(Result result, Site site) {
+        String api = site.getApi();
+        if (!api.startsWith("http")) return result;
+        for (Vod vod : result.getList()) {
+            String picture = vod.getVodPic();
+            if (!picture.isEmpty() && UrlUtil.scheme(picture).isEmpty()) vod.setVodPic(UrlUtil.normalize(picture, api));
+        }
         return result;
     }
 
@@ -358,7 +372,7 @@ public class SpiderRepository {
         params.put("ac", site.getType() == 0 ? "videolist" : "detail");
         params.put("ids", TextUtils.join(",", ids));
         Call request = OkHttp.newCall(site.getApi(), site.getHeaders(), params);
-        return Result.fromType(site.getType(), call(request)).getList();
+        return absolutePictures(Result.fromType(site.getType(), call(request)), site).getList();
     }
 
     private Result fetchPic(Site site, Result result) throws Exception {

@@ -23,6 +23,7 @@ import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.BuildConfig;
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.Setting;
+import com.fongmi.android.tv.api.config.VodConfig;
 import com.fongmi.android.tv.bean.Site;
 
 import java.util.Map;
@@ -140,9 +141,11 @@ public class ImgUtil {
         if (url.startsWith("data:")) return url;
         LazyHeaders.Builder builder = new LazyHeaders.Builder();
         okhttp3.HttpUrl image = okhttp3.HttpUrl.parse(stripParam(url));
-        okhttp3.HttpUrl api = site == null ? null : okhttp3.HttpUrl.parse(site.getApi());
+        // Home and category items carry no site. Headers still only reach that site's own origin.
+        Site owner = site != null ? site : VodConfig.get().getHome();
+        okhttp3.HttpUrl api = okhttp3.HttpUrl.parse(owner.getApi());
         boolean sameOrigin = UrlUtil.sameOrigin(image, api);
-        for (Map.Entry<String, String> entry : imageHeaders(url, sameOrigin ? site.getHeaders() : null).entrySet()) {
+        for (Map.Entry<String, String> entry : imageHeaders(url, sameOrigin ? owner.getHeaders() : null).entrySet()) {
             builder.setHeader(entry.getKey(), entry.getValue());
         }
         url = stripParam(url);
