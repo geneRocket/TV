@@ -14,6 +14,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 /** Parses chapter metadata and detects opening/ending segments for automatic skip. */
@@ -24,29 +25,37 @@ public final class ChapterDetector {
     private static final Pattern ENDING_PATTERN = Pattern.compile(
             "(?i)(?:^|\\b)(?:outro|ending|ed\\s*\\d*|credits|end\\s*credits|preview|next\\s+episode)(?:\\b|$)|片尾|鸣谢|鳴謝|下集预告|下集預告");
 
+    private static final Pattern CREDIT_SCENE = Pattern.compile(
+            "(?i)彩蛋|(?:post|mid|after)[\\s-]*credits?\\b|\\bcredits?[\\s-]+scene\\b");
+
     private ChapterDetector() {}
 
     public static List<MediaChapter> parseMpvChapters(String json, long durationMs) {
         if (json == null || json.trim().isEmpty()) return Collections.emptyList();
         try {
             JsonArray array = JsonParser.parseString(json).getAsJsonArray();
-            List<String> titles = new ArrayList<>();
-            List<Long> starts = new ArrayList<>();
+            TreeMap<Long, String> starts = new TreeMap<>();
             for (JsonElement element : array) {
                 if (!element.isJsonObject()) continue;
                 JsonObject obj = element.getAsJsonObject();
-                double timeSec = obj.has("time") ? obj.get("time").getAsDouble() : -1;
-                if (!Double.isFinite(timeSec) || timeSec < 0) continue;
-                String title = obj.has("title") && !obj.get("title").isJsonNull() ? obj.get("title").getAsString().trim() : "";
-                titles.add(title);
-                starts.add((long) (timeSec * 1000.0));
+                JsonElement time = obj.get("time");
+                if (time == null || !time.isJsonPrimitive()) continue;
+                double seconds;
+                try {
+                    seconds = time.getAsDouble();
+                } catch (NumberFormatException invalidTime) {
+                    continue;
+                }
+                if (!Double.isFinite(seconds) || seconds < 0 || seconds * 1000 >= Long.MAX_VALUE) continue;
+                // An unnamed chapter can still mark the end of the intro.
+                JsonElement title = obj.get("title");
+                starts.put((long) (seconds * 1000), title != null && title.isJsonPrimitive() ? title.getAsString().trim() : "");
             }
             List<MediaChapter> chapters = new ArrayList<>(starts.size());
-            for (int i = 0; i < starts.size(); i++) {
-                long start = starts.get(i);
-                long end = i + 1 < starts.size() ? starts.get(i + 1) : Math.max(start, durationMs);
-                chapters.add(new MediaChapter(titles.get(i), start, end));
-            }
+            starts.forEach((start, title) -> {
+                Long next = starts.higherKey(start);
+                chapters.add(new MediaChapter(title, start, next == null ? durationMs : next));
+            });
             return chapters;
         } catch (RuntimeException ignored) {
             return Collections.emptyList();
@@ -136,6 +145,6 @@ public final class ChapterDetector {
     }
 
     static boolean isEndingTitle(String title) {
-        return title != null && ENDING_PATTERN.matcher(title.toLowerCase(Locale.ROOT)).find();
+        return title != null && !CREDIT_SCENE.matcher(title).find() && ENDING_PATTERN.matcher(title.toLowerCase(Locale.ROOT)).find();
     }
 }

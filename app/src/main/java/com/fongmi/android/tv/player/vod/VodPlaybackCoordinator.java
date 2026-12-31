@@ -36,7 +36,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     private boolean attemptPrepared;
     private long opening;
     private boolean openingSuppressed;
-    private long resumedAt;
+    private long resumeOrSeekPosition;
     private boolean skipOpeningDisabled, skipEndingDisabled;
     private boolean closed;
     private com.fongmi.android.tv.utils.TaskScheduler timeoutScheduler;
@@ -242,8 +242,8 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
                 || !target.getIdentity().equals(state.getEpisode().getIdentity())
                 || !target.getResolverUrl().equals(state.getEpisode().getResolverUrl())) overrideFormat = false;
         policy = normalizeStartPolicy(index, policy);
-        if (policy != StartPolicy.KEEP_CURRENT_POSITION || state.getEpisode() == null
-                || !target.getIdentity().equals(state.getEpisode().getIdentity())) openingSuppressed = false;
+        // Switching sources changes the route identity but keeps the viewer's episode choices.
+        if (policy != StartPolicy.KEEP_CURRENT_POSITION || state.getEpisode() == null) openingSuppressed = false;
         if (policy == StartPolicy.KEEP_CURRENT_POSITION && !preserveControls) {
             EngineSnapshot snapshot = session.snapshot();
             preserveControls(!playWhenReady, snapshot.getSpeed());
@@ -276,7 +276,8 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         // On first selection KEEP_CURRENT_POSITION falls back to history when there is no engine yet.
         boolean fromHistory = policy == StartPolicy.RESUME_SAVED || (keep && preserved < 0 && currentPosition < 0);
         boolean saved = fromHistory && resumePosition(episode) > 0 && resumeDuration > 0;
-        resumedAt = saved ? startPosition : 0;
+        if (saved) resumeOrSeekPosition = startPosition;
+        else if (!keep) resumeOrSeekPosition = 0;
         boolean protect = saved || keep && (changed || resumeGuard.pending());
         resumeGuard.start(protect ? startPosition : 0, saved ? resumeDuration : lastDuration, saved || changed);
         if (!keep) lastDuration = 0;
@@ -420,7 +421,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         overrideFormat = false;
         recoveryFormat = null;
         resumeEpisodeId = "";
-        resumeDuration = resumePosition = opening = lastDuration = 0;
+        resumeDuration = resumePosition = opening = lastDuration = resumeOrSeekPosition = 0;
         resumeGuard.start(0, 0, false);
         openingSuppressed = false;
         skipOpeningDisabled = skipEndingDisabled = false;
@@ -448,9 +449,9 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     }
 
     synchronized void respectResumedCredits(long duration, long ending) {
-        if (resumedAt > 0 && ending > 0 && ending <= duration / 2 && resumedAt >= duration - ending) {
-            skipEndingDisabled = true;
-            resumedAt = 0;
+        if (resumeOrSeekPosition > 0 && ending > 0 && ending <= duration / 2) {
+            if (resumeOrSeekPosition >= duration - ending && resumeOrSeekPosition <= duration) skipEndingDisabled = true;
+            resumeOrSeekPosition = 0;
         }
     }
 
@@ -461,7 +462,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     synchronized void setSkipDisabled(boolean opening, boolean disabled) {
         if (opening) skipOpeningDisabled = disabled;
         else {
-            resumedAt = 0;
+            resumeOrSeekPosition = 0;
             skipEndingDisabled = disabled;
         }
     }
@@ -473,7 +474,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     // Manual seeks survive a subtitle or decoder reload, unlike an automatic chapter skip.
     synchronized void seekByUser(long position) {
         requireOpen();
-        resumedAt = 0;
+        resumeOrSeekPosition = Math.max(0, position);
         if (acceptingSession || state.getPhase() == VodPlaybackPhase.RESOLVING) openingSuppressed = true;
         seekTo(position);
     }
@@ -649,7 +650,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
 
     private long startPosition(StartPolicy policy, long saved, long current, long preserved) {
         switch (policy) {
-            case KEEP_CURRENT_POSITION: return Math.max(openingSuppressed ? 0 : opening, preserved >= 0 ? preserved : current >= 0 ? current : saved);
+            case KEEP_CURRENT_POSITION: return Math.max(openingSuppressed || skipOpeningDisabled ? 0 : opening, preserved >= 0 ? preserved : current >= 0 ? current : saved);
             case RESUME_SAVED: return Math.max(opening, Math.max(saved, 0));
             default: return opening;
         }

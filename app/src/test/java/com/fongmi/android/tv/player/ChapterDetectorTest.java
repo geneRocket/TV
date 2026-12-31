@@ -111,4 +111,27 @@ public class ChapterDetectorTest {
         assertEquals(100_000L, ChapterDetector.findEndingOffsetMs(java.util.Collections.singletonList(
                 new MediaChapter("片尾曲", 800_000, 900_000)), 900_000));
     }
+
+    @Test public void mpvUsesChronologicalBoundariesEvenWhenUnsorted() {
+        List<MediaChapter> items = ChapterDetector.parseMpvChapters(
+                "[{\"time\":12},{\"time\":0,\"title\":\"OP\"},{\"time\":90,\"title\":\"ED\"}]", 100000);
+        assertEquals(12000, ChapterDetector.openingAtPosition(items, 1000, 100000));
+        assertEquals(10000, ChapterDetector.findEndingOffsetMs(items, 100000));
+    }
+
+    @Test public void malformedMpvEntriesKeepValidBoundaries() {
+        List<MediaChapter> items = ChapterDetector.parseMpvChapters(
+                "[{\"time\":null},{\"time\":\"bad\"},{\"time\":0,\"title\":\"OP\"},"
+                        + "{\"time\":12.5,\"title\":{}},{\"time\":90,\"title\":\"ED\"}]", 100000);
+        assertEquals(12500, ChapterDetector.openingAtPosition(items, 1000, 100000));
+        assertEquals(10000, ChapterDetector.findEndingOffsetMs(items, 100000));
+    }
+
+    @Test public void protectsNamedPostCreditsScenesBeforePreview() {
+        for (String title : new String[]{"Post-Credits Scene", "Mid Credits Scene", "片尾彩蛋", "After Credits"}) {
+            List<MediaChapter> items = java.util.Arrays.asList(new MediaChapter("ED", 80000, 90000),
+                    new MediaChapter(title, 90000, 98000), new MediaChapter("Preview", 98000, 100000));
+            assertEquals(title, 2000, ChapterDetector.findEndingOffsetMs(items, 100000));
+        }
+    }
 }

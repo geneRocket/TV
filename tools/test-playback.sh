@@ -16,6 +16,11 @@ case "$profile" in
       VodFailoverTest.adjacentSeasonCodeAggregatesAcrossSitesWithoutMixingRemakes
       VodFailoverTest.frozenPlaybackPromotesSearchSkipsFailedBackupAndResumesOnce
       VodFailoverTest.manualSwitchResolutionTimeoutAdvancesWithoutRetryingTheSelectedRoute
+      VodMarkerScenarioTest.coldOpenThenRecapAndIntroUseOneSeek
+      VodMarkerScenarioTest.creditsAndPreviewSaveCompletionBeforeNextEpisode
+      VodMarkerScenarioTest.undoSurvivesSourceChangeButReplayRestoresSkipping
+      VodMarkerScenarioTest.deliberateSeekIntoCreditsAllowsWatchingUntilReenabled
+      ChapterDetectorTest.protectsNamedPostCreditsScenesBeforePreview
       LiveParserTest.readsUrlTvgFallbackAndTrimsStreamUrl
       LiveContinuityTest.alternatingStatesWithFrozenFramesAdvanceToDistinctLine
       DanmakuControllerTest.hiddenSeekDuringBufferingResumesAtTheNewSpeedWithoutRestarting
@@ -30,6 +35,7 @@ case "$profile" in
       SubscriptionScenarioTest ConfigSourceSelectionTest VodConfigMergeTest LiveConfigRefreshTest
       ScopedPersistenceTest HistoryPosterTest VodHistoryProductTest SiteSearchSessionTest
       SearchSorterTest VodPlaybackProductTest VodSmartPlaybackTest VodFailoverTest
+      VodMarkerScenarioTest VodPlaybackFlowTest ChapterDetectorTest PlaybackMarkersTest EpisodeNavigatorTest
       LiveParserTest LiveChannelNavigatorTest LiveRecoveryTest LiveContinuityTest LiveStallMonitorTest
     )
     ;;
@@ -37,7 +43,7 @@ case "$profile" in
     tests=(
       SubscriptionScenarioTest '*Config*Test' '*History*Test' ScopedPersistenceTest
       '*Search*Test' '*Vod*Test' '*Live*Test' '*Playback*Test' '*Recovery*Test'
-      EpisodeMatcherTest SourceHealthRegistryTest SpiderRepositoryTest
+      ChapterDetectorTest EpisodeNavigatorTest EpisodeMatcherTest SourceHealthRegistryTest SpiderRepositoryTest
     )
     ;;
   *) echo "Usage: $0 [smoke|daily|core] [Gradle options...]" >&2; exit 2 ;;

@@ -4,9 +4,9 @@
 
 | 命令 | 适用时机 | 范围 |
 | --- | --- | --- |
-| `bash tools/test-playback.sh smoke` | 提交前快速检查 | 15 条关键路径，包含配置、历史、搜索、聚合、点播恢复、直播、弹幕、音量和响度 |
-| `bash tools/test-playback.sh daily` | 日常开发 | 执行相关测试类，增加缓存开关、配置刷新、选台、历史读写、失败和取消，以及弹幕解析、音量设置和响度限制 |
-| `bash tools/test-playback.sh core` | 修改共享逻辑后 | 扩展到配置、历史、搜索、播放、解析、恢复、弹幕和音频相关测试类和整个 core 模块 |
+| `bash tools/test-playback.sh smoke` | 提交前快速检查 | 20 条关键路径，包含配置、历史、搜索、聚合、点播恢复、片头片尾与彩蛋、直播、弹幕、音量和响度 |
+| `bash tools/test-playback.sh daily` | 日常开发 | 执行相关测试类，增加章节识别、选集、循环播放、缓存开关、配置刷新、选台、历史读写、失败和取消，以及弹幕解析、音量设置和响度限制 |
+| `bash tools/test-playback.sh core` | 修改共享逻辑后 | 扩展到章节、选集、配置、历史、搜索、播放、解析、恢复、弹幕和音频相关测试类和整个 core 模块 |
 
 ## 关键验收场景
 
@@ -19,6 +19,14 @@
 | 多站点搜索部分失败、同词重搜 | 其他结果仍可用，旧任务不能覆盖新结果 | SiteSearchSessionTest |
 | 两接口使用相同站点键和影片 ID | 搜索保留两路，聚合显示一项，换源沿用原进度 | VodFailoverTest |
 | 点播卡死、第一备用源失效、手动换源后失败 | 尝试下一可用来源，忽略旧回调，遵守自动换源设置 | VodFailoverTest |
+| 正片开场后连续播放前情和片头 | 保留开场剧情，进入前情后一次跳至片头结束，缓冲中不跳 | VodMarkerScenarioTest |
+| 手动标记与章节冲突、短番外套用长剧标记 | 优先使用有效手动标记，超出半集的标记仅本集回退到章节 | VodMarkerScenarioTest |
+| 撤销跳片头后跨站换源、关闭跳片头后重载 | 保留本集选择和实际位置，重播或切集恢复默认规则 | VodMarkerScenarioTest |
+| 拖进片尾、连续拖动、从片尾续播 | 尊重主动观看片尾的选择，最后一次拖到片尾前仍可正常自动切集 | VodMarkerScenarioTest、VodPlaybackFlowTest |
+| 片尾接预告、倒序播放、单集循环 | 跳片尾前保存看完进度，按播放顺序切集或重播 | VodMarkerScenarioTest、VodPlaybackFlowTest |
+| 最后一集重复采样后回拖 | 只触发一次切集，回拖后按实际位置保存 | VodMarkerScenarioTest |
+| MPV 章节乱序、错误时间、缺失标题 | 按时间计算边界，忽略错误时间，保留无标题章节的边界 | ChapterDetectorTest |
+| 片尾字幕后有彩蛋和预告 | 保留彩蛋，只跳过最后连续的预告章节 | ChapterDetectorTest |
 | 直播画面冻结、缓冲与就绪交替 | 继续检查实际进度，超时后跳过重复地址，旧计时器不再触发 | LiveContinuityTest |
 | 直播短时缓冲、后台停留、切台 | 有实际播放进度时保留线路，后台时间不计入卡顿 | LiveContinuityTest |
 | 隐藏弹幕后切集或在缓冲时拖动 | 重新显示时从当前播放位置和倍速继续，同一集不重复启动 | DanmakuControllerTest |
