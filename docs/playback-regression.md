@@ -4,9 +4,9 @@
 
 | 命令 | 适用时机 | 范围 |
 | --- | --- | --- |
-| `bash tools/test-playback.sh smoke` | 提交前快速检查 | 20 条关键路径，包含配置、历史、搜索、聚合、点播恢复、片头片尾与彩蛋、直播、弹幕、音量和响度 |
-| `bash tools/test-playback.sh daily` | 日常开发 | 执行相关测试类，增加章节识别、选集、循环播放、缓存开关、配置刷新、选台、历史读写、失败和取消，以及弹幕解析、音量设置和响度限制 |
-| `bash tools/test-playback.sh core` | 修改共享逻辑后 | 扩展到章节、选集、配置、历史、搜索、播放、解析、恢复、弹幕和音频相关测试类和整个 core 模块 |
+| `bash tools/test-playback.sh smoke` | 提交前快速检查 | 25 条关键路径，包含配置、历史、搜索、聚合、点播恢复、Exo 续播和请求头、片头片尾与彩蛋、直播、弹幕、音量和响度 |
+| `bash tools/test-playback.sh daily` | 日常开发 | 执行相关测试类，增加 Exo 格式识别和回调顺序、章节识别、选集、循环播放、缓存开关、配置刷新、选台、历史读写、失败和取消，以及弹幕解析、音量设置和响度限制 |
+| `bash tools/test-playback.sh core` | 修改共享逻辑后 | 扩展到 Exo、章节、选集、配置、历史、搜索、播放、解析、恢复、弹幕和音频相关测试类和整个 core 模块 |
 
 ## 关键验收场景
 
@@ -32,6 +32,11 @@
 | 隐藏弹幕后切集或在缓冲时拖动 | 重新显示时从当前播放位置和倍速继续，同一集不重复启动 | DanmakuControllerTest |
 | 换源后弹幕地址相同、失败后重试 | 旧请求的成功或失败回调不能覆盖本次结果 | DanmakuLoadGateTest |
 | 独立调节播放器音量与响度 | 音量限制在 0 到 1，响度单独保存，移除监听后不再通知 | SettingReadFallbackTest |
+| Exo 首帧或播放回调先于就绪通知 | 首次播放前校正续播目标，随后按实际播放进度更新 | ExoPlayerEngineSeekTest |
+| Exo 纠正进度时缓冲、拖动、报错 | 失败后保留最新目标供换源使用，落点不准时不循环跳转 | ExoPlayerEngineSeekTest |
+| Exo 暂停续播、播完回拖、停止后回调 | 暂停时应用起点，回拖可重播，停止或失败后忽略迟到的通知 | ExoPlayerEngineSeekTest |
+| 代理分片返回 HLS、DASH 或 HTML 错误页 | 按响应内容识别播放清单，原样回放探测字节，拒绝多行 HTML 文档声明 | MediaPrefixTest |
+| 请求头含空格、大小写差异或空值 | 保留有效来源凭据，拖动时只发送当前请求的字节范围 | MyOkhttpDataSourceTest |
 | Exo 静音、解除静音和音量突变 | 响度为零时输出静音，恢复后双声道按音量与响度上限处理 | DynamicVolumeAudioProcessorTest |
 | MPV 调节系统音量和播放器音量 | 压缩阈值随两种音量变化，输出音量不超过用户设置 | MpvAudioTest |
 

@@ -15,6 +15,7 @@ final class MediaPrefix implements DataReader {
     private static final Pattern XML_PREFIX = Pattern.compile("(?s)^(?:\\s++|<\\?.*?\\?>|<!--.*?-->)*+");
     private static final Pattern DASH = Pattern.compile("^<(?:[\\w.-]+:)?MPD(?:[\\s/>])");
     private static final Pattern SMOOTH = Pattern.compile("^<SmoothStreamingMedia(?:[\\s/>])");
+    private static final Pattern HTML = Pattern.compile("(?i)^<(?:html|!doctype\\s+html)\\b");
     static final class HtmlResponseException extends IOException {}
 
     private final DataReader upstream;
@@ -40,8 +41,7 @@ final class MediaPrefix implements DataReader {
             if (text.startsWith("#EXTM3U")) return MimeTypes.APPLICATION_M3U8;
             if (DASH.matcher(text).find()) return MimeTypes.APPLICATION_MPD;
             if (SMOOTH.matcher(text).find()) return MimeTypes.APPLICATION_SS;
-            if (text.regionMatches(true, 0, "<html", 0, 5)
-                    || text.regionMatches(true, 0, "<!doctype html", 0, 14)) {
+            if (HTML.matcher(text).find()) {
                 // Not a network failure: retrying would fetch the same page.
                 throw new HtmlResponseException();
             }

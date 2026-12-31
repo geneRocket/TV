@@ -35,6 +35,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     private long requestedStartPosition;
     private EnginePhase phase = EnginePhase.IDLE;
     private boolean pendingStartSeek;
+    private boolean startSeekCorrected;
     private boolean pendingReady;
     private boolean released;
     private boolean retainingFrame;
@@ -92,6 +93,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         this.listener = listener;
         this.phase = EnginePhase.PREPARING;
         this.pendingStartSeek = requestedStartPosition > 0;
+        this.startSeekCorrected = false;
         this.pendingReady = true;
         this.chapters = Collections.emptyList();
         MediaItem item = ExoUtil.getMediaItem(request.getHeaders(), UrlUtil.uri(request.getUrl()), request.getFormat(), request.getDrm(), request.getSubtitles(), decode, request.isForceLive());
@@ -105,7 +107,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     @Override public void pause() {
         requireActive();
         player.pause();
-        if (acceptsCallbacks() && player.getPlaybackState() == Player.STATE_READY && phase != EnginePhase.PAUSED) {
+        if (phase != EnginePhase.PAUSED && readyAtStartPosition()) {
             pendingReady = false;
             phase = EnginePhase.PAUSED;
             emit(null);
@@ -116,6 +118,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         requireActive();
         requestedStartPosition = Math.max(position, 0);
         pendingStartSeek = pendingReady && requestedStartPosition > 0;
+        startSeekCorrected = false;
         // Seeking back after the end replays the item, so listen to the player again.
         if (phase == EnginePhase.ENDED) phase = EnginePhase.BUFFERING;
         player.seekTo(requestedStartPosition);
@@ -201,10 +204,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
                 break;
             case Player.STATE_BUFFERING: phase = EnginePhase.BUFFERING; break;
             case Player.STATE_READY:
-                long expected = sessionId;
-                ensureStartPositionApplied();
-                // A corrective seek may synchronously start buffering or replace the source.
-                if (expected != sessionId || !acceptsCallbacks() || player.getPlaybackState() != Player.STATE_READY) return;
+                if (!readyAtStartPosition()) return;
                 if (pendingReady && player.getPlayWhenReady() && player.getPlaybackSuppressionReason() == Player.PLAYBACK_SUPPRESSION_REASON_NONE) return;
                 pendingReady = false;
                 phase = player.isPlaying() ? EnginePhase.READY : EnginePhase.PAUSED;
@@ -221,8 +221,9 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
 
     @Override
     public void onIsPlayingChanged(boolean isPlaying) {
-        if (!acceptsCallbacks()) return;
-        if (player.getPlaybackState() != Player.STATE_READY || player.isPlaying() != isPlaying) return;
+        if (!acceptsCallbacks() || player.isPlaying() != isPlaying) return;
+        // A synchronous seek can change the play state before we publish it.
+        if (!readyAtStartPosition() || player.isPlaying() != isPlaying) return;
         pendingReady = false;
         phase = isPlaying ? EnginePhase.READY : EnginePhase.PAUSED;
         emit(null);
@@ -230,8 +231,10 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
 
     @Override
     public void onRenderedFirstFrame() {
-        if (acceptsCallbacks()) clearRetention();
-        if (!acceptsCallbacks() || !pendingReady || player.getPlaybackState() != Player.STATE_READY) return;
+        if (!acceptsCallbacks()) return;
+        clearRetention();
+        if (!pendingReady) return;
+        if (!readyAtStartPosition() || !pendingReady) return;
         pendingReady = false;
         phase = player.isPlaying() ? EnginePhase.READY : EnginePhase.PAUSED;
         emit(null);
@@ -282,12 +285,19 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
                 : EngineEvent.error(sessionId, error, snapshot.getPosition(), snapshot.getDuration()));
     }
 
-    private void ensureStartPositionApplied() {
-        if (!pendingStartSeek) return;
-        pendingStartSeek = false;
-        if (Math.abs(player.getCurrentPosition() - requestedStartPosition) > 2000) {
+    // READY, playing and first-frame callbacks can arrive in different orders.
+    private boolean readyAtStartPosition() {
+        if (!acceptsCallbacks() || player.getPlaybackState() != Player.STATE_READY) return false;
+        if (!pendingStartSeek) return true;
+        if (!startSeekCorrected && Math.abs(player.getCurrentPosition() - requestedStartPosition) > 2000) {
+            long expected = sessionId;
+            startSeekCorrected = true;
             player.seekTo(requestedStartPosition);
+            // Keep the requested position available for recovery while the seek buffers.
+            if (expected != sessionId || !acceptsCallbacks() || player.getPlaybackState() != Player.STATE_READY) return false;
         }
+        pendingStartSeek = false;
+        return true;
     }
 
     private void requireActive() {

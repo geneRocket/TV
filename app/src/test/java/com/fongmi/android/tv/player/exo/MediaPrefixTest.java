@@ -67,4 +67,19 @@ public class MediaPrefixTest {
                     MimeTypes.APPLICATION_M3U8, 1));
         }
     }
+
+    @Test public void fragmentedProxyPlaylistWithBlankLinesBeatsBinaryHeader() throws IOException {
+        verify(MimeTypes.APPLICATION_M3U8, "\r\n  #EXTM3U\n#EXTINF:5,\nsegment.ts".getBytes(StandardCharsets.UTF_8),
+                "application/octet-stream", 1);
+    }
+
+    @Test public void namespacedDashOverridesHlsHeader() throws IOException {
+        verify(MimeTypes.APPLICATION_MPD, "<!--relay--><dash:MPD xmlns:dash='urn:mpeg:dash'/>"
+                .getBytes(StandardCharsets.UTF_8), MimeTypes.APPLICATION_M3U8, 2);
+    }
+
+    @Test public void htmlWithMultilineDoctypeIsRejectedEarly() {
+        assertThrows(MediaPrefix.HtmlResponseException.class, () -> verify("",
+                "<!DOCTYPE\r\n html><html>Login</html>".getBytes(StandardCharsets.UTF_8), "video/mp4", 1));
+    }
 }

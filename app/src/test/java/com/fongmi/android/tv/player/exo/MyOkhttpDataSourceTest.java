@@ -62,4 +62,25 @@ public class MyOkhttpDataSourceTest {
         assertEquals("https://site.test", request.header("Origin"));
         assertNull(request.header("Bad Name"));
     }
+
+    @Test public void paddedHeadersCannotOverrideSeekRangeOrDuplicateCredentials() {
+        okhttp3.Request.Builder builder = new okhttp3.Request.Builder().url("https://cdn.test/movie");
+        MyOkhttpDataSource.applyHeaders(builder, java.util.Map.of(" Cookie ", "old", " Range ", "bytes=0-"),
+                java.util.Map.of("Cookie", "site"), java.util.Map.of("cookie ", "current", " Accept-Encoding ", "gzip"),
+                "player", "bytes=500-", false);
+        okhttp3.Request result = builder.build();
+        assertEquals(java.util.List.of("bytes=500-"), result.headers("Range"));
+        assertEquals(java.util.List.of("current"), result.headers("Cookie"));
+        assertEquals(java.util.List.of("identity"), result.headers("Accept-Encoding"));
+    }
+
+    @Test public void missingHeaderValuesPreserveFallbacks() {
+        okhttp3.Request.Builder builder = new okhttp3.Request.Builder().url("https://cdn.test/movie");
+        java.util.Map<String, String> partial = new java.util.HashMap<>();
+        partial.put(null, "ignored");
+        partial.put("Referer", null);
+        MyOkhttpDataSource.applyHeaders(builder, java.util.Map.of("Referer", "https://site.test"),
+                partial, java.util.Map.of(), "player", null, true);
+        assertEquals("https://site.test", builder.build().header("Referer"));
+    }
 }

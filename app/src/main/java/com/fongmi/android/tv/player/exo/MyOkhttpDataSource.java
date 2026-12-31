@@ -499,9 +499,9 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         // Header names are case insensitive. Media3 owns byte offsets and a configured
         // User-Agent is a fallback for sources that did not supply their own.
         Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        headers.putAll(defaults);
-        headers.putAll(properties);
-        headers.putAll(request);
+        mergeHeaders(headers, defaults);
+        mergeHeaders(headers, properties);
+        mergeHeaders(headers, request);
         // A source's probe range must not turn a full playlist request into a 206.
         headers.remove(HttpHeaders.RANGE);
         if (range != null) headers.put(HttpHeaders.RANGE, range);
@@ -512,6 +512,13 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         builder.headers(toHeaders(headers));
     }
 
+    // Normalize before applying precedence and replacing transport headers.
+    private static void mergeHeaders(Map<String, String> dest, Map<String, String> source) {
+        source.forEach((name, value) -> {
+            if (name != null && value != null) dest.put(name.trim(), value);
+        });
+    }
+
     /**
      * Source headers often carry Chinese referers or a trailing line break. The native engines send
      * them as they are, while OkHttp's checked setters throw and fail playback.
@@ -519,10 +526,8 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
     private static Headers toHeaders(Map<String, String> headers) {
         Headers.Builder result = new Headers.Builder();
         headers.forEach((name, value) -> {
-            if (name == null || value == null) return;
-            String key = name.trim();
-            if (!key.matches("[!-~]+")) return;
-            result.addUnsafeNonAscii(key, value.replaceAll("[\\x00-\\x08\\x0A-\\x1F\\x7F]", "").trim());
+            if (!name.matches("[!-~]+")) return;
+            result.addUnsafeNonAscii(name, value.replaceAll("[\\x00-\\x08\\x0A-\\x1F\\x7F]", "").trim());
         });
         return result.build();
     }

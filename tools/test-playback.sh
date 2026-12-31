@@ -23,6 +23,11 @@ case "$profile" in
       ChapterDetectorTest.protectsNamedPostCreditsScenesBeforePreview
       LiveParserTest.readsUrlTvgFallbackAndTrimsStreamUrl
       LiveContinuityTest.alternatingStatesWithFrozenFramesAdvanceToDistinctLine
+      ExoPlayerEngineSeekTest.firstFrameBeforeReadyCorrectsResumeAndTracksProgress
+      ExoPlayerEngineSeekTest.correctiveSeekFailureKeepsTargetForFallback
+      MyOkhttpDataSourceTest.paddedHeadersCannotOverrideSeekRangeOrDuplicateCredentials
+      MediaPrefixTest.fragmentedProxyPlaylistWithBlankLinesBeatsBinaryHeader
+      MediaPrefixTest.htmlWithMultilineDoctypeIsRejectedEarly
       DanmakuControllerTest.hiddenSeekDuringBufferingResumesAtTheNewSpeedWithoutRestarting
       DanmakuLoadGateTest.switchAndRetryWithSharedProxyRejectsOldSuccessAndFailure
       SettingReadFallbackTest.volumeAndLoudnessChangesStayIndependentAndNotifyActivePlayer
@@ -50,6 +55,7 @@ case "$profile" in
 esac
 
 if [[ "$profile" != smoke ]]; then
+  tests+=('com.fongmi.android.tv.player.exo.*' ExoPlayerEngineSeekTest)
   tests+=('*Danmaku*Test' 'Danmu*Test' '*Volume*Test' MpvAudioTest SettingReadFallbackTest)
 fi
 
