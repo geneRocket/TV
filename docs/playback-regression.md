@@ -1,17 +1,32 @@
 # 播放场景回归
 
-在仓库根目录使用 Bash 运行。三个档位都检查电视端和手机端的 Java ARM64 Debug 变体。省略档位默认执行冒烟测试。脚本会把档位后的参数传给 Gradle。
+在仓库根目录使用 Bash 运行。七个档位都检查电视端和手机端的 Java ARM64 Debug 变体。省略档位默认执行冒烟测试。脚本会把档位后的参数传给 Gradle。
 
 | 命令 | 适用时机 | 范围 |
 | --- | --- | --- |
 | `bash tools/test-playback.sh smoke` | 提交前快速检查 | 30 条关键路径，包含配置、历史、搜索、聚合、点播恢复、Exo 续播、请求头、引擎重建与进度存储、片头片尾与彩蛋、直播、弹幕、音量和响度 |
 | `bash tools/test-playback.sh daily` | 日常开发 | 执行相关测试类，增加 Exo 历史写入与重读、格式识别和回调顺序、章节识别、选集、循环播放、缓存开关、配置刷新、选台、历史读写、失败和取消，以及弹幕解析、音量设置和响度限制 |
 | `bash tools/test-playback.sh core` | 修改共享逻辑后 | 扩展到 Exo、章节、选集、配置、历史、搜索、播放、解析、恢复、弹幕和音频相关测试类和整个 core 模块 |
+| `bash tools/test-playback.sh integration` | 跨模块变更 | 接口、搜索、聚合、播放会话、切换引擎、换源、历史写入与重读 |
+| `bash tools/test-playback.sh failure` | 排查异常和重试 | 写入失败、网络中断、分片错误、卡顿、过期回调和恢复策略 |
+| `bash tools/test-playback.sh stress` | 高频操作和长时间采样 | 各 1,000 次切集、换源和引擎创建释放，模拟 24 小时进度采样 |
+| `bash tools/test-playback.sh random` | 排查操作顺序问题 | 4 组固定种子，每组 500 步，组合拖动、切集、换源、暂停、缓冲、失败、前后台与退出重进 |
 
 ## 关键验收场景
 
 | 场景 | 预期 | 测试类 |
 | --- | --- | --- |
+| 写入被拒绝、数据库异常、失败时收到新进度 | 清理未写入的缓存，下次保存可继续，新进度不被旧任务清掉 | HistoryWriteFailureTest |
+| 写入乱序、排队后删除 | 旧进度不覆盖回拖值，删除后不恢复旧记录 | HistoryWriteFailureTest |
+| 快速切集、连续换源后回到原站 | 只接受最新请求，忽略迟到的成功、失败和结束事件 | PlaybackStressTest、PlaybackContinuityTest |
+| 画面冻结但音频时钟前进 | 可读取视频帧数时识别冻结，后台或纯音频沿用播放时钟 | VodFailoverTest |
+| 自动换源期间拖动、切集、退出 | 保留用户最新意图，失效的请求不再驱动播放 | VodFailoverTest |
+| 多次断网与恢复 | 同一轮只保留一个检查任务，恢复后重试一次 | VodRecoveryFlowTest |
+| HLS 分片返回 403、404 或超时 | 根据 Media3 错误类型限制重试和播放器切换 | PlaybackRecoveryTest |
+| 服务器忽略 Range、短读或提前结束 | 200 时丢弃指定前缀，206 不重复跳过，越界报错 | MyOkhttpDataSourceTest |
+| Exo → MPV → IJK → Exo | 播放和暂停两种状态下保留进度、倍速和播放意图 | ExoPlaybackHistoryTest |
+| 播放中开关无痕、修改标记、重载字幕、切换音轨 | 下次采样应用新设置，重载或选轨不丢失位置 | ExoPlaybackHistoryTest |
+| 暂停十分钟、刷新列表、重解析过期地址 | 暂停不触发卡顿，刷新不重播，重新解析后使用新地址和原进度 | PlaybackContinuityTest |
 | 单接口同时提供点播和直播 | 两种加载器都能读取有效数据 | SubscriptionScenarioTest |
 | 首页接口离线、另一路使用缓存、第三路在线 | 去重后保留有效来源顺序，同名站点按接口区分，点播和直播各自使用所属 JAR | SubscriptionScenarioTest |
 | 跨接口同集续播、保存再重读 | 使用新线路地址和最新进度，单独查询原接口仍能读到原记录 | ScopedPersistenceTest |
@@ -46,6 +61,12 @@
 | Exo 静音、解除静音和音量突变 | 响度为零时输出静音，恢复后双声道按音量与响度上限处理 | DynamicVolumeAudioProcessorTest |
 | MPV 调节系统音量和播放器音量 | 压缩阈值随两种音量变化，输出音量不超过用户设置 | MpvAudioTest |
 
+## 复现与验证范围
+
+压力测试使用虚拟时钟，每秒采样一次，24 小时共 86,400 次，检查写入节流、队列长度、定时器和监听器释放。随机测试的种子固定为 7、1949、20261231 和 0x5eed。按照失败信息中的种子、步骤和动作检查对应操作，重跑 random 档可复现相同序列。
+
+三播放器交接使用 Exo 适配层、MPV 属性模型和 IJK 准备回调。切换音轨检查会话传递，分片失败检查 Media3 异常到恢复动作的映射。设备验收时还需播放多音轨视频并切换语言，确认声音和画面连续，使用可控 HLS 服务中断中间分片，再恢复网络检查续播。长时间运行时还需观察设备内存、解码器和音频输出资源释放。
+
 单独运行 Exo 与历史联动测试可使用以下命令。
 
 ```bash
@@ -57,4 +78,4 @@ bash gradlew :app:testLeanbackJavaArm64_v8aDebugUnitTest --tests ExoPlaybackHist
 
 测试使用模拟接口、内存存储、播放器事件和可控时钟。设备端还需验收真实解码、弱网、画面切换、弹幕渲染同步、扬声器响度和遥控器交互，已有工具见 [Android UI 冒烟测试](../tools/android-ui-smoke/README.md)。
 
-Gradle 会在 `app/build/reports/tests/` 及 `core/build/reports/tests/` 写入对应任务的报告。后续运行相同任务会覆盖上次报告。三档测试存在重叠，统计用例时应分开计数。
+Gradle 会在 `app/build/reports/tests/` 及 `core/build/reports/tests/` 写入对应任务的报告。后续运行相同任务会覆盖上次报告。各档测试存在重叠，统计用例时应分开计数。

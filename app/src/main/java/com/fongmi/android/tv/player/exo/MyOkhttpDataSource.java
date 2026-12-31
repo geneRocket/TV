@@ -381,7 +381,7 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         // If we requested a range starting from a non-zero position and received a 200 rather than a
         // 206, then the server does not support partial requests. We'll need to manually skip to the
         // requested position.
-        long bytesToSkip = responseCode == 200 && dataSpec.position != 0 ? dataSpec.position : 0;
+        long bytesToSkip = skipOffset(responseCode, dataSpec.position);
 
         // Determine the length of the data to be read, after skipping.
         if (dataSpec.length != C.LENGTH_UNSET) {
@@ -609,6 +609,23 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         }
     }
 
+    static long skipOffset(int responseCode, long position) {
+        return responseCode == 200 ? position : 0;
+    }
+
+    static void discardPrefix(InputStream stream, long remaining, java.util.function.IntConsumer transferred)
+            throws IOException {
+        byte[] buffer = new byte[4096];
+        while (remaining > 0) {
+            int count = stream.read(buffer, 0, (int) min(remaining, buffer.length));
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+            if (count < 0) throw new java.io.EOFException();
+            if (count == 0) throw new IOException("No progress skipping media prefix");
+            remaining -= count;
+            transferred.accept(count);
+        }
+    }
+
     /**
      * Attempts to skip the specified number of bytes in full.
      *
@@ -622,33 +639,16 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         if (bytesToSkip == 0) {
             return;
         }
-        byte[] skipBuffer = new byte[4096];
         try {
-            while (bytesToSkip > 0) {
-                int readLength = (int) min(bytesToSkip, skipBuffer.length);
-                int read = castNonNull(responseByteStream).read(skipBuffer, 0, readLength);
-                if (Thread.currentThread().isInterrupted()) {
-                    throw new InterruptedIOException();
-                }
-                if (read == -1) {
-                    throw new HttpDataSourceException(
-                            dataSpec,
-                            PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
-                            HttpDataSourceException.TYPE_OPEN);
-                }
-                bytesToSkip -= read;
-                bytesTransferred(read);
-            }
-            return;
-        } catch (IOException e) {
-            if (e instanceof HttpDataSourceException) {
-                throw (HttpDataSourceException) e;
-            } else {
-                throw new HttpDataSourceException(
-                        dataSpec,
-                        PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
-                        HttpDataSourceException.TYPE_OPEN);
-            }
+            discardPrefix(castNonNull(responseByteStream), bytesToSkip, this::bytesTransferred);
+        } catch (java.io.EOFException end) {
+            throw new HttpDataSourceException(dataSpec, PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+                    HttpDataSourceException.TYPE_OPEN);
+        } catch (HttpDataSourceException failure) {
+            throw failure;
+        } catch (IOException failure) {
+            throw new HttpDataSourceException(failure, dataSpec, PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                    HttpDataSourceException.TYPE_OPEN);
         }
     }
 

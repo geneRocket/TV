@@ -134,4 +134,32 @@ public class PlaybackRecoveryTest {
         assertEquals(PlaybackRecovery.Action.TOGGLE_DECODE, recovery.next(error, true, PlayerType.EXO, true, true));
         assertEquals(PlaybackRecovery.Action.SWITCH_PLAYER, recovery.next(error, true, PlayerType.EXO, true, true));
     }
+
+    @Test public void missingOrExpiredHlsSegmentRetriesOnceThenAdvances() {
+        for (int status : new int[]{403, 404}) {
+            androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException failure =
+                    new androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException(
+                            status, "segment", null, java.util.Collections.emptyMap(), null, new byte[0]);
+            ErrorEvent error = PlaybackController.exoSourceError("https://cdn.test/index.m3u8", failure.reason);
+            PlaybackRecovery recovery = new PlaybackRecovery();
+            assertEquals(PlaybackRecovery.Action.RELOAD_EXO, recovery.next(error, true, PlayerType.EXO, true));
+            assertEquals(PlaybackRecovery.Action.ADVANCE, recovery.next(error, true, PlayerType.EXO, true));
+        }
+    }
+
+    @Test public void segmentTimeoutAllowsPlayerFallbackAfterReload() {
+        ErrorEvent error = PlaybackController.exoSourceError("https://cdn.test/index.m3u8",
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT);
+        PlaybackRecovery recovery = new PlaybackRecovery();
+        assertEquals(PlaybackRecovery.Action.RELOAD_EXO, recovery.next(error, true, PlayerType.EXO, true));
+        assertEquals(PlaybackRecovery.Action.SWITCH_PLAYER, recovery.next(error, true, PlayerType.EXO, true));
+    }
+
+    @Test public void audioTrackInitializationFailureCannotLoopBetweenDecoders() {
+        ErrorEvent error = PlaybackController.exoSourceError("https://cdn.test/play",
+                PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED);
+        PlaybackRecovery recovery = new PlaybackRecovery();
+        assertEquals(PlaybackRecovery.Action.TOGGLE_DECODE, recovery.next(error, true, PlayerType.EXO, true));
+        assertEquals(PlaybackRecovery.Action.ADVANCE, recovery.next(error, true, PlayerType.EXO, true, false));
+    }
 }

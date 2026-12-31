@@ -46,6 +46,7 @@ case "$profile" in
       ScopedPersistenceTest HistoryPosterTest VodHistoryProductTest SiteSearchSessionTest
       SearchSorterTest VodPlaybackProductTest VodSmartPlaybackTest VodFailoverTest
       VodMarkerScenarioTest VodPlaybackFlowTest ChapterDetectorTest PlaybackMarkersTest EpisodeNavigatorTest
+      PlaybackContinuityTest HistoryWriteFailureTest PlaybackRecoveryTest
       LiveParserTest LiveChannelNavigatorTest LiveRecoveryTest LiveContinuityTest LiveStallMonitorTest
     )
     ;;
@@ -56,10 +57,27 @@ case "$profile" in
       ChapterDetectorTest EpisodeNavigatorTest EpisodeMatcherTest SourceHealthRegistryTest SpiderRepositoryTest
     )
     ;;
-  *) echo "Usage: $0 [smoke|daily|core] [Gradle options...]" >&2; exit 2 ;;
+  integration)
+    tests=(
+      SubscriptionScenarioTest ScopedPersistenceTest ExoPlaybackHistoryTest PlaybackContinuityTest
+      VodFailoverTest VodMarkerScenarioTest VodPlaybackFlowTest VodPlaybackProductTest
+      PlaybackSourcePipelineTest PlaybackTracksTest IjkInitialSeekTest MpvPropertiesTest
+      SiteSearchSessionTest LiveContinuityTest DanmakuControllerTest
+    )
+    ;;
+  failure)
+    tests=(
+      HistoryWriteFailureTest ExoPlaybackHistoryTest ExoPlayerEngineSeekTest PlaybackRecoveryTest
+      PlaybackContinuityTest VodFailoverTest VodRecoveryFlowTest LiveStallMonitorTest LiveContinuityTest
+      MyOkhttpDataSourceTest MediaPrefixTest PlaybackSourcePipelineTest MpvHttpBridgeTest
+    )
+    ;;
+  stress) tests=(PlaybackStressTest) ;;
+  random) tests=(PlaybackRandomTest) ;;
+  *) echo "Usage: $0 [smoke|daily|core|integration|failure|stress|random] [Gradle options...]" >&2; exit 2 ;;
 esac
 
-if [[ "$profile" != smoke ]]; then
+if [[ "$profile" == daily || "$profile" == core ]]; then
   tests+=('com.fongmi.android.tv.player.exo.*' ExoPlayerEngineSeekTest ExoPlaybackHistoryTest)
   tests+=('*Danmaku*Test' 'Danmu*Test' '*Volume*Test' MpvAudioTest SettingReadFallbackTest)
 fi

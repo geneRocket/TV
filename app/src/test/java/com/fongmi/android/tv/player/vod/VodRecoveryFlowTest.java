@@ -235,6 +235,26 @@ public class VodRecoveryFlowTest {
         assertFalse(f.calls.contains("retry"));
     }
 
+    @Test public void repeatedDisconnectsUseOneNetworkCheckAndOneRetryPerRecovery() {
+        Fixture f = new Fixture();
+        boolean[] offline = {true};
+        f.recovery.networkStatus(() -> offline[0]);
+        for (int round = 1; round <= 3; round++) {
+            offline[0] = true;
+            f.recovery.recover(ErrorEvent.timeout());
+            for (int check = 0; check < 3; check++) {
+                assertEquals(1, f.tasks.size());
+                Runnable task = f.tasks.keySet().iterator().next();
+                f.tasks.clear();
+                if (check == 2) offline[0] = false;
+                task.run();
+            }
+            assertEquals(round, java.util.Collections.frequency(f.calls, "retry"));
+            assertTrue(f.tasks.isEmpty());
+            f.recovery.onPhase(VodPlaybackPhase.READY, false);
+        }
+    }
+
     private static class Fixture {
         final List<String> standby = new ArrayList<>();
         final TestVodFlow core = new TestVodFlow();

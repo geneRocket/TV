@@ -168,7 +168,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         long position = resumeGuard.pending() ? sessionSnapshotPosition() : -1;
         if (position < 0) return snapshot;
         return new VodPlaybackCheckpoint(snapshot.getEpisode(), position, snapshot.getDuration(),
-                snapshot.getSpeed(), snapshot.wantsPlayback());
+                snapshot.getSpeed(), snapshot.wantsPlayback(), snapshot.getRenderedFrames());
     }
 
     synchronized boolean awaitingResume() { return resumeGuard.pending(); }
@@ -381,7 +381,8 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         }
         long duration = snapshot.getDuration() > 0 ? snapshot.getDuration() : state.getDuration();
         return new VodPlaybackCheckpoint(state.getEpisode(), position, duration,
-                preserveControls ? resumeSpeed : snapshot.getSpeed(), playWhenReady);
+                preserveControls ? resumeSpeed : snapshot.getSpeed(), playWhenReady,
+                snapshot.getVideoWidth() > 0 && snapshot.getVideoHeight() > 0 ? snapshot.getRenderedFrames() : -1);
     }
 
     /** Business suspension precedes native teardown, so lifecycle ordering cannot discard the handoff. */

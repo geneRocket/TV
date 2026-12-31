@@ -478,6 +478,7 @@ public class VodPlaybackFlowTest {
         Engine engine = new Engine();
         DefaultPlayerSession delegate = new DefaultPlayerSession(engine.proxy);
         final SwitchablePlayerSession session = new SwitchablePlayerSession(delegate);
+        String resolvedUrl = "https://example.com/video.mp4";
         PlaybackResolver.Callback callback;
         long requestId;
         boolean current = true, replace, reentrant, empty;
@@ -489,7 +490,7 @@ public class VodPlaybackFlowTest {
                 @Override public long getRequestId() { return request.getRequestId(); }
                 @Override public void cancel() {}
             };
-        }, (episode, result, position) -> new PlaybackItem(episode.getIdentity(), "https://example.com/video.mp4",
+        }, (episode, result, position) -> new PlaybackItem(episode.getIdentity(), resolvedUrl,
                 Collections.emptyMap(), null, null, Collections.emptyList(), position, false), session);
         final VodPlaybackFlow flow;
 

@@ -3,6 +3,10 @@ package com.fongmi.android.tv.player.vod;
 import com.fongmi.android.tv.bean.Episode;
 import com.fongmi.android.tv.bean.Flag;
 import com.fongmi.android.tv.bean.History;
+import com.fongmi.android.tv.bean.Sub;
+import com.fongmi.android.tv.bean.Track;
+import com.fongmi.android.tv.player.PlayerType;
+import com.fongmi.android.tv.player.engine.NativeHandoffPlayer;
 import com.fongmi.android.tv.player.PlaybackInput;
 import com.fongmi.android.tv.player.engine.ExoTestPlayer;
 import com.fongmi.android.tv.player.session.DefaultPlayerSession;
@@ -55,7 +59,7 @@ public class ExoPlaybackHistoryTest {
                     else repo.save(snapshot);
                 }
             }, () -> now);
-            progress = new VodHistorySession(coordinator, flow, controller, () -> history, exo.engine::getChapters);
+            progress = new VodHistorySession(coordinator, flow, controller, () -> history, () -> exo.engine.getChapters());
             flow.observe(state -> {
                 VodEpisode item = state.getEpisode();
                 if (item != null && state.getPhase() == VodPlaybackPhase.READY) {
@@ -75,6 +79,15 @@ public class ExoPlaybackHistoryTest {
         void tick(long position) {
             exo.position = position;
             progress.tick(now += 4000);
+        }
+
+        NativeHandoffPlayer nativePlayer;
+        @Override public void selectPlayer(int type) {
+            if (type == PlayerType.EXO) nextPlayer();
+            else {
+                nativePlayer = new NativeHandoffPlayer(type);
+                session.replace(new DefaultPlayerSession(nativePlayer));
+            }
         }
 
         @Override public void nextPlayer() {
@@ -306,5 +319,99 @@ public class ExoPlaybackHistoryTest {
         History resumed = stored();
         assertEquals(41000, resumed.getPosition());
         assertEquals(108000, resumed.getDuration());
+    }
+
+    @Test public void pausedAndPlayingRoundTripAcrossExoMpvIjkPreservesControls() {
+        for (boolean paused : new boolean[]{false, true}) {
+            Page page = watched();
+            page.session.setSpeed(page.speed());
+            if (paused) page.flow.dispatch(PlaybackInput.action(PlaybackInput.Type.PAUSE));
+            for (int type : new int[]{PlayerType.MPV, PlayerType.IJK, PlayerType.EXO}) {
+                page.flow.dispatch(PlaybackInput.player(type));
+                page.resolve();
+                if (type == PlayerType.EXO) page.exo.ready(page.exo.start);
+                assertEquals(42000, page.session.snapshot().getPosition());
+                assertEquals(page.speed(), page.session.snapshot().getSpeed(), 0);
+                assertEquals(!paused, page.coordinator.wantsPlayback());
+                assertEquals(paused ? VodPlaybackPhase.PAUSED : VodPlaybackPhase.READY, page.flow.state().getPhase());
+            }
+            page.progress.save();
+            assertEquals(42000, stored().getPosition());
+            page.flow.close();
+        }
+    }
+
+    @Test public void subtitleReloadAndAudioTrackSelectionKeepProgress() {
+        Page page = watched();
+        page.flow.dispatch(PlaybackInput.subtitle(new Sub()));
+        page.resolve();
+        assertEquals(42000, page.exo.start);
+        page.exo.ready(42000);
+        page.flow.dispatch(PlaybackInput.player(PlayerType.IJK));
+        page.resolve();
+        Track track = new Track(androidx.media3.common.C.TRACK_TYPE_AUDIO, "国语");
+        page.session.setTrack(track);
+        assertSame(track, page.nativePlayer.selected);
+        assertEquals(42000, page.session.snapshot().getPosition());
+        assertEquals(VodPlaybackPhase.READY, page.flow.state().getPhase());
+    }
+
+    @Test public void togglingIncognitoMidPlaybackResumesWritingOnlyAfterOptIn() {
+        Page page = watched();
+        enabled = false;
+        page.tick(54000);
+        page.progress.save();
+        assertEquals(42000, stored().getPosition());
+        enabled = true;
+        page.tick(63000);
+        assertEquals(63000, stored().getPosition());
+    }
+
+    @Test public void editedMarkersApplyOnNextTick() {
+        Page page = new Page();
+        page.exo.ready(1000);
+        page.history.setOpening(15000);
+        page.tick(2000);
+        assertEquals(15000, page.exo.position);
+        page.history.setEnding(12000);
+        page.tick(89000);
+        assertEquals(100000, stored().getPosition());
+    }
+
+    @Test public void highSpeedSurvivesRebufferPauseAndRouteChange() {
+        Page page = watched();
+        page.session.setSpeed(3f);
+        page.exo.buffering();
+        page.exo.ready(46000);
+        page.flow.dispatch(PlaybackInput.action(PlaybackInput.Type.PAUSE));
+        page.switchRoute();
+        page.exo.ready(page.exo.start);
+        assertEquals(46000, page.exo.start);
+        assertEquals(3f, page.exo.speed, 0);
+        assertEquals(VodPlaybackPhase.PAUSED, page.flow.state().getPhase());
+    }
+
+    @Test public void unknownDurationBecomesKnownWithoutRestarting() {
+        Page page = new Page();
+        page.exo.duration = -1;
+        page.exo.ready(0);
+        page.tick(16000);
+        assertEquals(16000, stored().getPosition());
+        page.exo.duration = 160000;
+        page.tick(22000);
+        History row = stored();
+        assertEquals(22000, row.getPosition());
+        assertEquals(160000, row.getDuration());
+    }
+
+    @Test public void leavingBeforeWriterDrainsPersistsLastCheckpoint() {
+        Page page = watched();
+        page.seek(74000);
+        page.progress.save();
+        assertFalse(writes.isEmpty());
+        page.flow.close();
+        page.exo.firstFrame(0);
+        assertEquals(74000, stored().getPosition());
+        assertEquals(74000, new Page().exo.start);
     }
 }

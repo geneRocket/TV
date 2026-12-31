@@ -83,4 +83,32 @@ public class MyOkhttpDataSourceTest {
                 partial, java.util.Map.of(), "player", null, true);
         assertEquals("https://site.test", builder.build().header("Referer"));
     }
+
+    @Test public void ignoredRangeSkipsExactlyOnceEvenAcrossShortReads() throws Exception {
+        byte[] media = new byte[10000];
+        new java.util.Random(7).nextBytes(media);
+        for (int code : new int[]{200, 206}) {
+            int start = code == 206 ? 6201 : 0;
+            java.io.InputStream stream = new java.io.ByteArrayInputStream(media, start, media.length - start) {
+                @Override public int read(byte[] b, int off, int len) { return super.read(b, off, Math.min(47, len)); }
+            };
+            java.util.concurrent.atomic.AtomicInteger count = new java.util.concurrent.atomic.AtomicInteger();
+            MyOkhttpDataSource.discardPrefix(stream, MyOkhttpDataSource.skipOffset(code, 6201), count::addAndGet);
+            assertEquals(6201 - start, count.get());
+            org.junit.Assert.assertArrayEquals(java.util.Arrays.copyOfRange(media, 6201, media.length), stream.readAllBytes());
+        }
+    }
+
+    @Test public void ignoredRangeBeyondEndFailsInsteadOfPlayingFromZero() {
+        org.junit.Assert.assertThrows(java.io.EOFException.class, () -> MyOkhttpDataSource.discardPrefix(
+                new java.io.ByteArrayInputStream(new byte[17]), 18, ignored -> {}));
+    }
+
+    @Test public void ignoredRangeCannotSpinOnZeroByteReads() {
+        java.io.InputStream stalled = new java.io.ByteArrayInputStream(new byte[1]) {
+            @Override public int read(byte[] buffer, int offset, int length) { return 0; }
+        };
+        org.junit.Assert.assertThrows(java.io.IOException.class, () ->
+                MyOkhttpDataSource.discardPrefix(stalled, 1, ignored -> org.junit.Assert.fail()));
+    }
 }

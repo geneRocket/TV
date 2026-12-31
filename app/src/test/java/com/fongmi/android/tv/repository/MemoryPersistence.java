@@ -13,6 +13,7 @@ public final class MemoryPersistence {
     public final List<Integer> historyQueries = new ArrayList<>();
     private String key(int cid, String key) { return cid + ":" + key; }
     public int titleReads, fullReads;
+    Runnable beforeHistoryInsert = () -> {};
     Runnable duringHistoryReplace = () -> {};
     public final HistoryDao history = new HistoryDao() {
         @Override public void replaceHistory(int cid, List<History> rows) {
@@ -63,6 +64,7 @@ public final class MemoryPersistence {
         @Override public void delete(List<Integer> cids) { historyRows.values().removeIf(row -> cids.contains(row.getCid())); }
         @Override public void delete() { historyRows.clear(); }
         @Override public Long insert(History row) {
+            beforeHistoryInsert.run();
             String key = key(row.getCid(),row.getKey()); if (historyRows.containsKey(key)) return -1L;
             historyRows.put(key,row.copy()); return 1L;
         }

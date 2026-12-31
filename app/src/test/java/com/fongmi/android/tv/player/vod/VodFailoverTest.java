@@ -5,6 +5,8 @@ import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.event.ErrorEvent;
 import com.fongmi.android.tv.model.SiteSearchSession;
+import com.fongmi.android.tv.player.PlaybackInput;
+import com.fongmi.android.tv.player.engine.EngineSnapshot;
 import com.fongmi.android.tv.player.engine.EngineEvent;
 import com.fongmi.android.tv.player.engine.EnginePhase;
 import com.fongmi.android.tv.player.resolver.PlaybackResolver;
@@ -307,6 +309,73 @@ public class VodFailoverTest {
         };
         result.setList(Arrays.asList(items));
         return result;
+    }
+
+    private Chain switchingAfterStall() {
+        Chain chain = new Chain();
+        chain.player.start();
+        chain.tick(0, 5);
+        Vod backup = film("backup");
+        chain.search.accept(result("film", backup));
+        chain.completion.run();
+        chain.tick(6, 10);
+        assertSame(backup, chain.opened);
+        return chain;
+    }
+
+    @Test public void seekOverridesAutomaticHandoffPosition() {
+        Chain chain = switchingAfterStall();
+        chain.player.flow.dispatch(PlaybackInput.seek(64000));
+        chain.player.resolve();
+        assertEquals(64000, chain.player.engine.request.getStartPosition());
+    }
+
+    @Test public void episodeSelectionSupersedesAutomaticHandoff() {
+        Chain chain = switchingAfterStall();
+        PlaybackResolver.Callback stale = chain.player.callback;
+        long id = chain.player.requestId;
+        chain.player.coordinator.setEpisodes(Collections.singletonList(new VodEpisode("ep2","site","line","two","url2")));
+        chain.player.flow.playEpisode(0, StartPolicy.FRESH);
+        stale.onResolved(new ResolveResult(id, Result.empty()));
+        chain.player.resolve();
+        assertEquals("ep2", chain.player.flow.state().getEpisode().getIdentity());
+        assertEquals(0, chain.player.engine.request.getStartPosition());
+    }
+
+    @Test public void leavingDuringAutomaticHandoffIgnoresLateErrors() {
+        Chain chain = switchingAfterStall();
+        chain.player.flow.close();
+        chain.failResolution(new IllegalStateException("late"));
+        assertEquals(0, chain.errors);
+        assertEquals(VodPlaybackPhase.RELEASED, chain.player.flow.state().getPhase());
+    }
+
+    @Test public void frozenVideoCannotHideBehindAdvancingAudioClock() {
+        Chain chain = new Chain();
+        chain.player.start();
+        for (int second = 0; second <= 17; second++) {
+            long position = 40000 + second * 1000L;
+            chain.player.engine.snapshot = new EngineSnapshot(chain.player.engine.request.getSessionId(),
+                    EnginePhase.READY, position, 100000, position + 5000, true, 1f, 1920, 1080,
+                    Math.min(second, 4) * 24);
+            chain.tick(second, second);
+        }
+        assertEquals(1, chain.searches);
+        assertTrue(chain.advances > 0 || chain.player.flow.recovery().isRecovering());
+    }
+
+    @Test public void backgroundOrAudioOnlyDoesNotRequireVideoFrames() {
+        for (int width : new int[]{0, 1920}) {
+            Chain chain = new Chain();
+            chain.player.start();
+            for (int second = 0; second <= 30; second++) {
+                long position = 40000 + second * 1000L;
+                chain.player.engine.snapshot = new EngineSnapshot(chain.player.engine.request.getSessionId(),
+                        EnginePhase.READY, position, 100000, position, true, 1f, width, 1080, width == 0 ? 0 : -1);
+                chain.tick(second, second);
+            }
+            assertEquals(0, chain.searches);
+        }
     }
 
     private final class Chain extends VodSourceSearchTest.Port implements VodRecoveryFlow.Port {

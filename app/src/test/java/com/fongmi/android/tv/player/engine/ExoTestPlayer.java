@@ -11,6 +11,8 @@ import java.lang.reflect.Proxy;
 /** Drives Media3 callbacks through the production engine without Android rendering. */
 public final class ExoTestPlayer {
     public final ExoPlayerEngine engine;
+    public int listeners, releases;
+    public float speed = 1f;
     public long start = -1;
     public long position;
     public long duration = 100_000;
@@ -22,7 +24,10 @@ public final class ExoTestPlayer {
         ExoPlayer player = (ExoPlayer) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class[]{ExoPlayer.class}, (proxy, method, args) -> {
             switch (method.getName()) {
-                case "addListener": listener = (Player.Listener) args[0]; break;
+                case "addListener": listeners++; listener = (Player.Listener) args[0]; break;
+                case "removeListener": if (listener == args[0]) listeners--; break;
+                case "release": releases++; break;
+                case "setPlaybackSpeed": speed = (float) args[0]; break;
                 case "setMediaItem": start = position = (long) args[1]; break;
                 case "setPlayWhenReady": play = (boolean) args[0]; break;
                 case "seekTo": position = (long) args[0]; break;
@@ -36,7 +41,7 @@ public final class ExoTestPlayer {
                 case "getCurrentPosition": case "getBufferedPosition": return position;
                 case "getDuration": return duration;
                 case "isPlaying": return play && state == Player.STATE_READY;
-                case "getPlaybackParameters": return PlaybackParameters.DEFAULT;
+                case "getPlaybackParameters": return new PlaybackParameters(speed);
                 case "getVideoSize": return VideoSize.UNKNOWN;
             }
             return null;

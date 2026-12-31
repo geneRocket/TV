@@ -397,4 +397,19 @@ public class ScopedPersistenceTest {
         store.clearCache();
         assertEquals(15000, store.find(row.getKey(), 1).getPosition());
     }
+
+    @Test public void sameEpisodeAcrossConfigsCannotMergeDifferentCuts() {
+        HistoryStorage store = storage(new MemoryPersistence(), new ArrayList<>(), new AtomicInteger());
+        History shorter = MemoryPersistence.entry(1, "movie", 5000);
+        History longer = MemoryPersistence.entry(2, "movie", 150000);
+        shorter.setVodRemarks("第1集");
+        longer.setVodRemarks("EP01");
+        shorter.setDuration(100000);
+        longer.setDuration(200000);
+        longer.setCreateTime(200);
+        store.save(longer);
+        store.update(shorter, new PersistenceScope(1, Arrays.asList(1, 2)));
+        assertEquals(5000, store.find(shorter.getKey(), 1).getPosition());
+        assertEquals(150000, store.find(longer.getKey(), 2).getPosition());
+    }
 }

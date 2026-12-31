@@ -51,15 +51,23 @@ public class IjkInitialSeekTest {
         assertEquals(EnginePhase.BUFFERING, fixture.engine.snapshot().getPhase());
     }
 
-    private static final class Fixture {
+    static final class Fixture {
+        void prepared() {
+            view.onPrepared(nativePlayer);
+            if (!seeks.isEmpty()) position = seeks.get(seeks.size() - 1);
+        }
+
         final TestView view;
         final IMediaPlayer nativePlayer;
         final IjkPlayerEngine engine;
         final List<Long> seeks = new ArrayList<>();
         int starts;
         long position;
+        float speed = 1;
 
-        Fixture(boolean playWhenReady) throws Exception {
+        Fixture(boolean playWhenReady) throws Exception { this(playWhenReady, 12500); }
+
+        Fixture(boolean playWhenReady, long start) throws Exception {
             Class<?> allocator = Class.forName("sun.misc.Unsafe");
             Field singleton = allocator.getDeclaredField("theUnsafe");
             singleton.setAccessible(true);
@@ -67,6 +75,8 @@ public class IjkInitialSeekTest {
             nativePlayer = (IMediaPlayer) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IMediaPlayer.class}, (proxy, method, args) -> {
                 if (method.getName().equals("seekTo")) seeks.add(((Number) args[0]).longValue());
                 if (method.getName().equals("start")) starts++;
+                if (method.getName().equals("setSpeed")) speed = (float) args[0];
+                if (method.getName().equals("getSpeed")) return speed;
                 if (method.getName().equals("getCurrentPosition")) return position;
                 if (method.getName().equals("getTrackInfo")) return Collections.emptyList();
                 Class<?> type = method.getReturnType();
@@ -85,9 +95,9 @@ public class IjkInitialSeekTest {
             // The actual View.onPrepared, View.seekTo and engine listener callbacks execute.
             field(view, IjkVideoView.class, "mCurrentState", IjkVideoView.STATE_PREPARING);
             field(view, IjkVideoView.class, "mTargetState", playWhenReady ? IjkVideoView.STATE_PLAYING : IjkVideoView.STATE_PAUSED);
-            field(view, IjkVideoView.class, "mStartPosition", 12_500L);
+            field(view, IjkVideoView.class, "mStartPosition", start);
             field(engine, IjkPlayerEngine.class, "sessionId", 1L);
-            field(engine, IjkPlayerEngine.class, "requestedStartPosition", 12_500L);
+            field(engine, IjkPlayerEngine.class, "requestedStartPosition", start);
             field(engine, IjkPlayerEngine.class, "pendingStartSeek", true);
             field(engine, IjkPlayerEngine.class, "pendingReady", true);
             field(engine, IjkPlayerEngine.class, "playWhenReady", playWhenReady);

@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.repository;
 
 import com.fongmi.android.tv.utils.TextValues;
+import com.fongmi.android.tv.utils.ThreadPools;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -253,7 +254,16 @@ public final class HistoryStorage {
 
     private void scheduleWrite(String key) {
         if (!ACTIVE_WRITES.add(key)) return;
-        WRITE_EXECUTOR.execute(() -> drainWrite(key));
+        try {
+            WRITE_EXECUTOR.execute(() -> drainWrite(key));
+        } catch (java.util.concurrent.RejectedExecutionException rejected) {
+            // Submission runs under QUEUE_LOCK. Do not leave an unscheduled key marked active.
+            ACTIVE_WRITES.remove(key);
+            PendingWrite pending = PENDING_WRITES.remove(key);
+            WRITE_VERSIONS.remove(key);
+            if (pending != null) snapshots.remove(pending.item.getCid(), pending.item.getKey());
+            ThreadPools.log(rejected, "History writer rejected progress update.");
+        }
     }
 
     private void drainWrite(String key) {
@@ -266,10 +276,21 @@ public final class HistoryStorage {
                     }
                     // Never hold the enqueue lock during disk I/O: lifecycle saves
                     // must not wait for a slow database transaction on the UI thread.
-                    History latest = latestBeforeWrite(pending.item);
-                    if (latest != null && HistoryMergePolicy.supersedes(latest, pending.item)) continue;
-                    HistoryMergePolicy.preserveCurrentProgressIfNeeded(pending.item, latest);
-                    dao.get().insertOrUpdate(pending.item);
+                    try {
+                        History latest = latestBeforeWrite(pending.item);
+                        if (latest != null && HistoryMergePolicy.supersedes(latest, pending.item)) continue;
+                        HistoryMergePolicy.preserveCurrentProgressIfNeeded(pending.item, latest);
+                        dao.get().insertOrUpdate(pending.item);
+                    } catch (RuntimeException failure) {
+                        synchronized (QUEUE_LOCK) {
+                            // A newer queued seek owns the cache now, even if this transaction failed.
+                            if (pending.version == WRITE_VERSIONS.getOrDefault(key, 0L)) {
+                                snapshots.remove(pending.item.getCid(), pending.item.getKey());
+                            }
+                        }
+                        ThreadPools.log(failure, "Failed to persist playback history.");
+                        continue;
+                    }
                     titleIndex.saved(pending.item);
                     synchronized (QUEUE_LOCK) {
                         if (pending.version == WRITE_VERSIONS.getOrDefault(key, 0L)) cache(pending.item);

@@ -28,11 +28,12 @@ final class PlaybackWatchdog {
     private final ArrayDeque<Sample> progress = new ArrayDeque<>();
     private final ArrayDeque<Burst> bursts = new ArrayDeque<>();
     private long last = -1, movingSince, stalledSince, position;
+    private long frames = -1;
     private float speed;
     private boolean buffering, warming, fired, stable;
 
     void reset() {
-        last = -1;
+        last = frames = -1;
         progress.clear();
         bursts.clear();
         buffering = warming = fired = stable = false;
@@ -62,7 +63,12 @@ final class PlaybackWatchdog {
 
         long buffered = updateBuffering(now, waiting);
         boolean frequent = bursts.size() >= MIN_BURSTS && buffered >= 15_000;
-        boolean moving = effectiveProgress(now, current);
+        // The audio clock can advance while visible video is frozen. Hidden surfaces
+        // and engines without frame counters report -1 and still use the clock.
+        long rendered = snapshot.getRenderedFrames();
+        boolean frozenVideo = rendered >= 0 && rendered == frames;
+        frames = rendered;
+        boolean moving = effectiveProgress(now, current) && !frozenVideo;
         if (waiting || buffering || now - stalledSince > 2500) {
             movingSince = now;
             stable = false;
