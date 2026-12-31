@@ -18,6 +18,7 @@ import com.fongmi.android.tv.player.DecodeMode;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Function;
 
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.bean.Track;
@@ -29,7 +30,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     private final ExoPlayer player;
     private final PlayerView view;
     private final boolean tunnel;
-    private final int decode;
+    private final Function<EngineRequest, MediaItem> mediaItems;
     private Listener listener;
     private long sessionId;
     private long requestedStartPosition;
@@ -42,22 +43,28 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     private volatile List<MediaChapter> chapters = Collections.emptyList();
 
     public ExoPlayerEngine(PlayerView view, int decode, boolean playWithOthers, boolean tunnel) {
-        this.view = view;
-        this.decode = decode;
-        this.tunnel = tunnel && decode != DecodeMode.SOFTWARE;
-        this.player = new ExoPlayer.Builder(App.get())
+        this(view, decode, playWithOthers, tunnel, new ExoPlayer.Builder(App.get())
                 .setLoadControl(ExoUtil.buildLoadControl())
-                .setTrackSelector(ExoUtil.buildTrackSelector(this.tunnel))
+                .setTrackSelector(ExoUtil.buildTrackSelector(tunnel && decode != DecodeMode.SOFTWARE))
                 .setRenderersFactory(ExoUtil.buildRenderersFactory(decode))
                 .setMediaSourceFactory(ExoUtil.buildMediaSourceFactory())
                 .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
-                .build();
+                .build(), request -> ExoUtil.getMediaItem(request.getHeaders(), UrlUtil.uri(request.getUrl()),
+                        request.getFormat(), request.getDrm(), request.getSubtitles(), decode, request.isForceLive()));
+    }
+
+    ExoPlayerEngine(PlayerView view, int decode, boolean playWithOthers, boolean tunnel, ExoPlayer player,
+                    Function<EngineRequest, MediaItem> mediaItems) {
+        this.view = view;
+        this.tunnel = tunnel && decode != DecodeMode.SOFTWARE;
+        this.player = player;
+        this.mediaItems = mediaItems;
         try {
             player.setAudioAttributes(AudioAttributes.DEFAULT, !playWithOthers);
             player.setHandleAudioBecomingNoisy(true);
             player.setPlayWhenReady(false);
             player.addListener(this);
-            view.setPlayer(player);
+            if (view != null) view.setPlayer(player);
         } catch (RuntimeException | LinkageError failure) {
             try { release(); }
             catch (RuntimeException | LinkageError cleanup) { failure.addSuppressed(cleanup); }
@@ -84,7 +91,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
 
     private void prepare(EngineRequest request, Listener listener, boolean replace) {
         requireActive();
-        if (replace) {
+        if (replace && view != null) {
             view.setKeepContentOnPlayerReset(true);
             retainingFrame = true;
         }
@@ -96,7 +103,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         this.startSeekCorrected = false;
         this.pendingReady = true;
         this.chapters = Collections.emptyList();
-        MediaItem item = ExoUtil.getMediaItem(request.getHeaders(), UrlUtil.uri(request.getUrl()), request.getFormat(), request.getDrm(), request.getSubtitles(), decode, request.isForceLive());
+        MediaItem item = mediaItems.apply(request);
         player.setPlayWhenReady(request.isPlayWhenReady());
         player.setMediaItem(item, request.getStartPosition());
         player.prepare();
@@ -166,7 +173,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         if (counters != null) counters.ensureUpdated();
         return new EngineSnapshot(sessionId, phase, position, player.getDuration(), buffered, player.isPlaying(), player.getPlaybackParameters().speed, player.getVideoSize().width, player.getVideoSize().height,
                 // Nothing is drawn while the view is hidden (background audio), so the count is meaningless then.
-                counters == null || view.getWindowVisibility() != android.view.View.VISIBLE || !view.isShown() ? -1 : counters.renderedOutputBufferCount);
+                counters == null || view == null || view.getWindowVisibility() != android.view.View.VISIBLE || !view.isShown() ? -1 : counters.renderedOutputBufferCount);
     }
 
     @Override
@@ -181,7 +188,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
             player.removeListener(this);
         } finally {
             try {
-                if (view.getPlayer() == player) {
+                if (view != null && view.getPlayer() == player) {
                     clearRetention();
                     view.setPlayer(null);
                 }

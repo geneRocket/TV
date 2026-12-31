@@ -23,6 +23,11 @@ case "$profile" in
       ChapterDetectorTest.protectsNamedPostCreditsScenesBeforePreview
       LiveParserTest.readsUrlTvgFallbackAndTrimsStreamUrl
       LiveContinuityTest.alternatingStatesWithFrozenFramesAdvanceToDistinctLine
+      ExoPlaybackHistoryTest.firstFrameResumePersistsMovingProgressAcrossReopen
+      ExoPlaybackHistoryTest.explicitSeekToZeroReplacesProtectedResumePoint
+      ExoPlaybackHistoryTest.failedHandoffKeepsPreviousPlayableRouteAndPosition
+      ExoPlaybackHistoryTest.confirmedHandoffCommitsRouteAndProgressTogether
+      ExoPlaybackHistoryTest.engineReplacementIgnoresLateCallbacksEvenWithReusedSessionId
       ExoPlayerEngineSeekTest.firstFrameBeforeReadyCorrectsResumeAndTracksProgress
       ExoPlayerEngineSeekTest.correctiveSeekFailureKeepsTargetForFallback
       MyOkhttpDataSourceTest.paddedHeadersCannotOverrideSeekRangeOrDuplicateCredentials
@@ -55,7 +60,7 @@ case "$profile" in
 esac
 
 if [[ "$profile" != smoke ]]; then
-  tests+=('com.fongmi.android.tv.player.exo.*' ExoPlayerEngineSeekTest)
+  tests+=('com.fongmi.android.tv.player.exo.*' ExoPlayerEngineSeekTest ExoPlaybackHistoryTest)
   tests+=('*Danmaku*Test' 'Danmu*Test' '*Volume*Test' MpvAudioTest SettingReadFallbackTest)
 fi
 

@@ -9,7 +9,6 @@ import androidx.media3.exoplayer.ExoPlayer;
 import org.junit.Before;
 import org.junit.Test;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,16 +26,8 @@ public class ExoPlayerEngineSeekTest {
 
     private PlaybackException failure;
 
-    @Before public void setup() throws Exception {
-        Class<?> unsafe = Class.forName("sun.misc.Unsafe");
-        Field instance = unsafe.getDeclaredField("theUnsafe");
-        instance.setAccessible(true);
-        engine = (ExoPlayerEngine) unsafe.getMethod("allocateInstance", Class.class)
-                .invoke(instance.get(null), ExoPlayerEngine.class);
-
-        // PlaybackException's constructor reads Android's elapsedRealtime on the JVM.
-        failure = (PlaybackException) unsafe.getMethod("allocateInstance", Class.class)
-                .invoke(instance.get(null), PlaybackException.class);
+    @Before public void setup() {
+        failure = ExoTestPlayer.networkFailure();
         ExoPlayer player = (ExoPlayer) Proxy.newProxyInstance(getClass().getClassLoader(), new Class[]{ExoPlayer.class}, (proxy, method, args) -> {
             switch (method.getName()) {
                 case "seekTo":
@@ -57,31 +48,31 @@ public class ExoPlayerEngineSeekTest {
                 default: return null;
             }
         });
-        set(engine, "player", player);
-        set(engine, "phase", EnginePhase.PREPARING);
-        set(engine, "requestedStartPosition", 10_000L);
-        set(engine, "pendingStartSeek", true);
-
-        set(engine, "sessionId", 1L);
-        set(engine, "pendingReady", true);
-        set(engine, "listener", (PlayerEngine.Listener) events::add);
+        engine = new ExoPlayerEngine(null, 0, false, false, player, request -> null);
+        prepare(1);
     }
 
-    @Test public void preparingSeekUpdatesSnapshotUsedByImmediateReload() throws Exception {
+    private void prepare(long id) {
+        engine.prepare(new EngineRequest(id, "https://example.test/video", null, null, null, null,
+                10_000, false), events::add);
+    }
+
+    @Test public void preparingSeekUpdatesSnapshotUsedByImmediateReload() {
         position = 0;
-        set(engine, "phase", EnginePhase.BUFFERING);
+        state = Player.STATE_BUFFERING;
+        engine.onPlaybackStateChanged(state);
         assertEquals(10_000, engine.snapshot().getPosition());
-        set(engine, "phase", EnginePhase.ERROR);
+        failPlayback();
         assertEquals(10_000, engine.snapshot().getPosition());
-        set(engine, "phase", EnginePhase.PREPARING);
+        prepare(2);
         engine.seekTo(40_000);
 
         assertEquals(40_000, position);
         assertEquals(40_000, engine.snapshot().getPosition());
         position = 0;
-        set(engine, "phase", EnginePhase.ERROR);
+        failPlayback();
         assertEquals(40_000, engine.snapshot().getPosition());
-        set(engine, "phase", EnginePhase.PREPARING);
+        prepare(3);
         engine.seekTo(-1);
         assertEquals(0, engine.snapshot().getPosition());
     }
@@ -193,11 +184,5 @@ public class ExoPlayerEngineSeekTest {
 
     private void failPlayback() {
         engine.onPlayerError(failure);
-    }
-
-    private static void set(Object object, String name, Object value) throws Exception {
-        Field field = object.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(object, value);
     }
 }

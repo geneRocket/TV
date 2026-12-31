@@ -1,14 +1,12 @@
 package com.fongmi.android.tv.player.vod;
 
-import android.text.TextUtils;
-
 import com.fongmi.android.tv.Setting;
 import com.fongmi.android.tv.bean.Episode;
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.repository.HistoryRepository;
+
+import java.util.Objects;
 import java.util.function.LongSupplier;
-import com.fongmi.android.tv.player.vod.VodPlaybackPhase;
-import com.fongmi.android.tv.player.vod.VodPlaybackState;
 
 /** Owns VOD history mutation and throttled persistence rules. */
 public final class VodHistoryController {
@@ -99,9 +97,9 @@ public final class VodHistoryController {
     }
 
     public boolean commitEpisode(History history, String flag, Episode episode, VodPlaybackState state) {
-        if (history == null || !persistence.enabled() || episode == null || state == null || (TextUtils.equals(history.getEpisodeUrl(), episode.getUrl())
-                && TextUtils.equals(history.getVodFlag(), flag)
-                && TextUtils.equals(history.getVodRemarks(), episode.getName()))) return false;
+        if (history == null || !persistence.enabled() || episode == null || state == null || (Objects.equals(history.getEpisodeUrl(), episode.getUrl())
+                && Objects.equals(history.getVodFlag(), flag)
+                && Objects.equals(history.getVodRemarks(), episode.getName()))) return false;
         history.setEpisodeUrl(episode.getUrl());
         history.setVodRemarks(episode.getName());
         history.setVodFlag(flag);
@@ -114,7 +112,10 @@ public final class VodHistoryController {
 
     private void markChanged(History history, long now) {
         if (history == null) return;
-        history.setCreateTime(now);
+        // A seek to zero must be newer than an earlier save in the same clock tick,
+        // or storage treats it as a duration-only update. Do not propagate a bad device clock.
+        long previous = history.getCreateTime();
+        history.setCreateTime(previous >= now && previous - now < SAVE_INTERVAL_MS ? previous + 1 : now);
         lastSaveAt = now;
     }
 }
