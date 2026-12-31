@@ -162,7 +162,8 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         DecoderCounters counters = !starting ? player.getVideoDecoderCounters() : null;
         if (counters != null) counters.ensureUpdated();
         return new EngineSnapshot(sessionId, phase, position, player.getDuration(), buffered, player.isPlaying(), player.getPlaybackParameters().speed, player.getVideoSize().width, player.getVideoSize().height,
-                counters == null ? -1 : counters.renderedOutputBufferCount);
+                // Nothing is drawn while the view is hidden (background audio), so the count is meaningless then.
+                counters == null || view.getWindowVisibility() != android.view.View.VISIBLE || !view.isShown() ? -1 : counters.renderedOutputBufferCount);
     }
 
     @Override

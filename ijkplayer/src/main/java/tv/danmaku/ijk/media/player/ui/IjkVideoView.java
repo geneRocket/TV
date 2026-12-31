@@ -12,6 +12,7 @@ import android.util.AttributeSet;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.LayoutInflater;
+import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.MediaController;
@@ -394,7 +395,8 @@ public class IjkVideoView extends FrameLayout implements MediaController.MediaPl
     }
 
     public long getRenderedFrames() {
-        return mRenderView instanceof TextureRenderView ? ((TextureRenderView) mRenderView).getRenderedFrames() : -1;
+        // Nothing is drawn while the view is hidden (background audio), so the count is meaningless then.
+        return mRenderView instanceof TextureRenderView && getWindowVisibility() == View.VISIBLE && isShown() ? ((TextureRenderView) mRenderView).getRenderedFrames() : -1;
     }
 
     public long getBufferedPosition() {
