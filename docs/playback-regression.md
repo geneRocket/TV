@@ -33,7 +33,7 @@
 | 换源成功或失败、暂停回拖、首帧前失败 | 新线路进度推进后才写入，失败时保留可播线路，回拖位置传给下次启动的引擎 | ExoRoomIntegrationTest |
 | 多接口同名历史、排队写入后删除、封面迟到、导入冲突 | 聚合保留最新进度，单接口删除不影响其他接口，旧图不会覆盖新图，导入冲突整批回滚 | RoomHistoryIntegrationTest |
 | 无后缀播放列表、错误后缀、HTML、503 和请求头变化 | 首读无损复用探测内容，错误响应可释放，重试和独立请求头使用新请求 | ExoNetworkIntegrationTest |
-| 分片中途断开、跨端口重定向 | 按实际读取字节续传，跨来源移除原站点凭证，保留目标站点规则、同源授权和拖动范围 | ExoNetworkIntegrationTest |
+| 分片中途断开、跨端口重定向 | 按实际读取字节续传，跨端口跳转保留接口 Cookie 和拖动范围，目标站点可覆盖 Cookie，Authorization 遵循 OkHttp 默认行为 | ExoNetworkIntegrationTest |
 | 快速切集、换引擎、片尾跳过、无痕播放、回拖退出 | 重开数据库后仅保留最后允许提交的集数和进度，已看完的剧集从头播放 | ExoRoomIntegrationTest |
 | 416、忽略 Range、同源重定向 | 区分文件末尾与越界，按请求长度停止读取，保留 Cookie 和拖动偏移 | ExoNetworkIntegrationTest |
 | 真实 Room 文件关闭重开、事务抛错、29 → 30 → 31 升级 | 异步回拖进度落盘，失败事务回滚，旧历史保留且表结构通过 Room 校验 | RoomHistoryIntegrationTest |

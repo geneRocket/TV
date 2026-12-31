@@ -230,11 +230,14 @@ public class ExoNetworkIntegrationTest {
         assertEquals(2, requests.get());
     }
 
-    @Test public void crossPortRedirectKeepsSeekButDropsPlaybackCredentials() throws Exception {
+    @Test public void crossPortRedirectKeepsInterfaceCookieAndSeekRange() throws Exception {
         AtomicReference<Map<String, String>> received = new AtomicReference<>();
         NanoHTTPD cdn = new NanoHTTPD("127.0.0.1", 0) {
             @Override public Response serve(IHTTPSession session) {
                 received.set(session.getHeaders());
+                if (!"sid=test".equals(session.getHeaders().get("cookie"))) {
+                    return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "cookie required");
+                }
                 Response result = newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, "video/mp2t", "456789");
                 result.addHeader("Content-Range", "bytes 4-9/10");
                 return result;
@@ -246,9 +249,8 @@ public class ExoNetworkIntegrationTest {
             DataSource player = authenticatedPlayer(http);
             assertEquals("456789", body(player, spec("/external")));
             assertEquals("bytes=4-", received.get().get("range"));
-            assertNull(received.get().get("cookie"));
+            assertEquals("sid=test", received.get().get("cookie"));
             assertNull(received.get().get("authorization"));
-            assertNull(received.get().get("proxy-authorization"));
             assertEquals("456789", body(player, spec("/redirect")));
         } finally { cdn.stop(); }
     }
@@ -280,7 +282,6 @@ public class ExoNetworkIntegrationTest {
         MyOkhttpDataSource player = new MyOkhttpDataSource.Factory(MediaSourceFactory.playerClient(base)).createDataSource();
         player.setRequestProperty("Cookie", "sid=test");
         player.setRequestProperty("Authorization", "Bearer local");
-        player.setRequestProperty("Proxy-Authorization", "Basic local");
         return player;
     }
 

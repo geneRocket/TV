@@ -66,7 +66,7 @@ public class UrlUtil {
         return url;
     }
 
-    public static boolean sameOrigin(okhttp3.HttpUrl first, okhttp3.HttpUrl second) {
+    static boolean sameOrigin(okhttp3.HttpUrl first, okhttp3.HttpUrl second) {
         return first != null && second != null && first.scheme().equals(second.scheme())
                 && first.host().equals(second.host()) && first.port() == second.port();
     }
