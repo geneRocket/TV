@@ -30,6 +30,8 @@ import androidx.media3.extractor.ts.TsExtractor;
 
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.Setting;
+import com.fongmi.android.tv.utils.UrlUtil;
+import com.google.common.net.HttpHeaders;
 import com.github.catvod.net.OkHttp;
 import com.github.catvod.net.interceptor.AuthInterceptor;
 
@@ -225,12 +227,23 @@ public class MediaSourceFactory implements MediaSource.Factory {
      * A blocked host usually hangs instead of refusing. With a proxy configured, give up on the
      * direct route while there is still time to retry through the proxy before playback times out.
      */
-    private static OkHttpClient playerClient(OkHttpClient base) {
-        if (!OkHttp.selector().hasProxy()) return base;
-        return base.newBuilder()
-                .connectTimeout(PROXY_FALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                .readTimeout(PROXY_FALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                .build();
+    static OkHttpClient playerClient(OkHttpClient base) {
+        OkHttpClient.Builder builder = base.newBuilder();
+        // Strip inherited credentials before applying the destination's own header rules.
+        builder.networkInterceptors().add(0, chain -> {
+            okhttp3.Request request = chain.request();
+            if (UrlUtil.sameOrigin(chain.call().request().url(), request.url())) return chain.proceed(request);
+            return chain.proceed(request.newBuilder()
+                    .removeHeader(HttpHeaders.COOKIE)
+                    .removeHeader(HttpHeaders.AUTHORIZATION)
+                    .removeHeader(HttpHeaders.PROXY_AUTHORIZATION)
+                    .build());
+        });
+        if (OkHttp.selector().hasProxy()) {
+            builder.connectTimeout(PROXY_FALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                    .readTimeout(PROXY_FALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        }
+        return builder.build();
     }
 
     static HttpDataSource.Factory buildHttpDataSourceFactory(int httpSetting, HttpUrl mediaUrl) {

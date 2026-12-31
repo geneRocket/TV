@@ -17,7 +17,10 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -38,6 +41,7 @@ public class ExoNetworkIntegrationTest {
     private final OkHttpClient http = new OkHttpClient.Builder().retryOnConnectionFailure(false)
             .readTimeout(1, TimeUnit.SECONDS).callTimeout(4, TimeUnit.SECONDS).build();
     private final MyOkhttpDataSource source = new MyOkhttpDataSource.Factory(http).createDataSource();
+    private volatile String redirectTarget;
     private final NanoHTTPD server = new NanoHTTPD("127.0.0.1", 0) {
         @Override public Response serve(IHTTPSession session) {
             requests.incrementAndGet();
@@ -50,6 +54,23 @@ public class ExoNetworkIntegrationTest {
             if (session.getUri().equals("/missing")) return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "missing");
             if (!"sid=test".equals(session.getHeaders().get("cookie"))) {
                 return newFixedLengthResponse(Response.Status.UNAUTHORIZED, MIME_PLAINTEXT, "auth");
+            }
+            if (session.getUri().equals("/truncated")) {
+                if ("bytes=6-".equals(session.getHeaders().get("range"))) {
+                    Response resumed = newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, "video/mp2t", "6789");
+                    resumed.addHeader("Content-Range", "bytes 6-9/10");
+                    return resumed;
+                }
+                Response partial = newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, "video/mp2t",
+                        new ByteArrayInputStream(new byte[]{'4', '5'}), 6);
+                partial.addHeader("Content-Range", "bytes 4-9/10");
+                partial.closeConnection(true);
+                return partial;
+            }
+            if (session.getUri().equals("/external")) {
+                Response redirect = newFixedLengthResponse(Response.Status.REDIRECT, MIME_PLAINTEXT, "");
+                redirect.addHeader("Location", redirectTarget);
+                return redirect;
             }
             if (session.getUri().equals("/movie.m3u8")) {
                 return newFixedLengthResponse(Response.Status.OK, "application/vnd.apple.mpegurl", LONG_BODY);
@@ -175,6 +196,92 @@ public class ExoNetworkIntegrationTest {
         assertEquals(401, failure.responseCode);
         source.close();
         read("/range");
+    }
+
+    @Test public void truncatedSegmentReportsReadFailureAndNextRequestWorks() throws Exception {
+        assertEquals(6, source.open(spec("/truncated")));
+        ByteArrayOutputStream received = new ByteArrayOutputStream();
+        HttpDataSource.HttpDataSourceException error = assertThrows(
+                HttpDataSource.HttpDataSourceException.class, () -> {
+                    byte[] buffer = new byte[6];
+                    int count;
+                    while ((count = source.read(buffer, 0, buffer.length)) != C.RESULT_END_OF_INPUT) {
+                        received.write(buffer, 0, count);
+                    }
+                });
+        assertEquals(HttpDataSource.HttpDataSourceException.TYPE_READ, error.type);
+        assertEquals("45", received.toString("UTF-8"));
+        source.close();
+        DataSpec resume = spec("/truncated").buildUpon().setPosition(4 + received.size()).build();
+        assertEquals("456789", received.toString("UTF-8") + body(source, resume));
+        assertEquals(2, requests.get());
+    }
+
+    @Test public void sameOriginRedirectKeepsPlaybackAuthorization() throws Exception {
+        AtomicReference<String> authorization = new AtomicReference<>();
+        OkHttpClient observed = http.newBuilder().addNetworkInterceptor(chain -> {
+            if (chain.request().url().encodedPath().equals("/range")) {
+                authorization.set(chain.request().header("Authorization"));
+            }
+            return chain.proceed(chain.request());
+        }).build();
+        assertEquals("456789", body(authenticatedPlayer(observed), spec("/redirect")));
+        assertEquals("Bearer local", authorization.get());
+        assertEquals(2, requests.get());
+    }
+
+    @Test public void crossPortRedirectKeepsSeekButDropsPlaybackCredentials() throws Exception {
+        AtomicReference<Map<String, String>> received = new AtomicReference<>();
+        NanoHTTPD cdn = new NanoHTTPD("127.0.0.1", 0) {
+            @Override public Response serve(IHTTPSession session) {
+                received.set(session.getHeaders());
+                Response result = newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, "video/mp2t", "456789");
+                result.addHeader("Content-Range", "bytes 4-9/10");
+                return result;
+            }
+        };
+        cdn.start(3000, true);
+        try {
+            redirectTarget = "http://127.0.0.1:" + cdn.getListeningPort() + "/segment";
+            DataSource player = authenticatedPlayer(http);
+            assertEquals("456789", body(player, spec("/external")));
+            assertEquals("bytes=4-", received.get().get("range"));
+            assertNull(received.get().get("cookie"));
+            assertNull(received.get().get("authorization"));
+            assertNull(received.get().get("proxy-authorization"));
+            assertEquals("456789", body(player, spec("/redirect")));
+        } finally { cdn.stop(); }
+    }
+
+    @Test public void redirectedPlaybackUsesDestinationSpecificCookie() throws Exception {
+        NanoHTTPD cdn = new NanoHTTPD("127.0.0.1", 0) {
+            @Override public Response serve(IHTTPSession session) {
+                if (!"cdn=allowed".equals(session.getHeaders().get("cookie"))) {
+                    return newFixedLengthResponse(Response.Status.UNAUTHORIZED, MIME_PLAINTEXT, "auth");
+                }
+                return newFixedLengthResponse(Response.Status.OK, "video/mp2t", "0123456789");
+            }
+        };
+        cdn.start(3000, true);
+        try {
+            redirectTarget = "http://127.0.0.1:" + cdn.getListeningPort() + "/segment";
+            OkHttpClient withRules = http.newBuilder().addNetworkInterceptor(chain -> {
+                okhttp3.Request request = chain.request();
+                if (request.url().port() == cdn.getListeningPort()) {
+                    request = request.newBuilder().header("Cookie", "cdn=allowed").build();
+                }
+                return chain.proceed(request);
+            }).build();
+            assertEquals("456789", body(authenticatedPlayer(withRules), spec("/external")));
+        } finally { cdn.stop(); }
+    }
+
+    private MyOkhttpDataSource authenticatedPlayer(OkHttpClient base) {
+        MyOkhttpDataSource player = new MyOkhttpDataSource.Factory(MediaSourceFactory.playerClient(base)).createDataSource();
+        player.setRequestProperty("Cookie", "sid=test");
+        player.setRequestProperty("Authorization", "Bearer local");
+        player.setRequestProperty("Proxy-Authorization", "Basic local");
+        return player;
     }
 
     @Test public void expiredAndMissingSegmentsAllowFreshRequest() throws Exception {
