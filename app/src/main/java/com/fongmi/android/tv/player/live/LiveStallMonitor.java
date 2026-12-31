@@ -11,7 +11,7 @@ public final class LiveStallMonitor {
     private final TaskScheduler scheduler;
     private final Supplier<EngineSnapshot> snapshot;
     private final Runnable timeout;
-    private Runnable pending;
+    private Runnable pending, bufferDeadline;
     private PlaybackPhase phase;
     private boolean ready;
     private long position = -1;
@@ -28,6 +28,7 @@ public final class LiveStallMonitor {
     public void reset() {
         if (pending != null) scheduler.remove(pending);
         pending = null;
+        clearBufferDeadline();
         phase = null;
         ready = advancing = false;
         position = frames = -1;
@@ -46,21 +47,43 @@ public final class LiveStallMonitor {
             return;
         }
         if (phase == next) return;
-        boolean rebuffer = ready && next == PlaybackPhase.BUFFERING;
-        reset();
-        if (!rebuffer && next != PlaybackPhase.READY) return;
+        if (next != PlaybackPhase.READY && !(ready && next == PlaybackPhase.BUFFERING)) {
+            reset();
+            return;
+        }
         ready = true;
         phase = next;
-        pending = new Runnable() {
-            @Override public void run() {
-                if (pending != this) return;
-                if (rebuffer || stalled(snapshot.get())) {
-                    reset();
-                    timeout.run();
-                } else scheduler.post(this, 2000);
-            }
-        };
-        scheduler.post(pending, rebuffer ? 8000 : 2000);
+        advancing = false;
+        // Keep one sampling cadence across READY/BUFFERING. Neither event proves frame progress.
+        if (pending == null) {
+            pending = new Runnable() {
+                @Override public void run() {
+                    if (pending != this) return;
+                    if (stalled(snapshot.get())) recover();
+                    else scheduler.post(this, 2000);
+                }
+            };
+            scheduler.post(pending, 2000);
+        }
+        clearBufferDeadline();
+        if (next == PlaybackPhase.BUFFERING) {
+            bufferDeadline = new Runnable() {
+                @Override public void run() {
+                    if (bufferDeadline == this) recover();
+                }
+            };
+            scheduler.post(bufferDeadline, 8000);
+        }
+    }
+
+    private void clearBufferDeadline() {
+        if (bufferDeadline != null) scheduler.remove(bufferDeadline);
+        bufferDeadline = null;
+    }
+
+    private void recover() {
+        reset();
+        timeout.run();
     }
 
     public boolean advancing() {
@@ -75,9 +98,11 @@ public final class LiveStallMonitor {
         // An audio clock can keep ticking after the video renderer freezes.
         boolean frozenVideo = value.getVideoWidth() > 0 && value.getVideoHeight() > 0
                 && rendered >= 0 && rendered == frames;
-        advancing = value.isPlaying() && position >= 0 && !frozenVideo && (current > position || clocklessOutput);
+        boolean moved = position >= 0 && !frozenVideo && (current > position || clocklessOutput);
+        advancing = phase == PlaybackPhase.READY && value.isPlaying() && moved;
         frames = rendered;
-        if (advancing) stationary = 0;
+        // A tick can land in a short rebuffer after genuine playback between samples.
+        if (advancing || (phase == PlaybackPhase.BUFFERING && moved)) stationary = 0;
         else if (position >= 0) stationary++;
         position = current;
         // Allow longer for an initial zero clock, but never wait indefinitely in READY.

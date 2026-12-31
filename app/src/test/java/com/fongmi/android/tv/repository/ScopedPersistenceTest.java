@@ -7,6 +7,57 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ScopedPersistenceTest {
+    @Test public void resumeAcrossConfigsThenReopenKeepsTheNewRouteAndProgress() {
+        MemoryPersistence db = new MemoryPersistence();
+        List<Runnable> writes = new ArrayList<>();
+        HistoryStorage store = storage(db, writes, new AtomicInteger());
+        PersistenceScope both = new PersistenceScope(2, Arrays.asList(1, 2));
+        History old = MemoryPersistence.entry(1, "series", 42000);
+        old.setVodRemarks("剧名S01E02国语");
+        old.setEpisodeUrl("old-url");
+        old.setDuration(180000);
+        store.save(old);
+        Flag flag = new Flag();
+        flag.setFlag("next");
+        flag.createEpisode("第1集$first#第2集$second");
+        Vod vod = new Vod();
+        vod.setVodName("series");
+        vod.setVodFlags(Collections.singletonList(flag));
+        String key = "backup@@@other@@@2";
+        History next = store.prepare(null, key, 2, vod, 1, "", both);
+        assertEquals("second", next.getEpisodeUrl());
+        assertEquals(42000, next.getPosition());
+        next.setPosition(63000);
+        next.setCreateTime(200);
+        store.saveAsync(next);
+        assertEquals(63000, store.recent(both, 1).get(0).getPosition());
+        writes.remove(0).run();
+        HistoryStorage reopened = storage(db, writes, new AtomicInteger());
+        List<History> recent = reopened.recent(both, 10);
+        assertEquals(1, recent.size());
+        assertEquals(key, recent.get(0).getKey());
+        assertEquals(63000, recent.get(0).getPosition());
+        assertEquals(42000, reopened.recent(PersistenceScope.single(1), 1).get(0).getPosition());
+    }
+
+    @Test public void deletedAggregateCannotReturnAfterBothQueuedWritesDrain() {
+        MemoryPersistence db = new MemoryPersistence();
+        List<Runnable> writes = new ArrayList<>();
+        HistoryStorage store = storage(db, writes, new AtomicInteger());
+        PersistenceScope scope = new PersistenceScope(1, Arrays.asList(1, 2));
+        for (int cid : Arrays.asList(1, 2, 3)) {
+            History item = MemoryPersistence.entry(cid, "same", 1000);
+            store.save(item);
+            item.setPosition(3000);
+            store.saveAsync(item);
+        }
+        store.delete(store.recent(scope, 1).get(0), scope);
+        writes.forEach(Runnable::run);
+        HistoryStorage reopened = storage(db, writes, new AtomicInteger());
+        assertTrue(reopened.recent(scope, 10).isEmpty());
+        assertEquals(3000, reopened.recent(PersistenceScope.single(3), 1).get(0).getPosition());
+    }
+
     @Test public void invalidForceSyncCannotEraseHistory() {
         MemoryPersistence db = new MemoryPersistence();
         List<Runnable> writes = new ArrayList<>();

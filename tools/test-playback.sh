@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Run the same playback regression selection on TV and mobile.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+profile=${1:-smoke}
+if (( $# )); then shift; fi
+
+case "$profile" in
+  smoke)
+    tests=(
+      SubscriptionScenarioTest.singleSubscriptionLoadsVodAndLiveFromSameDocument
+      SubscriptionScenarioTest.failedHomeCachedSiblingAndOnlineSiblingKeepOrderAndJarOwnership
+      ScopedPersistenceTest.resumeAcrossConfigsThenReopenKeepsTheNewRouteAndProgress
+      SiteSearchSessionTest.oneBrokenSourceDoesNotDiscardOtherSourcesOrLeaveSearchSpinning
+      VodFailoverTest.identicalSiteAndVideoIdsAcrossSubscriptionsRemainIndependentOnFailover
+      VodFailoverTest.adjacentSeasonCodeAggregatesAcrossSitesWithoutMixingRemakes
+      VodFailoverTest.frozenPlaybackPromotesSearchSkipsFailedBackupAndResumesOnce
+      VodFailoverTest.manualSwitchResolutionTimeoutAdvancesWithoutRetryingTheSelectedRoute
+      LiveParserTest.readsUrlTvgFallbackAndTrimsStreamUrl
+      LiveContinuityTest.alternatingStatesWithFrozenFramesAdvanceToDistinctLine
+    )
+    ;;
+  daily)
+    tests=(
+      SubscriptionScenarioTest ConfigSourceSelectionTest VodConfigMergeTest LiveConfigRefreshTest
+      ScopedPersistenceTest HistoryPosterTest VodHistoryProductTest SiteSearchSessionTest
+      SearchSorterTest VodPlaybackProductTest VodSmartPlaybackTest VodFailoverTest
+      LiveParserTest LiveChannelNavigatorTest LiveRecoveryTest LiveContinuityTest LiveStallMonitorTest
+    )
+    ;;
+  core)
+    tests=(
+      SubscriptionScenarioTest '*Config*Test' '*History*Test' ScopedPersistenceTest
+      '*Search*Test' '*Vod*Test' '*Live*Test' '*Playback*Test' '*Recovery*Test'
+      EpisodeMatcherTest SourceHealthRegistryTest SpiderRepositoryTest
+    )
+    ;;
+  *) echo "Usage: $0 [smoke|daily|core] [Gradle options...]" >&2; exit 2 ;;
+esac
+
+args=()
+if [[ "$profile" == core ]]; then args+=(:core:test); fi
+for target in Leanback Mobile; do
+  args+=(":app:test${target}JavaArm64_v8aDebugUnitTest")
+  for test in "${tests[@]}"; do args+=(--tests "$test"); done
+done
+exec bash ./gradlew --continue "${args[@]}" "$@"

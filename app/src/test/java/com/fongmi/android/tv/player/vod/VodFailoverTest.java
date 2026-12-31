@@ -4,6 +4,7 @@ import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.event.ErrorEvent;
+import com.fongmi.android.tv.model.SiteSearchSession;
 import com.fongmi.android.tv.player.engine.EngineEvent;
 import com.fongmi.android.tv.player.engine.EnginePhase;
 import com.fongmi.android.tv.player.resolver.PlaybackResolver;
@@ -43,6 +44,30 @@ public class VodFailoverTest {
 
     private List<Vod> alternatives(Vod vod) {
         return VodAggregationService.alternatives(vod.getSiteKey(), vod.getVodId(), vod, sites::get);
+    }
+
+    @Test public void identicalSiteAndVideoIdsAcrossSubscriptionsRemainIndependentOnFailover() {
+        Vod home = film("71@shared"), backup = film("72@shared"), disabled = film("73@shared");
+        disabled.getSite().setSearchable(0);
+        List<Site> ordered = SiteSearchSession.searchSites(
+                Arrays.asList(backup.getSite(), disabled.getSite(), home.getSite(), backup.getSite()), home.getSite());
+        assertEquals(Arrays.asList(home.getSite(), backup.getSite()), ordered);
+        List<Vod> matches = SearchSorter.merge(Collections.singletonList(home), Arrays.asList(home, backup), "film");
+        assertEquals(2, matches.size());
+        assertNotEquals(SearchSorter.key(home), SearchSorter.key(backup));
+        assertEquals(1, VodAggregationService.collapse(matches).size());
+        Chain chain = new Chain();
+        chain.candidates.addAll(alternatives(home));
+        chain.opened = home;
+        chain.player.coordinator.setEpisodes(Collections.singletonList(
+                new VodEpisode("home", home.getSiteKey(), "flag", "one", "one")));
+        chain.player.start();
+        chain.player.flow.onError(ErrorEvent.extract("unavailable"));
+        assertSame(backup, chain.opened);
+        chain.ready(40000);
+        assertEquals("72@shared", chain.player.flow.state().getEpisode().getSiteKey());
+        assertEquals(40000, chain.player.engine.request.getStartPosition());
+        assertEquals(0, chain.searches);
     }
 
     @Test public void adjacentSeasonCodeAggregatesAcrossSitesWithoutMixingRemakes() {
