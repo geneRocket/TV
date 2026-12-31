@@ -28,6 +28,64 @@ public class SiteSearchSessionTest {
     }, scheduler);
     private int completed;
 
+    @Test public void rejectedPluginWorkerDoesNotLoseHttpResultsOrWaitForDeadline() {
+        QueueExecutor http = new QueueExecutor();
+        QueueExecutor rejected = new QueueExecutor();
+        rejected.shutdown();
+        Site plugin = new Site() {
+            @Override public String getKey() { return "busy"; }
+            @Override public Integer getType() { return 3; }
+        };
+        SiteSearchSession mixed = new SiteSearchSession(backend, () -> http, () -> rejected, scheduler, false, 2);
+        mixed.start(Arrays.asList(plugin, site("http")), "film", true, () -> completed++);
+        http.runAll();
+        scheduler.runImmediate();
+        assertEquals(Collections.singletonList("http:film"), backend.searches);
+        assertFalse(mixed.hasPending());
+        assertEquals(1, completed);
+        assertTrue(backend.timedOut.isEmpty());
+    }
+
+    @Test public void rejectedSearchSettlesOnceAndCanRestart() {
+        QueueExecutor pool = new QueueExecutor();
+        pool.shutdown();
+        SiteSearchSession search = new SiteSearchSession(backend, () -> pool, scheduler, false, 2);
+        search.start(Arrays.asList(site("a"), site("b")), "film", true, () -> completed++);
+        Runnable completion = scheduler.immediate();
+        completion.run();
+        completion.run();
+        assertFalse(search.hasPending());
+        assertEquals(1, completed);
+        assertTrue(backend.timedOut.isEmpty());
+        pool.shutdown = false;
+        search.start(Collections.singletonList(site("new")), "film", true, () -> completed++);
+        pool.runAll();
+        scheduler.runImmediate();
+        assertEquals(2, completed);
+        assertEquals(Collections.singletonList("new:film"), backend.searches);
+    }
+
+    @Test public void oneAcceptedWorkerDrainsQueueAfterAnotherSubmissionIsRejected() {
+        QueueExecutor pool = new QueueExecutor();
+        pool.capacity = 1;
+        SiteSearchSession search = new SiteSearchSession(backend, () -> pool, scheduler, false, 3);
+        search.start(Arrays.asList(site("a"), site("b"), site("c")), "film", true, () -> completed++);
+        pool.runAll();
+        scheduler.runImmediate();
+        assertEquals(3, backend.searches.size());
+        assertEquals(1, completed);
+    }
+
+    @Test public void allSitesThrowWithoutLeavingOutstandingWork() {
+        backend.onSearch = () -> { throw new IllegalStateException("offline"); };
+        session.start(Arrays.asList(site("bad1"), site("bad2")), "film", true, () -> completed++);
+        executors.get(0).runAll();
+        scheduler.runImmediate();
+        assertFalse(session.hasPending());
+        assertEquals(2, backend.searches.size());
+        assertEquals(1, completed);
+    }
+
     @Test public void httpRunsWhilePluginDispatchIsBusy() {
         QueueExecutor http = new QueueExecutor();
         QueueExecutor plugins = new QueueExecutor();
@@ -367,7 +425,11 @@ public class SiteSearchSessionTest {
     private static final class QueueExecutor extends AbstractExecutorService {
         final List<Runnable> tasks = new ArrayList<>();
         boolean shutdown;
-        public void execute(Runnable task) { tasks.add(task); }
+        int capacity = Integer.MAX_VALUE;
+        public void execute(Runnable task) {
+            if (shutdown || tasks.size() >= capacity) throw new java.util.concurrent.RejectedExecutionException();
+            tasks.add(task);
+        }
         void runAll() { for (Runnable task : new ArrayList<>(tasks)) task.run(); tasks.clear(); }
         public void shutdown() { shutdown = true; }
         public List<Runnable> shutdownNow() { shutdown = true; List<Runnable> pending = new ArrayList<>(tasks); tasks.clear(); return pending; }

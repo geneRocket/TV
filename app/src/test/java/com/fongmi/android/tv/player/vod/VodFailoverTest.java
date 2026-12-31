@@ -4,6 +4,7 @@ import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.event.ErrorEvent;
+import com.fongmi.android.tv.player.engine.EngineEvent;
 import com.fongmi.android.tv.player.engine.EnginePhase;
 import com.fongmi.android.tv.player.resolver.PlaybackResolver;
 import com.fongmi.android.tv.player.resolver.ResolveFailure;
@@ -165,6 +166,115 @@ public class VodFailoverTest {
         assertEquals(0, chain.advances);
     }
 
+    @Test public void manualSwitchResolutionTimeoutAdvancesWithoutRetryingTheSelectedRoute() {
+        Vod manual = film("manual-timeout"), backup = film("other-route");
+        Chain chain = new Chain();
+        chain.player.start();
+        chain.candidates.addAll(Arrays.asList(manual, backup));
+        chain.search.select(manual);
+        assertSame(manual, chain.opened);
+        chain.failResolution(new java.util.concurrent.TimeoutException());
+        assertSame(backup, chain.opened);
+        assertEquals(1, chain.advances);
+        assertEquals(0, chain.searches);
+        chain.ready(40000);
+        assertEquals(40000, chain.player.engine.request.getStartPosition());
+        assertFalse(chain.player.flow.recovery().isRecovering());
+    }
+
+    @Test public void manualSourceThatPlayedThenLostItsResourceKeepsLatestPosition() {
+        Vod manual = film("manual-played"), backup = film("next-route");
+        Chain chain = new Chain();
+        chain.player.start();
+        chain.candidates.addAll(Arrays.asList(manual, backup));
+        chain.search.select(manual);
+        chain.ready(42000);
+        assertEquals(Collections.singletonList(backup), chain.candidates);
+        long old = chain.player.engine.request.getSessionId();
+        chain.player.engine.emit(EnginePhase.READY, 51000);
+        assertTrue(chain.player.coordinator.confirmResume(100000));
+        chain.player.engine.listener.onEngineEvent(EngineEvent.error(old, new java.io.IOException("expired"), 51000, 100000));
+        assertSame(backup, chain.opened);
+        chain.ready(51000);
+        assertEquals(51000, chain.player.engine.request.getStartPosition());
+        chain.player.engine.listener.onEngineEvent(EngineEvent.error(old, new java.io.IOException("late"), 51000, 100000));
+        assertEquals(1, chain.advances);
+        assertEquals(VodPlaybackPhase.READY, chain.player.flow.state().getPhase());
+    }
+
+    @Test public void manualSourceFailureRespectsDisabledAutomaticSwitching() {
+        Chain chain = new Chain();
+        chain.allowChange = false;
+        chain.player.start();
+        Vod selected = film("manual-only");
+        chain.candidates.add(film("not-allowed"));
+        chain.search.select(selected);
+        chain.failResolution(new java.io.IOException("offline"));
+        assertSame(selected, chain.opened);
+        assertEquals(1, chain.errors);
+        assertEquals(0, chain.searches);
+        assertFalse(chain.player.flow.recovery().isRecovering());
+    }
+
+    @Test public void missingResourceThenTwoFailedResolversCanStillReachFourthSource() {
+        Chain chain = new Chain();
+        chain.player.start();
+        Vod first = film("bad-address"), second = film("timeout"), last = film("healthy");
+        chain.candidates.addAll(Arrays.asList(first, second, last));
+        chain.player.flow.onError(ErrorEvent.url(0, androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS));
+        assertSame(first, chain.opened);
+        chain.failResolution(new IllegalStateException("missing URL"));
+        assertSame(second, chain.opened);
+        chain.failResolution(new java.util.concurrent.TimeoutException());
+        assertSame(last, chain.opened);
+        chain.ready(40000);
+        assertEquals(3, chain.advances);
+        assertEquals(0, chain.errors);
+        assertEquals(40000, chain.player.engine.request.getStartPosition());
+    }
+
+    @Test public void cancelledManualAttemptCannotAdvanceOnLateFailure() {
+        Chain chain = new Chain();
+        chain.player.start();
+        chain.candidates.add(film("unused"));
+        chain.search.select(film("cancelled"));
+        chain.player.flow.recovery().cancel();
+        chain.failResolution(new java.io.IOException("late"));
+        assertEquals(0, chain.advances);
+        assertEquals(0, chain.searches);
+        assertFalse(chain.player.flow.recovery().isRecovering());
+    }
+
+    @Test public void supersededManualSelectionCannotTriggerAutomaticHandoff() {
+        Chain chain = new Chain();
+        chain.player.start();
+        chain.candidates.add(film("unused-backup"));
+        chain.search.select(film("slow-manual"));
+        PlaybackResolver.Callback late = chain.player.callback;
+        long id = chain.player.requestId;
+        Vod chosen = film("new-manual");
+        chain.search.select(chosen);
+        late.onFailure(new ResolveFailure(id, new java.io.IOException("old failure")));
+        chain.ready(40000);
+        assertSame(chosen, chain.opened);
+        assertEquals(0, chain.advances);
+        assertEquals(0, chain.errors);
+        assertEquals(0, chain.searches);
+    }
+
+    @Test public void onlyFailedManualCandidateIsNotSelectedAgain() {
+        Chain chain = new Chain();
+        chain.player.start();
+        Vod selected = film("only-route");
+        chain.candidates.add(selected);
+        chain.search.select(selected);
+        chain.failResolution(new java.io.IOException("unavailable"));
+        assertEquals(1, chain.advances);
+        assertEquals(1, chain.errors);
+        assertTrue(chain.candidates.isEmpty());
+        assertFalse(chain.player.flow.recovery().isRecovering());
+    }
+
     private Result result(String keyword, Vod... items) {
         Result result = new Result() {
             @Override public String getKeyword() { return keyword; }
@@ -177,7 +287,21 @@ public class VodFailoverTest {
     private final class Chain extends VodSourceSearchTest.Port implements VodRecoveryFlow.Port {
         final VodPlaybackFlowTest.Fixture player = new VodPlaybackFlowTest.Fixture();
         final VodSourceSearch search = new VodSourceSearch(this, Runnable::run, () -> new ArrayList<>(sites.values()));
-        int advances;
+        int advances, errors;
+        boolean allowChange = true;
+
+        void failResolution(Throwable error) {
+            player.callback.onFailure(new ResolveFailure(player.requestId, error));
+        }
+
+        void ready(long position) {
+            player.resolve();
+            player.engine.emit(EnginePhase.READY, position);
+            loading = false;
+            assertEquals(VodPlaybackPhase.READY, player.flow.state().getPhase());
+            player.coordinator.confirmResume(100000);
+            search.playbackReady(opened.getSiteKey());
+        }
 
         Chain() { player.flow.installRecovery(this, null); }
         void tick(int start, int end) {
@@ -190,7 +314,18 @@ public class VodFailoverTest {
         @Override public void cancelBackups() { search.cancelWarm(); }
         @Override public void recoverSource() { search.recover(); }
         @Override public void selectNextCandidate() {
-            super.selectNextCandidate();
+            Vod next = SearchSorter.pollMatchingSource(() -> {
+                while (!candidates.isEmpty()) {
+                    Vod item = candidates.remove(0);
+                    if (!sourceKey(item).equals(currentSourceKey())) return item;
+                }
+                return null;
+            }, SearchSorter.matchTitle(sourceSwitchKeyword(), sourceYear()));
+            if (next != null) openDetail(next);
+        }
+        @Override public String currentSourceKey() { return sourceKey(opened); }
+        @Override public void openDetail(Vod item) {
+            super.openDetail(item);
             loading = true;
             String site = opened.getSiteKey();
             player.coordinator.setEpisodes(Collections.singletonList(new VodEpisode(site, site, "flag", "one", "one")));
@@ -199,7 +334,8 @@ public class VodFailoverTest {
         @Override public void stopWithError(ErrorEvent error, boolean advancing) { advances++; loading = false; }
         @Override public boolean hasRecoveryWork() { return loading; }
         @Override public boolean mayRecover() { return true; }
-        @Override public boolean mayChangeSource() { return true; }
+        @Override public boolean mayChangeSource() { return allowChange; }
+        @Override public void showError(ErrorEvent error) { errors++; }
         @Override public boolean isSourceSwitching() { return loading; }
         @Override public boolean selectNextFlag() { return false; }
         @Override public boolean usesParse() { return false; }

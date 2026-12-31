@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public final class SiteSearchSession implements AutoCloseable {
@@ -166,12 +167,21 @@ public final class SiteSearchSession implements AutoCloseable {
     private void dispatch(ExecutorService pool, List<Site> requests, int parallel, String query,
                           String currentToken, int currentGeneration, Runnable onComplete) {
         AtomicInteger next = new AtomicInteger();
+        Runnable worker = () -> {
+            int index;
+            while (isCurrent(currentGeneration, currentToken) && (index = next.getAndIncrement()) < requests.size())
+                search(requests.get(index), index < parallel, query, currentToken, currentGeneration, onComplete);
+        };
         for (int i = 0; i < parallel; i++) {
-            workers.put(pool.submit(() -> {
-                int index;
-                while (isCurrent(currentGeneration, currentToken) && (index = next.getAndIncrement()) < requests.size())
-                    search(requests.get(index), index < parallel, query, currentToken, currentGeneration, onComplete);
-            }), pool);
+            try {
+                workers.put(pool.submit(worker), pool);
+            } catch (RejectedExecutionException rejected) {
+                // Any accepted worker drains this entire queue. With none, only this pool's
+                // sites are unavailable. Other pools can still deliver their results.
+                if (i == 0 && accountFor(requests.size())) scheduleComplete(currentGeneration, onComplete);
+                ThreadPools.log(rejected, "Search worker unavailable");
+                return;
+            }
         }
     }
 
@@ -259,10 +269,16 @@ public final class SiteSearchSession implements AutoCloseable {
     private synchronized boolean finish(int generation, Site site) {
         if (!active || timedOut || this.generation != generation || pending <= 0) return false;
         firstBatch.remove(site);
-        pending--;
+        boolean done = accountFor(1);
         // A Spider may restore its own interrupt after a timeout. Only reset it
         // between sites while this generation still owns a running worker.
         if (pending > 0 && executor != null && !executor.isShutdown()) Thread.interrupted();
+        return done;
+    }
+
+    // Under the session lock. Rejected batches never started and must not clear the caller's interrupt.
+    private boolean accountFor(int count) {
+        pending -= count;
         if (pending == 0 && executor != null) {
             if (ownsExecutor) executor.shutdown();
             workers.clear();

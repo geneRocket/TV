@@ -89,11 +89,9 @@ public final class VodDetailPresenter {
         pending = false;
         port.clearSourceTimeout();
         boolean switching = port.isSourceSwitching();
-        if (result.getList().isEmpty()) empty(result.hasMsg() || result.isRequestFailed());
-        else {
-            Vod vod = result.getList().get(0);
-            port.render(vod);
-        }
+        Vod vod = result.getList().isEmpty() ? null : result.getList().get(0);
+        if (vod == null) empty(result.hasMsg() || result.isRequestFailed());
+        else port.render(vod);
         if (!switching && !TextValues.isEmpty(result.getMsg()) && !port.isSourceSwitching()) port.notifyMessage(result.getMsg());
     }
 

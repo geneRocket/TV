@@ -534,6 +534,7 @@ public class VodPlaybackFlowTest {
         int plays;
         final PlayerEngine proxy = (PlayerEngine) Proxy.newProxyInstance(getClass().getClassLoader(), new Class[]{PlayerEngine.class}, (object, method, args) -> {
             switch (method.getName()) {
+                case "replaceMedia":
                 case "prepare":
                     request = (EngineRequest) args[0];
                     listener = (PlayerEngine.Listener) args[1];

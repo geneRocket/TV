@@ -23,6 +23,28 @@ public class VodPlaybackResolverTest {
                 null, null, null, null, 0, false);
     }
 
+    @Test public void failedManualPreflightDoesNotPublishOrPoisonTheNextAttempt() throws Exception {
+        AtomicInteger changes = new AtomicInteger();
+        try (VodPlaybackResolver resolver = new VodPlaybackResolver(Executors.newSingleThreadExecutor(), Runnable::run,
+                (site, flag, url) -> {
+                    if (url.equals("timeout")) throw new java.net.SocketTimeoutException();
+                    if (url.equals("null")) return null;
+                    return media(url);
+                }, result -> changes.incrementAndGet(), result -> false)) {
+            for (String url : new String[]{"timeout", "null", "   ", "https://example.com/ok"}) {
+                CountDownLatch done = new CountDownLatch(1);
+                AtomicReference<Boolean> accepted = new AtomicReference<>();
+                resolver.stage(new ResolveRequest(1, "other", "HD", url), VodPlaybackResolverTest::preflight, ok -> {
+                    accepted.set(ok);
+                    done.countDown();
+                });
+                assertTrue(url, done.await(3, TimeUnit.SECONDS));
+                assertEquals(url, Boolean.valueOf(url.startsWith("https")), accepted.get());
+                assertEquals(0, changes.get());
+            }
+        }
+    }
+
     @Test public void rejectedPlaybackItemNeverPublishesCandidate() throws Exception {
         CountDownLatch complete = new CountDownLatch(1);
         AtomicBoolean changed = new AtomicBoolean();

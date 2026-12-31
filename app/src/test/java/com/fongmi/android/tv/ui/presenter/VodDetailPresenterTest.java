@@ -73,6 +73,34 @@ public class VodDetailPresenterTest {
         assertEquals(0, h.cancelled);
     }
 
+    @Test public void malformedDetailCannotRenderOrAdvanceTwiceDuringSwitch() {
+        Harness h = new Harness();
+        h.switching = true;
+        VodDetailPresenter page = new VodDetailPresenter(h);
+        page.request();
+        Result malformed = result("site", "video", page.token(), false, "");
+        malformed.setList(Collections.singletonList(null));
+        page.accept(malformed);
+        page.sourceTimedOut();
+        page.accept(malformed);
+        assertEquals(0, h.renders);
+        assertEquals(1, h.continued);
+        assertEquals(1, h.resumed);
+    }
+
+    @Test public void silentRequestFailureOffersAnotherSourceWithKnownName() {
+        Harness h = new Harness();
+        h.name = true;
+        VodDetailPresenter page = new VodDetailPresenter(h);
+        page.request();
+        Result failed = result("site", "video", page.token(), false, "");
+        failed.setRequestFailed(true);
+        page.accept(failed);
+        assertEquals(1, h.offered);
+        assertEquals(0, h.recovered);
+        assertEquals(0, h.finished);
+    }
+
     private static Result result(String key,String video,String token,boolean content,String message) {
         Result result=new Result() {
             @Override public String getKey(){return key;}
