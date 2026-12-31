@@ -1,6 +1,7 @@
 package com.fongmi.android.tv.player.vod;
 
 import com.fongmi.android.tv.api.config.VodConfig;
+import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Vod;
 import com.fongmi.android.tv.player.SourceHealthRegistry;
 import com.fongmi.android.tv.utils.SearchSorter;
@@ -12,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 
 /** Handoff from the combined search tab to playback. Per-site tabs keep every original item. */
@@ -48,6 +50,13 @@ public final class VodAggregationService {
         return title + '\u001f' + (year.isEmpty() ? item.getVodDirector() : year) + '\u001f' + kind(item.getTypeName());
     }
 
+    private static boolean containsRoute(List<Vod> group, Vod candidate) {
+        for (Vod item : group) {
+            if (candidate.getSiteKey().equals(item.getSiteKey()) && candidate.getVodId().equals(item.getVodId())) return true;
+        }
+        return false;
+    }
+
     public static synchronized List<Vod> collapse(List<Vod> ranked) {
         List<Vod> visible = new ArrayList<>();
         Map<String, List<Vod>> batch = new LinkedHashMap<>();
@@ -61,6 +70,8 @@ public final class VodAggregationService {
                 continue;
             }
             List<Vod> group = batch.computeIfAbsent(id, ignored -> new ArrayList<>());
+            // Overlapping pages must not spend the bounded handoff slots on duplicate routes.
+            if (containsRoute(group, item)) continue;
             if (group.isEmpty()) {
                 positions.put(id, visible.size());
                 visible.add(item);
@@ -94,15 +105,19 @@ public final class VodAggregationService {
         return visible;
     }
 
-    public static synchronized List<Vod> alternatives(String site, String id, Vod detail) {
+    public static List<Vod> alternatives(String site, String id, Vod detail) {
+        return alternatives(site, id, detail, VodConfig.get()::getSite);
+    }
+
+    static synchronized List<Vod> alternatives(String site, String id, Vod detail, Function<String, Site> lookup) {
         List<Vod> result = new ArrayList<>();
         List<Vod> group = groups.get(key(site, id));
         if (group == null || group.stream().noneMatch(item -> site.equals(item.getSiteKey())
-                && id.equals(item.getVodId()) && item.getSite() == VodConfig.get().getSite(site))) return result;
+                && id.equals(item.getVodId()) && item.getSite() == lookup.apply(site))) return result;
         String title = SearchSorter.matchTitle(detail.getVodName(), detail.getVodYear());
         for (Vod item : group) {
             if (site.equals(item.getSiteKey()) && id.equals(item.getVodId())) continue;
-            if (item.getSite() == null || VodConfig.get().getSite(item.getSiteKey()) != item.getSite()
+            if (item.getSite() == null || lookup.apply(item.getSiteKey()) != item.getSite()
                     || !item.getSite().isChangeable() || !item.getSite().isSearchable()) continue;
             if (SearchSorter.isSourceCandidate(item, title, true, 0)) result.add(item);
         }

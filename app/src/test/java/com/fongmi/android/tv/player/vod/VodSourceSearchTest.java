@@ -156,7 +156,7 @@ public class VodSourceSearchTest {
         assertEquals(0, port.exhausted);
     }
 
-    private static final class Port implements VodSourceSearch.Port {
+    static class Port implements VodSourceSearch.Port {
         final List<Vod> candidates = new ArrayList<>();
         final java.util.Set<String> broken = new java.util.HashSet<>();
         Vod opened;

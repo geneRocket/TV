@@ -148,7 +148,7 @@ public final class VodSourceSearch implements AutoCloseable {
     }
 
     private boolean eligible(Vod item) {
-        if (item.getSite() == null || !item.getSite().isChangeable()) return false;
+        if (item.getSite() == null || !item.getSite().isChangeable() || !item.getSite().isSearchable()) return false;
         String key = port.sourceKey(item);
         return key != null && !key.isEmpty() && !key.equals(port.currentSourceKey()) && !port.isBrokenSource(key)
                 && !SourceHealthRegistry.get().isCircuitOpen(item.getSiteKey());

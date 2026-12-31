@@ -127,13 +127,15 @@ public final class SearchSorter {
     public static Vod pollMatchingSource(Supplier<Vod> poll, String title) {
         Vod item;
         while ((item = poll.get()) != null) {
+            // The pool may have come from a manual search, or the setting may have changed.
+            if (item.getSite() != null && (!item.getSite().isChangeable() || !item.getSite().isSearchable())) continue;
             if (matchesDetailFallback(title, item.getVodName(), item.getVodYear())) return item;
         }
         return null;
     }
 
     private static final java.util.regex.Pattern SEASON_SUFFIX = java.util.regex.Pattern.compile(
-            "(?:第\\s*[0-9零〇一二兩两三四五六七八九十百千]+\\s*季|\\bs(?:eason)?\\s*\\d{1,3})$");
+            "(?:第\\s*[0-9零〇一二兩两三四五六七八九十百千]+\\s*季|(?<![a-z0-9])s(?:eason)?\\s*\\d{1,3})$");
 
     public static String normalizeTitle(String value) {
         if (value == null) return "";

@@ -158,13 +158,17 @@ public final class VodPlaybackFlow implements PlaybackInput.Handler, AutoCloseab
     }
 
     void monitor(VodPlaybackCheckpoint snapshot) {
+        monitor(snapshot, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
+    }
+
+    void monitor(VodPlaybackCheckpoint snapshot, long now) {
         if (closed || recovery == null || !port.isCurrent() || !coordinator.monitoringAllowed()
                 || coordinator.state().getEpisode() != snapshot.getEpisode()) {
             watchdog.reset();
             return;
         }
         boolean waiting = coordinator.state().getPhase() == VodPlaybackPhase.BUFFERING;
-        PlaybackWatchdog.Action action = watchdog.sample(java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()),
+        PlaybackWatchdog.Action action = watchdog.sample(now,
                 coordinator.observed(snapshot), waiting, waiting && !recovery.hasAlternative());
         if (action == PlaybackWatchdog.Action.RECOVER || action == PlaybackWatchdog.Action.FREQUENT_BUFFERING) {
             if (recovery.mayRecover()) {

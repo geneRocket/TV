@@ -472,7 +472,7 @@ public class VodPlaybackFlowTest {
         assertEquals(20000, f.coordinator.currentPosition());
     }
 
-    private static class Fixture implements VodPlaybackFlow.Port {
+    static class Fixture implements VodPlaybackFlow.Port {
         int lineResets;
         @Override public void resetLineAttempts() { lineResets++; }
         Engine engine = new Engine();
@@ -526,7 +526,7 @@ public class VodPlaybackFlowTest {
         @Override public void finish() {}
     }
 
-    private static class Engine {
+    static class Engine {
         EngineRequest request;
         PlayerEngine.Listener listener;
         EngineSnapshot snapshot = EngineSnapshot.EMPTY;
