@@ -58,7 +58,7 @@ case "$profile" in
     )
     ;;
   android)
-    tests=(RoomHistoryIntegrationTest ExoNetworkIntegrationTest)
+    tests=(RoomHistoryIntegrationTest ExoNetworkIntegrationTest ExoRoomIntegrationTest)
     ;;
   integration)
     tests=(

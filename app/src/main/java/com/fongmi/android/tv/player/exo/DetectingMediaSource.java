@@ -146,8 +146,14 @@ final class DetectingMediaSource extends CompositeMediaSource<Void> implements L
         }
 
         boolean take(DataSpec spec) {
-            return spec.uri.equals(uri) && spec.httpMethod == DataSpec.HTTP_METHOD_GET
-                    && spec.position == 0 && spec.length == C.LENGTH_UNSET && available.compareAndSet(true, false);
+            if (!spec.uri.equals(uri) || spec.httpMethod != DataSpec.HTTP_METHOD_GET) return false;
+            // The probe used only the factory defaults. A per-request override (e.g. Cookie)
+            // must reach the server before this resource can be consumed.
+            if (!spec.httpRequestHeaders.isEmpty()) {
+                discard();
+                return false;
+            }
+            return spec.position == 0 && spec.length == C.LENGTH_UNSET && available.compareAndSet(true, false);
         }
 
         void discard() {
@@ -158,7 +164,7 @@ final class DetectingMediaSource extends CompositeMediaSource<Void> implements L
     }
 
     /** Only the first full GET of this exact resource can take ownership of the open response. */
-    private static final class FirstRead implements DataSource {
+    static final class FirstRead implements DataSource {
         private final Probe probe;
         private final HttpDataSource normal;
         private boolean usingProbe;

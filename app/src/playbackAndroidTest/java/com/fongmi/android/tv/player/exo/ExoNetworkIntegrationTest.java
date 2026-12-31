@@ -5,6 +5,8 @@ import android.net.Uri;
 
 import androidx.media3.common.C;
 import androidx.media3.common.PlaybackException;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.HttpDataSource;
 
@@ -28,6 +30,8 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 28, manifest = Config.NONE, application = Application.class)
 public class ExoNetworkIntegrationTest {
+    private static final String LONG_BODY = "binary-" + String.join("", java.util.Collections.nCopies(1000, "0123456789"));
+    private static final String PLAYLIST = "#EXTM3U\n#EXTINF:6,\nvideo.ts\n#EXT-X-ENDLIST\n";
     private final AtomicInteger requests = new AtomicInteger();
     private final CountDownLatch accepted = new CountDownLatch(1);
     private final CountDownLatch unblock = new CountDownLatch(1);
@@ -46,6 +50,28 @@ public class ExoNetworkIntegrationTest {
             if (session.getUri().equals("/missing")) return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "missing");
             if (!"sid=test".equals(session.getHeaders().get("cookie"))) {
                 return newFixedLengthResponse(Response.Status.UNAUTHORIZED, MIME_PLAINTEXT, "auth");
+            }
+            if (session.getUri().equals("/movie.m3u8")) {
+                return newFixedLengthResponse(Response.Status.OK, "application/vnd.apple.mpegurl", LONG_BODY);
+            }
+            if (session.getUri().equals("/html")) {
+                return newFixedLengthResponse(Response.Status.OK, "video/mp4", "<!DOCTYPE html><html>login</html>");
+            }
+            if (session.getUri().equals("/retry") && requests.get() == 1) {
+                return newFixedLengthResponse(Response.Status.SERVICE_UNAVAILABLE, MIME_PLAINTEXT, "busy");
+            }
+            if (session.getUri().equals("/playlist") || session.getUri().equals("/retry")) {
+                return newFixedLengthResponse(Response.Status.OK, "application/octet-stream", PLAYLIST);
+            }
+            if (session.getUri().equals("/redirect")) {
+                Response redirect = newFixedLengthResponse(Response.Status.REDIRECT, MIME_PLAINTEXT, "");
+                redirect.addHeader("Location", "/range");
+                return redirect;
+            }
+            if (session.getUri().equals("/outside")) {
+                Response end = newFixedLengthResponse(Response.Status.RANGE_NOT_SATISFIABLE, MIME_PLAINTEXT, "");
+                end.addHeader("Content-Range", "bytes */10");
+                return end;
             }
             if (session.getUri().equals("/range") && "bytes=4-".equals(session.getHeaders().get("range"))) {
                 Response range = newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, "video/mp2t", "456789");
@@ -77,6 +103,10 @@ public class ExoNetworkIntegrationTest {
     private void read(String path) throws Exception {
         try {
             assertEquals(6, source.open(spec(path)));
+            if (path.equals("/redirect")) {
+                assertEquals("/range", source.getUri().getPath());
+                assertEquals(206, source.getResponseCode());
+            }
             byte[] buffer = new byte[4];
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             int count;
@@ -89,6 +119,62 @@ public class ExoNetworkIntegrationTest {
         read("/range");
         read("/ignores-range");
         assertEquals(2, requests.get());
+    }
+
+    @Test public void sameOriginRedirectPreservesCookieAndSeekRange() throws Exception {
+        read("/redirect");
+        assertEquals(2, requests.get());
+        assertNull(source.getUri());
+        assertEquals(-1, source.getResponseCode());
+    }
+
+    @Test public void rangeAtExactEndReturnsEofAndNextOpenStartsClean() throws Exception {
+        DataSpec end = spec("/outside").buildUpon().setPosition(10).build();
+        assertEquals(0, source.open(end));
+        assertEquals(416, source.getResponseCode());
+        assertEquals(C.RESULT_END_OF_INPUT, source.read(new byte[1], 0, 1));
+        source.close();
+        read("/range");
+    }
+
+    @Test public void seekPastEndDistinguishesRejectedAndIgnoredRange() throws Exception {
+        DataSpec rejected = spec("/outside").buildUpon().setPosition(11).build();
+        HttpDataSource.InvalidResponseCodeException failure = assertThrows(
+                HttpDataSource.InvalidResponseCodeException.class, () -> source.open(rejected));
+        assertEquals(416, failure.responseCode);
+        assertTrue(androidx.media3.datasource.DataSourceException.isCausedByPositionOutOfRange(failure));
+        source.close();
+        DataSpec ignored = spec("/ignores-range").buildUpon().setPosition(11).build();
+        HttpDataSource.HttpDataSourceException error = assertThrows(
+                HttpDataSource.HttpDataSourceException.class, () -> source.open(ignored));
+        assertEquals(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE, error.reason);
+        source.close();
+        read("/range");
+    }
+
+    @Test public void boundedReadStopsAtRequestedLengthWhenServerIgnoresRange() throws Exception {
+        DataSpec bounded = spec("/ignores-range").buildUpon().setLength(3).build();
+        assertEquals(3, source.open(bounded));
+        byte[] buffer = new byte[10];
+        int offset = 0;
+        int count;
+        while ((count = source.read(buffer, offset, buffer.length - offset)) != C.RESULT_END_OF_INPUT) {
+            assertTrue(count > 0);
+            offset += count;
+        }
+        assertEquals("456", new String(buffer, 0, offset, "UTF-8"));
+        source.close();
+        read("/range");
+    }
+
+    @Test public void requestSpecificCookieFailureDoesNotPoisonNextSegment() throws Exception {
+        DataSpec bad = spec("/range").buildUpon().setHttpRequestHeaders(
+                java.util.Collections.singletonMap(" cookie ", "stale")).build();
+        HttpDataSource.InvalidResponseCodeException failure = assertThrows(
+                HttpDataSource.InvalidResponseCodeException.class, () -> source.open(bad));
+        assertEquals(401, failure.responseCode);
+        source.close();
+        read("/range");
     }
 
     @Test public void expiredAndMissingSegmentsAllowFreshRequest() throws Exception {
@@ -109,6 +195,98 @@ public class ExoNetworkIntegrationTest {
         source.close();
         unblock.countDown();
         read("/range");
+        assertEquals(2, requests.get());
+    }
+
+    private DetectingMediaSource.Probe probe(String path) {
+        return new DetectingMediaSource.Probe(spec(path).uri, source);
+    }
+
+    private DataSource reader(DetectingMediaSource.Probe probe) {
+        MyOkhttpDataSource normal = new MyOkhttpDataSource.Factory(http).createDataSource();
+        normal.setRequestProperty("Cookie", "sid=test");
+        return new DetectingMediaSource.FirstRead(probe, normal);
+    }
+
+    private String body(DataSource reader, DataSpec request) throws Exception {
+        try {
+            reader.open(request);
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[7];
+            int count;
+            while ((count = reader.read(buffer, 0, buffer.length)) != C.RESULT_END_OF_INPUT) {
+                assertTrue(count > 0);
+                bytes.write(buffer, 0, count);
+            }
+            return bytes.toString("UTF-8");
+        } finally {
+            reader.close();
+        }
+    }
+
+    @Test public void extensionlessPlaylistReplaysPrefixOnceWithoutSecondDownload() throws Exception {
+        DetectingMediaSource.Probe probe = probe("/playlist");
+        probe.load();
+        assertEquals(MimeTypes.APPLICATION_M3U8, probe.mime);
+        DataSource reader = reader(probe);
+        assertEquals(PLAYLIST, body(reader, new DataSpec(probe.uri)));
+        assertEquals(1, requests.get());
+        assertEquals(PLAYLIST, body(reader, new DataSpec(probe.uri)));
+        assertEquals(2, requests.get());
+    }
+
+    @Test public void misleadingPlaylistSuffixReplaysPrefixThenRemainingProgressiveStream() throws Exception {
+        DetectingMediaSource.Probe probe = probe("/movie.m3u8");
+        probe.load();
+        assertEquals(MediaPrefix.PROGRESSIVE, probe.mime);
+        assertEquals(LONG_BODY, body(reader(probe), new DataSpec(probe.uri)));
+        assertEquals(1, requests.get());
+    }
+
+    @Test public void differentAddressAndSeekCannotReadOldProbeBytes() throws Exception {
+        DetectingMediaSource.Probe probe = probe("/playlist");
+        probe.load();
+        try {
+            DataSource reader = reader(probe);
+            assertEquals("0123456789", body(reader, new DataSpec(spec("/other").uri)));
+            assertEquals(PLAYLIST.substring(4), body(reader, spec("/playlist")));
+            assertEquals(3, requests.get());
+        } finally { probe.discard(); }
+        assertNull(source.getUri());
+    }
+
+    @Test public void newRequestCredentialsCannotReuseEarlierAuthenticatedProbe() throws Exception {
+        DetectingMediaSource.Probe probe = probe("/playlist");
+        probe.load();
+        try {
+            DataSpec changed = new DataSpec.Builder().setUri(probe.uri).setHttpRequestHeaders(
+                    java.util.Collections.singletonMap("Cookie", "expired")).build();
+            HttpDataSource.InvalidResponseCodeException error = assertThrows(
+                    HttpDataSource.InvalidResponseCodeException.class, () -> body(reader(probe), changed));
+            assertEquals(401, error.responseCode);
+            assertEquals(2, requests.get());
+            assertNull(source.getUri());
+            assertFalse(probe.take(new DataSpec(probe.uri)));
+        } finally { probe.discard(); }
+    }
+
+    @Test public void htmlMasqueradingAsVideoIsRejectedAndReleasesConnection() throws Exception {
+        DetectingMediaSource.Probe probe = probe("/html");
+        assertThrows(HttpDataSource.InvalidContentTypeException.class, probe::load);
+        assertFalse(probe.take(new DataSpec(probe.uri)));
+        assertNull(source.getUri());
+        read("/range");
+    }
+
+    @Test public void retryAfterServiceUnavailableUsesFreshProbeAndReplaysWholePlaylist() throws Exception {
+        DetectingMediaSource.Probe probe = probe("/retry");
+        HttpDataSource.InvalidResponseCodeException error = assertThrows(
+                HttpDataSource.InvalidResponseCodeException.class, probe::load);
+        assertEquals(503, error.responseCode);
+        assertFalse(probe.take(new DataSpec(probe.uri)));
+        probe.load();
+        assertEquals(MimeTypes.APPLICATION_M3U8, probe.mime);
+        assertEquals(PLAYLIST, body(reader(probe), new DataSpec(probe.uri)));
         assertEquals(2, requests.get());
     }
 

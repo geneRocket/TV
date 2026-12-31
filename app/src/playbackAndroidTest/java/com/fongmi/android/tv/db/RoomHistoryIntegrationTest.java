@@ -6,6 +6,8 @@ import android.database.sqlite.SQLiteDatabase;
 
 import com.fongmi.android.tv.bean.History;
 import com.fongmi.android.tv.repository.HistoryStorage;
+import com.fongmi.android.tv.repository.HistoryRepository;
+import com.fongmi.android.tv.repository.PersistenceScope;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -21,6 +23,9 @@ import org.robolectric.annotation.SQLiteMode;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.ArrayDeque;
+import java.util.List;
+import java.util.Queue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -81,6 +86,86 @@ public class RoomHistoryIntegrationTest {
             }));
         }
         try (AppDatabase db = open()) {
+            assertEquals(21000, db.getHistoryDao().find(1, KEY).getPosition());
+        }
+    }
+
+    private History otherSource() {
+        History other = row(65000);
+        other.setCid(2);
+        other.setKey("site@@@series@@@2");
+        other.setCreateTime(200);
+        other.setVodName("同一部影片");
+        return other;
+    }
+
+    @Test public void deletingOneConfigInvalidatesItsQueuedProgressOnly() {
+        Queue<Runnable> writes = new ArrayDeque<>();
+        try (AppDatabase db = open()) {
+            HistoryStorage storage = new HistoryStorage(db::getHistoryDao, key -> {}, () -> {},
+                    writes::add, writes::add, System::currentTimeMillis, value -> value);
+            storage.save(row(21000));
+            History pending = row(49000);
+            pending.setCreateTime(110);
+            storage.saveAsync(pending);
+            storage.saveAsync(otherSource());
+            assertFalse(writes.isEmpty());
+            storage.delete(1);
+            while (!writes.isEmpty()) writes.remove().run();
+        }
+        try (AppDatabase db = open()) {
+            assertNull(db.getHistoryDao().find(1, KEY));
+            assertEquals(65000, db.getHistoryDao().find(2, otherSource().getKey()).getPosition());
+        }
+    }
+
+    @Test public void recentCombinesSubscriptionsWithoutOverwritingIndividualProgress() {
+        try (AppDatabase db = open()) {
+            History first = row(21000);
+            first.setVodName("同一部影片");
+            db.getHistoryDao().insertOrUpdate(List.of(first, otherSource()));
+        }
+        try (AppDatabase db = open()) {
+            HistoryStorage storage = new HistoryStorage(db::getHistoryDao, key -> {}, () -> {},
+                    Runnable::run, Runnable::run, System::currentTimeMillis, value -> value);
+            HistoryRepository repo = new HistoryRepository(storage, () -> new PersistenceScope(1, List.of(1, 2)));
+            List<History> recent = repo.recent(10);
+            assertEquals(1, recent.size());
+            assertEquals(2, recent.get(0).getCid());
+            assertEquals(65000, recent.get(0).getPosition());
+            assertEquals(21000, repo.in(PersistenceScope.single(1)).recent(1).get(0).getPosition());
+            assertEquals(65000, repo.in(PersistenceScope.single(2)).recent(1).get(0).getPosition());
+        }
+    }
+
+    @Test public void delayedPosterCannotReplaceNewerArtworkOrProgress() {
+        try (AppDatabase db = open()) {
+            History first = row(21000);
+            first.setVodPic(null);
+            db.getHistoryDao().insertOrUpdate(first);
+            assertEquals(1, db.getHistoryDao().updatePoster(1, KEY, 100, null, "first.jpg"));
+            History latest = row(56000);
+            latest.setCreateTime(200);
+            latest.setVodPic("latest.jpg");
+            db.getHistoryDao().insertOrUpdate(latest);
+            assertEquals(0, db.getHistoryDao().updatePoster(1, KEY, 100, "latest.jpg", "old.jpg"));
+            assertEquals(0, db.getHistoryDao().updatePoster(1, KEY, 200, "first.jpg", "old.jpg"));
+        }
+        try (AppDatabase db = open()) {
+            History saved = db.getHistoryDao().find(1, KEY);
+            assertEquals("latest.jpg", saved.getVodPic());
+            assertEquals(56000, saved.getPosition());
+        }
+    }
+
+    @Test public void conflictingHistoryImportRollsBackDeleteAndPartialInserts() {
+        try (AppDatabase db = open()) {
+            db.getHistoryDao().insertOrUpdate(row(21000));
+            assertThrows(IllegalStateException.class, () ->
+                    db.getHistoryDao().replaceHistory(1, List.of(row(80000), row(90000))));
+        }
+        try (AppDatabase db = open()) {
+            assertEquals(1, db.getHistoryDao().find(1).size());
             assertEquals(21000, db.getHistoryDao().find(1, KEY).getPosition());
         }
     }
