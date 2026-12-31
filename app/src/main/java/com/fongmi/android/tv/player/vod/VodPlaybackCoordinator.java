@@ -266,10 +266,13 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         boolean keep = policy == StartPolicy.KEEP_CURRENT_POSITION;
         // A working route can keep rendering during resolution. New episodes and failed
         // sessions must still stop immediately. Reject all events from the old attempt.
-        holdingSource = keep && changed && playbackAllowed && (holdingSource || acceptingSession && hasWorkingSource());
-        seekDuringHandoff = false;
+        // During a second request the state already names the pending route, not the rendering one.
+        boolean continuing = keep && playbackAllowed && holdingSource;
+        boolean handoff = keep && (changed || continuing);
+        holdingSource = handoff && playbackAllowed && (continuing || acceptingSession && hasWorkingSource());
+        seekDuringHandoff = continuing && seekDuringHandoff;
         played = false;
-        metrics.begin(keep && changed);
+        metrics.begin(handoff);
         pendingRequestId = currentRequest;
         parsing = false;
         acceptingSession = false;
@@ -285,8 +288,8 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         boolean saved = fromHistory && resumePosition(episode) > 0 && resumeDuration > 0;
         if (saved) resumeOrSeekPosition = startPosition;
         else if (!keep) resumeOrSeekPosition = 0;
-        boolean protect = saved || keep && (changed || resumeGuard.pending());
-        resumeGuard.start(protect ? startPosition : 0, saved ? resumeDuration : lastDuration, saved || changed);
+        boolean protect = saved || handoff || keep && resumeGuard.pending();
+        resumeGuard.start(protect ? startPosition : 0, saved ? resumeDuration : lastDuration, saved || changed || continuing);
         if (!keep) lastDuration = 0;
         clearPreservedPosition();
         publish(new VodPlaybackState(VodPlaybackPhase.RESOLVING, episode, index, startPosition, -1, null));
@@ -381,6 +384,11 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
             position = currentPosition();
             EngineSnapshot candidate = session.snapshot();
             PlaybackState playback = session.state();
+            // The held engine can advance while the replacement is still resolving.
+            if (holdingSource && !seekDuringHandoff && candidate != null
+                    && candidate.getSessionId() == playback.getSessionId()) {
+                position = Math.max(position, candidate.getPosition());
+            }
             if (candidate != null && playback.getItem() != null && state.getEpisode() != null
                     && candidate.getSessionId() == playback.getSessionId()
                     && playback.getItem().getIdentity().equals(state.getEpisode().getIdentity())) snapshot = candidate;

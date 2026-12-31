@@ -154,13 +154,11 @@ public final class IjkPlayerEngine implements PlayerEngine, IMediaPlayer.Listene
     public void release() {
         if (released) return;
         released = true;
-        removeReadyFallback();
-        pendingReady = false;
-        phase = EnginePhase.RELEASED;
-        closeBridge();
-        player.removeListener(this);
-        player.release();
         listener = null;
+        phase = EnginePhase.RELEASED;
+        pendingReady = false;
+        EngineCleanup.release(this::removeReadyFallback, this::closeBridge,
+                () -> player.removeListener(this), player::release);
     }
 
     @Override

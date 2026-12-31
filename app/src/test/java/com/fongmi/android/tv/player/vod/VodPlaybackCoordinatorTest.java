@@ -46,10 +46,32 @@ public class VodPlaybackCoordinatorTest {
         assertEquals(stops, engine.stops);
         engine.emit(EngineEvent.state(old, EnginePhase.READY, 24_000, 500_000));
         assertEquals(VodPlaybackPhase.RESOLVING, coordinator.state().getPhase());
+        assertEquals(24_000, coordinator.checkpoint().getPosition());
         resolver.resolve(resolver.lastRequestId);
         assertEquals(stops + 1, engine.stops);
         assertEquals("new-url", engine.request.getUrl());
         assertEquals(24_000, engine.request.getStartPosition());
+    }
+
+    @Test public void repeatingPendingRouteRetainsOldVideoAndExplicitSeek() {
+        ManualResolver resolver = new ManualResolver();
+        FakeEngine engine = new FakeEngine();
+        VodPlaybackCoordinator coordinator = coordinator(resolver, engine);
+        coordinator.play(0, StartPolicy.FRESH);
+        resolver.resolve(resolver.lastRequestId);
+        engine.emit(EngineEvent.state(engine.request.getSessionId(), EnginePhase.READY, 20_000, 500_000));
+        int stops = engine.stops;
+        coordinator.setEpisodes(Collections.singletonList(new VodEpisode("b", "b", "line", "1", "url-b")));
+        coordinator.play(0, StartPolicy.KEEP_CURRENT_POSITION);
+        long stale = resolver.lastRequestId;
+        coordinator.seekTo(5000);
+        assertEquals(5000, coordinator.checkpoint().getPosition());
+        coordinator.play(0, StartPolicy.KEEP_CURRENT_POSITION);
+        resolver.resolve(stale);
+        assertEquals(stops, engine.stops);
+        resolver.resolve(resolver.lastRequestId);
+        assertEquals(stops + 1, engine.stops);
+        assertEquals(5000, engine.request.getStartPosition());
     }
 
     @Test public void pausedHandoffRespectsSeekAndSupersededResolver() {

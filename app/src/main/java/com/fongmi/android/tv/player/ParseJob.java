@@ -34,7 +34,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import okhttp3.HttpUrl;
@@ -45,9 +44,29 @@ import okhttp3.Call;
 public class ParseJob implements ParseCallback {
 
     private final List<CustomWebView> webViews;
-    private final CopyOnWriteArrayList<Future<?>> parseTasks;
+    // Each job owns its candidates, never the shared executor.
+    static final class Candidates implements AutoCloseable {
+        private final ExecutorService pool;
+        private final List<Future<?>> tasks = new ArrayList<>();
+        private boolean closed;
+
+        Candidates(ExecutorService pool) { this.pool = pool; }
+
+        synchronized boolean submit(Runnable work) {
+            if (closed) return false;
+            tasks.add(pool.submit(work));
+            return true;
+        }
+
+        @Override public synchronized void close() {
+            closed = true;
+            for (Future<?> task : tasks) ThreadPools.cancel(pool, task);
+            tasks.clear();
+        }
+    }
+
+    private final Candidates candidates = new Candidates(ThreadPools.parse());
     private ExecutorService executor;
-    private ExecutorService infinite;
     private Future<?> task;
     private final Set<Call> activeCalls;
     private volatile boolean callsCancelled;
@@ -66,9 +85,7 @@ public class ParseJob implements ParseCallback {
 
     public ParseJob(ParseCallback callback) {
         this.executor = ThreadPools.newSingle("parse-job");
-        this.infinite = ThreadPools.parse();
         this.webViews = new ArrayList<>();
-        this.parseTasks = new CopyOnWriteArrayList<>();
         this.activeCalls = ConcurrentHashMap.newKeySet();
         this.callback = callback;
         this.completed = new AtomicBoolean(false);
@@ -79,7 +96,8 @@ public class ParseJob implements ParseCallback {
         callsCancelled = false;
         completed.set(false);
         setParse(result, useParse);
-        execute(result);
+        if (parse == null) onParseError();
+        else execute(result);
         return this;
     }
 
@@ -87,7 +105,11 @@ public class ParseJob implements ParseCallback {
         VodConfig config = VodConfig.get();
         if (useParse) parse = config.getParse();
         if (result.getPlayUrl().startsWith("json:")) parse = Parse.get(1, result.getPlayUrl().substring(5));
-        if (result.getPlayUrl().startsWith("parse:")) parse = config.getParse(result.getPlayUrl().substring(6), result.getKey());
+        if (result.getPlayUrl().startsWith("parse:")) {
+            parse = config.getParse(result.getPlayUrl().substring(6), result.getKey());
+            // An unavailable named parser is not a WebView URL.
+            if (parse == null) return;
+        }
         if (parse == null || parse.isEmpty()) parse = Parse.get(0, result.getPlayUrl());
         else parse = parse.copy();
         if (parse.getType() == 2 || parse.getType() == 3) {
@@ -96,6 +118,8 @@ public class ParseJob implements ParseCallback {
                 parserJar = config.getSite(result.getKey()).getJar();
             }
             parserEntries = config.getParses();
+        } else if (parse.getType() == 4) {
+            parserEntries = config.automaticParses(result.getKey());
         }
         parse.getExt().setHeader(App.gson().toJsonTree(mergeHeaders(parse.getHeaders(), result.getHeaders())));
         parse.setClick(getClick(result));
@@ -212,15 +236,17 @@ public class ParseJob implements ParseCallback {
     }
 
     private void godParse(String webUrl, String flag) throws Exception {
-        List<Parse> json = VodConfig.get().getParses(1, flag);
-        List<Parse> webs = VodConfig.get().getParses(0, flag);
+        List<Parse> json = VodConfig.matchingParses(parserEntries, 1, flag);
+        List<Parse> webs = VodConfig.matchingParses(parserEntries, 0, flag);
         if (json.isEmpty()) {
             if (!webs.isEmpty()) startWeb(webs, webUrl);
             else onParseError();
             return;
         }
         CountDownLatch latch = new CountDownLatch(json.size());
-        for (Parse item : json) parseTasks.add(infinite.submit(() -> jsonParse(latch, item, webUrl)));
+        for (Parse item : json) {
+            if (completed.get() || !candidates.submit(() -> jsonParse(latch, item, webUrl))) return;
+        }
         if (!webs.isEmpty()) {
             startWeb(webs, webUrl);
             return;
@@ -411,7 +437,7 @@ public class ParseJob implements ParseCallback {
     }
 
     public void stop() {
-        if (stopped && executor == null && infinite == null) return;
+        if (stopped && executor == null) return;
         stopped = true;
         completed.set(true);
         clearTimeout();
@@ -420,11 +446,8 @@ public class ParseJob implements ParseCallback {
         if (task != null) task.cancel(true);
         cancelActiveCalls();
         ExecutorService currentExecutor = executor;
-        ExecutorService currentInfinite = infinite;
         ThreadPools.shutdown(currentExecutor);
-        for (Future<?> task : parseTasks) ThreadPools.cancel(currentInfinite, task);
-        parseTasks.clear();
-        infinite = null;
+        candidates.close();
         this.task = null;
         executor = null;
         timeout = null;

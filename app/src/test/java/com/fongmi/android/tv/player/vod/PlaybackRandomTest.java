@@ -11,10 +11,10 @@ import static org.junit.Assert.*;
 
 public class PlaybackRandomTest {
     @Test public void replayableMixedPlaybackActions() {
-        for (long seed : new long[]{7, 1949, 20261231, 0x5eed}) exercise(seed);
+        for (long seed : new long[]{7, 1949, 20261231, 0x5eed}) exercise(seed, 500);
     }
 
-    private void exercise(long seed) {
+    void exercise(long seed, int steps) {
         Random random = new Random(seed);
         VodPlaybackFlowTest.Fixture page = new VodPlaybackFlowTest.Fixture();
         ExoTestPlayer player = new ExoTestPlayer();
@@ -24,7 +24,7 @@ public class PlaybackRandomTest {
         long target = 0;
         String site = "a";
         open(page, player, site, episode, StartPolicy.FRESH, target);
-        for (int step = 0; step < 500; step++) {
+        for (int step = 0; step < steps; step++) {
             int action = random.nextInt(10);
             String trace = "seed=" + seed + " step=" + step + " action=" + action;
             switch (action) {

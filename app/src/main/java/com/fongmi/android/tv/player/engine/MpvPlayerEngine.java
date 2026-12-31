@@ -344,17 +344,21 @@ public final class MpvPlayerEngine implements PlayerEngine, SurfaceHolder.Callba
     @Override public void release() {
         if (released) return;
         released = true;
-        pendingSeek = C.TIME_UNSET;
-        Setting.removeAudioListener(onAudioSettingChanged);
-        unregisterVolumeReceiver();
-        main.removeCallbacksAndMessages(null);
-        view.getHolder().removeCallback(this);
-        mpv.removeObserver(this);
-        if (attached) { mpv.setPropertyString("vo", "null"); mpv.detachSurface(); }
-        closeBridge();
-        mpv.destroy();
         listener = null;
         phase = EnginePhase.RELEASED;
+        pendingSeek = C.TIME_UNSET;
+        boolean detach = attached;
+        attached = false;
+        EngineCleanup.release(
+                () -> Setting.removeAudioListener(onAudioSettingChanged),
+                this::unregisterVolumeReceiver,
+                () -> main.removeCallbacksAndMessages(null),
+                () -> view.getHolder().removeCallback(this),
+                () -> mpv.removeObserver(this),
+                () -> { if (detach) mpv.setPropertyString("vo", "null"); },
+                () -> { if (detach) mpv.detachSurface(); },
+                this::closeBridge,
+                mpv::destroy);
     }
     @Override public void surfaceCreated(SurfaceHolder holder) {
         if (released || attached) return;

@@ -71,14 +71,15 @@ case "$profile" in
     ;;
   failure)
     tests=(
-      PlaybackHttpIntegrationTest VodPlaybackResolverTest ParseJobTest HistoryWriteFailureTest ExoPlaybackHistoryTest ExoPlayerEngineSeekTest PlaybackRecoveryTest
+      EngineCleanupTest VodPlaybackCoordinatorTest VodConfigParseSelectionTest PlaybackHttpIntegrationTest VodPlaybackResolverTest ParseJobTest HistoryWriteFailureTest ExoPlaybackHistoryTest ExoPlayerEngineSeekTest PlaybackRecoveryTest
       PlaybackContinuityTest VodFailoverTest VodRecoveryFlowTest LiveStallMonitorTest LiveContinuityTest
       MyOkhttpDataSourceTest MediaPrefixTest PlaybackSourcePipelineTest MpvHttpBridgeTest
     )
     ;;
+  scale) tests=(ConfigScaleTest HistoryScaleTest PlaybackScaleTest SearchScaleTest) ;;
   stress) tests=(PlaybackStressTest) ;;
   random) tests=(PlaybackRandomTest) ;;
-  *) echo "Usage: $0 [smoke|daily|core|integration|failure|stress|random|android] [Gradle options...]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [smoke|daily|core|integration|failure|stress|scale|random|android] [Gradle options...]" >&2; exit 2 ;;
 esac
 
 if [[ "$profile" == daily || "$profile" == core ]]; then

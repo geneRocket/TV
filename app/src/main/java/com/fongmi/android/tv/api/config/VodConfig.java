@@ -602,7 +602,9 @@ public class VodConfig {
         for (Parse item : parses) {
             if (item.sourceId() == cid && item.originalName().equals(name)) return item;
         }
-        return getParse(name);
+        Parse fallback = getParse(name);
+        if (isScopedSiteKey(siteKey) && fallback != null && fallback.sourceId() > 0 && fallback.sourceId() != cid) return null;
+        return fallback;
     }
 
     private void initOther(JsonObject object) {
@@ -702,10 +704,28 @@ public class VodConfig {
     }
 
     public List<Parse> getParses(int type, String flag) {
-        List<Parse> items = new ArrayList<>();
-        for (Parse item : getParses(type)) if (item.getExt().getFlag().isEmpty() || item.getExt().getFlag().contains(flag)) items.add(item);
-        if (items.isEmpty()) items.addAll(getParses(type));
-        return items;
+        return matchingParses(getParses(), type, flag);
+    }
+
+    public static List<Parse> matchingParses(List<Parse> entries, int type, String flag) {
+        List<Parse> candidates = new ArrayList<>();
+        List<Parse> matches = new ArrayList<>();
+        for (Parse item : entries) {
+            if (item.getType() != type) continue;
+            candidates.add(item);
+            List<String> flags = item.getExt().getFlag();
+            if (flags.isEmpty() || flags.contains(flag)) matches.add(item);
+        }
+        return matches.isEmpty() ? candidates : matches;
+    }
+
+    public List<Parse> automaticParses(String siteKey) {
+        List<Parse> entries = getParses();
+        if (isScopedSiteKey(siteKey)) {
+            int cid = siteCid(siteKey, 0);
+            entries.removeIf(item -> item.sourceId() != cid);
+        }
+        return entries;
     }
 
     public List<String> getFlags() {

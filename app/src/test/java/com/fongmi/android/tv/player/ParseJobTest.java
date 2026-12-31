@@ -6,12 +6,37 @@ import org.junit.Test;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import com.google.gson.JsonParser;
 import okhttp3.Headers;
 
 import static org.junit.Assert.assertEquals;
 
 public class ParseJobTest {
+    @Test public void cancelledCandidatesLeaveOtherJobsQueuedAndRejectLateSubmissions() throws Exception {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+        CountDownLatch gate = new CountDownLatch(1);
+        try {
+            pool.submit(() -> { gate.await(); return null; });
+            ParseJob.Candidates cancelled = new ParseJob.Candidates(pool);
+            for (int i = 0; i < 500; i++) cancelled.submit(() -> {});
+            java.util.concurrent.Future<Integer> other = pool.submit(() -> 42);
+            cancelled.close();
+            cancelled.close();
+            org.junit.Assert.assertFalse(cancelled.submit(() -> {}));
+            assertEquals(1, pool.getQueue().size());
+            gate.countDown();
+            assertEquals(Integer.valueOf(42), other.get(5, TimeUnit.SECONDS));
+        } finally {
+            gate.countDown();
+            pool.shutdownNow();
+            org.junit.Assert.assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
     @Test public void partialSpiderHeadersKeepSiteDefaultsAndInlineValuesWin() {
         Result result = new Result() {
             @Override public String getPlayUrl() { return "https://media.example/video@Headers={\"x-token\":\"inline\"}"; }

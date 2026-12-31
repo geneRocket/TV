@@ -1,6 +1,6 @@
 # 播放场景回归
 
-在仓库根目录使用 Bash 运行。八个档位都检查电视端和手机端的 Java ARM64 Debug 变体。省略档位默认执行冒烟测试。脚本会把档位后的参数传给 Gradle。
+在仓库根目录使用 Bash 运行。九个档位都检查电视端和手机端的 Java ARM64 Debug 变体。省略档位默认执行冒烟测试。脚本会把档位后的参数传给 Gradle。
 
 | 命令 | 适用时机 | 范围 |
 | --- | --- | --- |
@@ -9,6 +9,7 @@
 | `bash tools/test-playback.sh core` | 修改共享逻辑后 | 扩展到 Exo、章节、选集、配置、历史、搜索、播放、解析、恢复、弹幕和音频相关测试类和整个 core 模块 |
 | `bash tools/test-playback.sh integration` | 跨模块变更 | 接口、搜索、聚合、播放会话、切换引擎、换源、历史写入与重读 |
 | `bash tools/test-playback.sh failure` | 排查异常和重试 | 写入失败、网络中断、分片错误、卡顿、过期回调和恢复策略 |
+| `bash tools/test-playback.sh scale` | 大数据量与并发 | 50 个接口合并 5,000 个站点、10 万条内存历史复用索引、1,000 个站点并发调度、10 万步随机播放操作 |
 | `bash tools/test-playback.sh stress` | 高频操作和长时间采样 | 各 1,000 次切集、换源和引擎创建释放，模拟 24 小时进度采样 |
 | `bash tools/test-playback.sh random` | 排查操作顺序问题 | 4 组固定种子，每组 500 步，组合拖动、切集、换源、暂停、缓冲、失败、前后台与退出重进 |
 | `bash tools/test-playback.sh android` | 修改数据库、迁移或 Exo 网络层 | Robolectric API 28 环境中的 Room 文件、事务和升级，以及 Exo 真实回环请求 |

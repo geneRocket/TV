@@ -122,6 +122,26 @@ public class VodConfigParseSelectionTest {
         assertTrue(current.isActivated());
     }
 
+    @Test public void automaticSelectionNeverSendsScopedUrlsToAnotherSubscription() {
+        VodConfig owner = new VodConfig().config(new MemoryConfig(""));
+        Parse json = parser("JSON"), web = parser("Web"), other = parser("Foreign");
+        json.setType(1);
+        web.setType(0);
+        other.setType(1);
+        json.bindSource(1, "one", 1);
+        web.bindSource(1, "one", 1);
+        other.bindSource(2, "two", 1);
+        owner.setParses(List.of(other, json, web), parser("Intelligent"));
+        List<Parse> snapshot = owner.automaticParses("1@site");
+        assertNull(owner.getParse("Foreign", "1@site"));
+        assertSame(other, owner.getParse("Foreign", "legacy"));
+        assertTrue(owner.automaticParses("3@site").isEmpty());
+        assertEquals(owner.getParses(), owner.automaticParses("legacy"));
+        owner.setParses(List.of(other), parser("Intelligent"));
+        assertEquals(List.of(json), VodConfig.matchingParses(snapshot, 1, "film"));
+        assertEquals(List.of(web), VodConfig.matchingParses(snapshot, 0, "film"));
+    }
+
     private static Parse parser(String name) {
         return new PureParse(name);
     }
