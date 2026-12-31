@@ -60,6 +60,7 @@ public final class VodHistorySession {
                         new VodPlaybackState(state.getPhase(), episode, state.getEpisodeIndex(), snapshot.getPosition(), snapshot.getDuration(), null));
             }
         }
+        coordinator.sampleStartup(snapshot);
         flow.monitor(snapshot);
         controller.saveTick(current, canCommit(), savedPosition(snapshot), snapshot.getDuration(), now);
         if (current != null) {

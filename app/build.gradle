@@ -226,3 +226,15 @@ tasks.register('verifyRefactor') {
             'assembleLeanbackPythonArm64_v8aDebug'
     )
 }
+
+// Keep Android framework integration tests isolated from the fast JVM suite.
+if (providers.gradleProperty("playbackAndroidTests").isPresent()) {
+    android.sourceSets.test.java.srcDir 'src/playbackAndroidTest/java'
+    android.sourceSets.test.resources.srcDir 'schemas'
+    dependencies {
+        testImplementation 'org.robolectric:robolectric:4.16.1'
+    }
+    tasks.withType(Test).configureEach {
+        systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+    }
+}

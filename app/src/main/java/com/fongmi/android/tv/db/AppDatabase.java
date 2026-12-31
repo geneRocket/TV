@@ -46,7 +46,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 @Database(entities = {Keep.class, Site.class, Live.class, Track.class, Config.class, Device.class, History.class, Download.class}, version = AppDatabase.VERSION)
-public abstract class AppDatabase extends RoomDatabase {
+public abstract class AppDatabase extends RoomDatabase implements AutoCloseable {
 
     public static final int VERSION = 31;
     public static final String NAME = "tv";
@@ -219,7 +219,7 @@ public abstract class AppDatabase extends RoomDatabase {
         return builder(context, NAME).fallbackToDestructiveMigration().build();
     }
 
-    private static RoomDatabase.Builder<AppDatabase> builder(Context context, String name) {
+    static RoomDatabase.Builder<AppDatabase> builder(Context context, String name) {
         return Room.databaseBuilder(context, AppDatabase.class, name)
                 .addMigrations(MIGRATION_11_12)
                 .addMigrations(MIGRATION_12_13)

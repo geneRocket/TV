@@ -6,7 +6,7 @@
     const status = document.getElementById('errors_status');
 
     function update(clearHistory) {
-        if (clearHistory && !window.confirm('清空电视上的所有播放错误记录？')) return;
+        if (clearHistory && !window.confirm('清空电视上的播放统计和错误记录？')) return;
         read.disabled = copy.disabled = clear.disabled = true;
         status.textContent = clearHistory ? '正在清空…' : '正在获取…';
         $.ajax({
@@ -19,8 +19,8 @@
             output.value = text;
             output.hidden = !text;
             output.scrollTop = 0;
-            status.textContent = text ? '最近 20 条，新记录在前。含原始地址和请求头，请勿公开分享。'
-                : clearHistory ? '已清空' : '暂无记录，请先在电视上复现播放错误。';
+            status.textContent = text ? '播放统计和最近 20 条错误，新错误在前。含原始地址和请求头，请勿公开分享。'
+                : clearHistory ? '已清空' : '暂无记录，请先在电视上播放视频。';
         }).fail(function () {
             status.textContent = '请求失败，请检查电视连接和应用版本。' + (output.value ? '下方仍是上次结果。' : '');
         }).always(function () {

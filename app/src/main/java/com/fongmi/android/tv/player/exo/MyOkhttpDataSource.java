@@ -279,7 +279,9 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         Call call = callFactory.newCall(request);
         activeCall = call;
         try {
+            long started = System.nanoTime();
             this.response = executeCall(call);
+            com.fongmi.android.tv.player.vod.PlaybackMetrics.httpResponse(System.nanoTime() - started);
             response = this.response;
             responseBody = response.body();
             if (responseBody == null) {
@@ -605,6 +607,7 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
             Thread.currentThread().interrupt();
             throw new InterruptedIOException();
         } catch (ExecutionException ee) {
+            if (ee.getCause() instanceof IOException) throw (IOException) ee.getCause();
             throw new IOException(ee);
         }
     }

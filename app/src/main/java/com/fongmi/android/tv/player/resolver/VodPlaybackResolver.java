@@ -249,7 +249,7 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         if (task.handoff != null) task.handoff.discard();
         task.calls.close();
         tasks.remove(task);
-        if (task.future != null) task.future.cancel(true);
+        ThreadPools.cancel(executor, task.future);
         if (activeMediaTask == task) {
             activeMediaTask = null;
             sourceResolver.cancel();
@@ -290,7 +290,7 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         }
         private void setFuture(Future<?> future) {
             this.future = future;
-            if (cancelled) future.cancel(true);
+            if (cancelled) ThreadPools.cancel(executor, future);
         }
         @Override public long getRequestId() { return requestId; }
         @Override public void cancel() { VodPlaybackResolver.this.cancel(this); }

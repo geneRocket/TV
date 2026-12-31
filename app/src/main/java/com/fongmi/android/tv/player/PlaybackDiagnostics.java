@@ -6,6 +6,7 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.datasource.HttpDataSource;
 
 import com.fongmi.android.tv.event.ErrorEvent;
+import com.fongmi.android.tv.player.vod.PlaybackMetrics;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -63,13 +64,16 @@ public final class PlaybackDiagnostics {
 
     public static String snapshot() {
         synchronized (recent) {
-            return String.join("\n----------------------------------------\n\n", recent);
+            String summary = PlaybackMetrics.report();
+            return (summary.isEmpty() || recent.isEmpty() ? summary : summary + "\n\n")
+                    + String.join("\n----------------------------------------\n\n", recent);
         }
     }
 
     public static void clear() {
         synchronized (recent) {
             recent.clear();
+            PlaybackMetrics.clear();
         }
     }
 }

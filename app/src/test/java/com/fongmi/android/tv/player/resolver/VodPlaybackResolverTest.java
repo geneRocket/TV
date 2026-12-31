@@ -227,4 +227,27 @@ public class VodPlaybackResolverTest {
             resolver.close();
         }
     }
+
+    @Test public void rapidCancellationRemovesPendingEpisodesEvenWhileWorkerIsBusy() throws Exception {
+        java.util.concurrent.ThreadPoolExecutor executor =
+                (java.util.concurrent.ThreadPoolExecutor) Executors.newFixedThreadPool(1);
+        CountDownLatch busy = new CountDownLatch(1);
+        CountDownLatch unblock = new CountDownLatch(1);
+        AtomicInteger resolved = new AtomicInteger();
+        executor.submit(() -> { busy.countDown(); unblock.await(); return null; });
+        try (VodPlaybackResolver resolver = new VodPlaybackResolver(executor, Runnable::run,
+                (site, flag, url) -> { resolved.incrementAndGet(); return media(url); },
+                result -> {}, result -> false)) {
+            assertTrue(busy.await(3, TimeUnit.SECONDS));
+            for (int i = 1; i <= 500; i++) {
+                resolver.resolve(new ResolveRequest(i, "site", "line", "ep" + i), new PlaybackResolver.Callback() {
+                    @Override public void onResolved(ResolveResult result) { fail(); }
+                    @Override public void onFailure(ResolveFailure failure) { fail(); }
+                }).cancel();
+            }
+            assertEquals(0, executor.getQueue().size());
+        } finally { unblock.countDown(); }
+        assertTrue(executor.awaitTermination(3, TimeUnit.SECONDS));
+        assertEquals(0, resolved.get());
+    }
 }

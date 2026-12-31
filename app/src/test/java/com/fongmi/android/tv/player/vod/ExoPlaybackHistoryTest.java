@@ -414,4 +414,23 @@ public class ExoPlaybackHistoryTest {
         assertEquals(74000, stored().getPosition());
         assertEquals(74000, new Page().exo.start);
     }
+
+    @Test public void diagnosticsConfirmHandoffOnlyAfterResumeAndMovingClock() {
+        PlaybackMetrics.clear();
+        try {
+            Page page = new Page();
+            page.exo.firstFrame(0);
+            page.tick(1000);
+            page.tick(2000);
+            page.switchRoute();
+            page.exo.ready(2000);
+            page.tick(2000);
+            assertTrue(PlaybackMetrics.report().contains("换源成功 —"));
+            page.tick(3100);
+            page.tick(4300);
+            assertTrue(PlaybackMetrics.report(), PlaybackMetrics.report().contains("换源成功 1/1"));
+            assertTrue(PlaybackMetrics.report().contains("点播起播成功 2/2"));
+            page.flow.close();
+        } finally { PlaybackMetrics.clear(); }
+    }
 }

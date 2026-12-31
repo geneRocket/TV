@@ -33,6 +33,8 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     private final Function<EngineRequest, MediaItem> mediaItems;
     private Listener listener;
     private long sessionId;
+    private long frameStart;
+    private boolean awaitingFrame;
     private long requestedStartPosition;
     private EnginePhase phase = EnginePhase.IDLE;
     private boolean pendingStartSeek;
@@ -95,6 +97,8 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
             view.setKeepContentOnPlayerReset(true);
             retainingFrame = true;
         }
+        frameStart = System.nanoTime();
+        awaitingFrame = true;
         this.sessionId = request.getSessionId();
         this.requestedStartPosition = request.getStartPosition();
         this.listener = listener;
@@ -239,6 +243,10 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     @Override
     public void onRenderedFirstFrame() {
         if (!acceptsCallbacks()) return;
+        if (awaitingFrame) {
+            awaitingFrame = false;
+            com.fongmi.android.tv.player.vod.PlaybackMetrics.firstFrame(System.nanoTime() - frameStart);
+        }
         clearRetention();
         if (!pendingReady) return;
         if (!readyAtStartPosition() || !pendingReady) return;

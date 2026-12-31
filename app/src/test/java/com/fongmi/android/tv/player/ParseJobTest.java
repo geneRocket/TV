@@ -120,4 +120,14 @@ public class ParseJobTest {
         assertEquals("https://parser.example/", configured.get("referer"));
     }
 
+
+    @Test public void throwingCallbackStillStopsJobAndRejectsLateDelivery() {
+        ParseJob job = new ParseJob(new com.fongmi.android.tv.impl.ParseCallback() {
+            @Override public void onParseSuccess(Map<String, String> headers, String url, String from) {}
+            @Override public void onParseError() { throw new IllegalStateException("page closed"); }
+        });
+        org.junit.Assert.assertThrows(IllegalStateException.class,
+                () -> job.deliver(com.fongmi.android.tv.impl.ParseCallback::onParseError));
+        job.deliver(callback -> org.junit.Assert.fail("released job delivered twice"));
+    }
 }

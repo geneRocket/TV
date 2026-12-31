@@ -369,11 +369,7 @@ public class ParseJob implements ParseCallback {
     public void onParseSuccess(Map<String, String> headers, String url, String from) {
         if (!completed.compareAndSet(false, true)) return;
         clearTimeout();
-        delivery = () -> {
-            if (stopped) return;
-            if (callback != null) callback.onParseSuccess(headers, url, from);
-            stop();
-        };
+        delivery = () -> deliver(target -> target.onParseSuccess(headers, url, from));
         App.post(delivery);
     }
 
@@ -381,12 +377,18 @@ public class ParseJob implements ParseCallback {
     public void onParseError() {
         if (!completed.compareAndSet(false, true)) return;
         clearTimeout();
-        delivery = () -> {
-            if (stopped) return;
-            if (callback != null) callback.onParseError();
-            stop();
-        };
+        delivery = () -> deliver(ParseCallback::onParseError);
         App.post(delivery);
+    }
+
+    void deliver(java.util.function.Consumer<ParseCallback> action) {
+        ParseCallback target = callback;
+        if (stopped) return;
+        try {
+            if (target != null) action.accept(target);
+        } finally {
+            stop();
+        }
     }
 
     private void clearTimeout() {

@@ -162,4 +162,25 @@ public class PlaybackRecoveryTest {
         assertEquals(PlaybackRecovery.Action.TOGGLE_DECODE, recovery.next(error, true, PlayerType.EXO, true));
         assertEquals(PlaybackRecovery.Action.ADVANCE, recovery.next(error, true, PlayerType.EXO, true, false));
     }
+
+    @Test public void persistentFailuresCannotCycleBackToAnAlreadyTriedPlayer() {
+        for (int first : new int[]{PlayerType.EXO, PlayerType.MPV, PlayerType.IJK}) {
+            PlaybackRecovery recovery = new PlaybackRecovery();
+            java.util.Set<Integer> tried = new java.util.HashSet<>();
+            int player = first;
+            tried.add(first);
+            PlaybackRecovery.Action action = null;
+            for (int i = 0; i < 12; i++) {
+                action = recovery.next(ErrorEvent.url(2, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED),
+                        player == PlayerType.EXO, player, true, true);
+                if (action == PlaybackRecovery.Action.ADVANCE) break;
+                if (action == PlaybackRecovery.Action.SWITCH_PLAYER) {
+                    player = PlayerType.next(player);
+                    org.junit.Assert.assertTrue(tried.add(player));
+                }
+            }
+            assertEquals(3, tried.size());
+            assertEquals(PlaybackRecovery.Action.ADVANCE, action);
+        }
+    }
 }

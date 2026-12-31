@@ -57,8 +57,12 @@ case "$profile" in
       ChapterDetectorTest EpisodeNavigatorTest EpisodeMatcherTest SourceHealthRegistryTest SpiderRepositoryTest
     )
     ;;
+  android)
+    tests=(RoomHistoryIntegrationTest ExoNetworkIntegrationTest)
+    ;;
   integration)
     tests=(
+      PlaybackHttpIntegrationTest PlaybackMetricsTest VodPlaybackResolverTest ParseJobTest
       SubscriptionScenarioTest ScopedPersistenceTest ExoPlaybackHistoryTest PlaybackContinuityTest
       VodFailoverTest VodMarkerScenarioTest VodPlaybackFlowTest VodPlaybackProductTest
       PlaybackSourcePipelineTest PlaybackTracksTest IjkInitialSeekTest MpvPropertiesTest
@@ -67,14 +71,14 @@ case "$profile" in
     ;;
   failure)
     tests=(
-      HistoryWriteFailureTest ExoPlaybackHistoryTest ExoPlayerEngineSeekTest PlaybackRecoveryTest
+      PlaybackHttpIntegrationTest VodPlaybackResolverTest ParseJobTest HistoryWriteFailureTest ExoPlaybackHistoryTest ExoPlayerEngineSeekTest PlaybackRecoveryTest
       PlaybackContinuityTest VodFailoverTest VodRecoveryFlowTest LiveStallMonitorTest LiveContinuityTest
       MyOkhttpDataSourceTest MediaPrefixTest PlaybackSourcePipelineTest MpvHttpBridgeTest
     )
     ;;
   stress) tests=(PlaybackStressTest) ;;
   random) tests=(PlaybackRandomTest) ;;
-  *) echo "Usage: $0 [smoke|daily|core|integration|failure|stress|random] [Gradle options...]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [smoke|daily|core|integration|failure|stress|random|android] [Gradle options...]" >&2; exit 2 ;;
 esac
 
 if [[ "$profile" == daily || "$profile" == core ]]; then
@@ -83,6 +87,7 @@ if [[ "$profile" == daily || "$profile" == core ]]; then
 fi
 
 args=()
+if [[ "$profile" == android ]]; then args+=(-PplaybackAndroidTests); fi
 if [[ "$profile" == core ]]; then args+=(:core:test); fi
 for target in Leanback Mobile; do
   args+=(":app:test${target}JavaArm64_v8aDebugUnitTest")

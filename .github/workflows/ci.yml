@@ -35,6 +35,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Run library module unit tests
         run: ./gradlew :core:test :catvod:testDebugUnitTest :quickjs:testDebugUnitTest :ijkplayer:testDebugUnitTest :thunder:testDebugUnitTest --stacktrace
+      - name: Exercise Room files and Exo network recovery on both variants
+        run: bash tools/test-playback.sh android --stacktrace
+      - name: Archive Android integration reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playback-android-tests
+          path: app/build/test-results/test*DebugUnitTest/TEST-*IntegrationTest.xml
+          if-no-files-found: warn
       - name: Run app unit tests
         run: ./gradlew :app:testMobileJavaArm64_v8aDebugUnitTest --stacktrace
       - name: Run Android TV unit tests

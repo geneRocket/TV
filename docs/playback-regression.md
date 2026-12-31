@@ -1,6 +1,6 @@
 # 播放场景回归
 
-在仓库根目录使用 Bash 运行。七个档位都检查电视端和手机端的 Java ARM64 Debug 变体。省略档位默认执行冒烟测试。脚本会把档位后的参数传给 Gradle。
+在仓库根目录使用 Bash 运行。八个档位都检查电视端和手机端的 Java ARM64 Debug 变体。省略档位默认执行冒烟测试。脚本会把档位后的参数传给 Gradle。
 
 | 命令 | 适用时机 | 范围 |
 | --- | --- | --- |
@@ -11,11 +11,19 @@
 | `bash tools/test-playback.sh failure` | 排查异常和重试 | 写入失败、网络中断、分片错误、卡顿、过期回调和恢复策略 |
 | `bash tools/test-playback.sh stress` | 高频操作和长时间采样 | 各 1,000 次切集、换源和引擎创建释放，模拟 24 小时进度采样 |
 | `bash tools/test-playback.sh random` | 排查操作顺序问题 | 4 组固定种子，每组 500 步，组合拖动、切集、换源、暂停、缓冲、失败、前后台与退出重进 |
+| `bash tools/test-playback.sh android` | 修改数据库、迁移或 Exo 网络层 | Robolectric API 28 环境中的 Room 文件、事务和升级，以及 Exo 真实回环请求 |
+
+首次运行 android 档需要从 Maven 下载 Robolectric 和 Android 运行库。常规 JVM 测试无需这组依赖。CI 在 dev、main 的推送和拉取请求中单独运行 android 档，归档 XML 后再执行两端 JVM 全量测试。
 
 ## 关键验收场景
 
 | 场景 | 预期 | 测试类 |
 | --- | --- | --- |
+| 真实 Room 文件关闭重开、事务抛错、29 → 30 → 31 升级 | 异步回拖进度落盘，失败事务回滚，旧历史保留且表结构通过 Room 校验 | RoomHistoryIntegrationTest |
+| 本地 HTTP 清单重定向、跨端口跳转、分片 403 | 相对路径按最终地址解析，跨源不带 Cookie 和 Authorization，同源可带 Range 再请求 | PlaybackHttpIntegrationTest |
+| Exo 数据源遇到超时、403、404、取消探测 | 保留 Media3 错误分类，取消阻塞请求后下一次请求仍能成功 | ExoNetworkIntegrationTest |
+| 解析线程被占用时取消 500 个任务 | 已取消的任务立即移出队列，不调用站点，关闭后线程池可退出 | VodPlaybackResolverTest |
+| 连续网络错误、解析回调抛错 | 同轮恢复不回到已尝试播放器，解析任务释放且不重复通知 | PlaybackRecoveryTest、ParseJobTest |
 | 写入被拒绝、数据库异常、失败时收到新进度 | 清理未写入的缓存，下次保存可继续，新进度不被旧任务清掉 | HistoryWriteFailureTest |
 | 写入乱序、排队后删除 | 旧进度不覆盖回拖值，删除后不恢复旧记录 | HistoryWriteFailureTest |
 | 快速切集、连续换源后回到原站 | 只接受最新请求，忽略迟到的成功、失败和结束事件 | PlaybackStressTest、PlaybackContinuityTest |
@@ -61,6 +69,15 @@
 | Exo 静音、解除静音和音量突变 | 响度为零时输出静音，恢复后双声道按音量与响度上限处理 | DynamicVolumeAudioProcessorTest |
 | MPV 调节系统音量和播放器音量 | 压缩阈值随两种音量变化，输出音量不超过用户设置 | MpvAudioTest |
 
+## 播放诊断
+
+在网页控制页选择「获取播放诊断」。汇总只在当前进程内存中保留，点击「清空」同时清除统计和错误记录。汇总不保存地址和凭据，原有错误详情可能包含令牌，分享前请去除敏感内容。
+
+- 点播按一次播放请求计算。播放器就绪、续播位置确认后，连续采样看到进度推进才计为成功。有可用的视频帧计数时还要求帧数增加。开始播放前报错计为失败。取消、被替换或结束时尚无结论的请求不计入分母。成功后再卡顿不改写起播结果。
+- 换源统计是保留进度且站点或线路变化的点播请求子集，包含手动与自动切换。尚未进入播放协调器的候选源预检不计入。
+- 接口耗时从发起播放到进入解析，直连时截至获得可播放结果，包含本地调度。解析耗时从进入解析到返回结果。准备耗时从获得结果到首次就绪。三项只统计到达就绪的请求。
+- Exo 首帧从引擎准备到首次渲染回调。OkHttp 响应头耗时按 Exo 自定义数据源每次取得响应头的请求计，包含分片和 HTTP 错误响应。各项样本数独立，不能将网络均值与准备均值相加。
+
 ## 复现与验证范围
 
 压力测试使用虚拟时钟，每秒采样一次，24 小时共 86,400 次，检查写入节流、队列长度、定时器和监听器释放。随机测试的种子固定为 7、1949、20261231 和 0x5eed。按照失败信息中的种子、步骤和动作检查对应操作，重跑 random 档可复现相同序列。
@@ -74,7 +91,7 @@ bash gradlew :app:testLeanbackJavaArm64_v8aDebugUnitTest --tests ExoPlaybackHist
   :app:testMobileJavaArm64_v8aDebugUnitTest --tests ExoPlaybackHistoryTest
 ```
 
-联动测试从 Media3 回调驱动 ExoPlayerEngine，经过播放会话、点播协调器、历史控制器和 HistoryRepository。测试排空异步写入队列后，用同一个内存 DAO 重建 HistoryStorage 和仓库读回记录，避免只验证缓存。测试未覆盖真实解码、Room 文件写入或进程被杀时未完成的写入。
+联动测试从 Media3 回调驱动 ExoPlayerEngine，经过播放会话、点播协调器、历史控制器和 HistoryRepository。测试排空异步写入队列后，用同一个内存 DAO 重建 HistoryStorage 和仓库读回记录，避免只验证缓存。该组使用内存 DAO，android 档另用真实 SQLite 文件验证 Room。两组都未模拟设备强杀进程时尚未完成的写入。
 
 测试使用模拟接口、内存存储、播放器事件和可控时钟。设备端还需验收真实解码、弱网、画面切换、弹幕渲染同步、扬声器响度和遥控器交互，已有工具见 [Android UI 冒烟测试](../tools/android-ui-smoke/README.md)。
 

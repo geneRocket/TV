@@ -21,6 +21,7 @@ import java.util.Set;
 public final class VodPlaybackCoordinator implements AutoCloseable {
 
     private final Set<VodPlaybackObserver> observers = new LinkedHashSet<>();
+    private final PlaybackMetrics metrics = new PlaybackMetrics();
     private final PlaybackItemFactory itemFactory;
     private final PlaybackResolver resolver;
     private final PlayerSession session;
@@ -171,6 +172,11 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
                 snapshot.getSpeed(), snapshot.wantsPlayback(), snapshot.getRenderedFrames());
     }
 
+    synchronized void sampleStartup(VodPlaybackCheckpoint sample) {
+        if (monitoringAllowed() && state.getPhase() == VodPlaybackPhase.READY
+                && !resumeGuard.pending() && sample.getEpisode() == state.getEpisode()) metrics.sample(sample);
+    }
+
     synchronized boolean awaitingResume() { return resumeGuard.pending(); }
 
     synchronized boolean confirmResume(long duration) {
@@ -263,6 +269,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         holdingSource = keep && changed && playbackAllowed && (holdingSource || acceptingSession && hasWorkingSource());
         seekDuringHandoff = false;
         played = false;
+        metrics.begin(keep && changed);
         pendingRequestId = currentRequest;
         parsing = false;
         acceptingSession = false;
@@ -313,6 +320,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
 
     private synchronized void beginParsing(long request) {
         if (pendingRequestId != request || requestId != request || closed) return;
+        metrics.parsing();
         parsing = true;
         clearTimeout();
     }
@@ -483,6 +491,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     public synchronized void seekTo(long position) {
         requireOpen();
         resumeGuard.start(0, 0, false);
+        metrics.resetSample();
         if (acceptingSession) session.seekTo(position);
         else if (state.getPhase() == VodPlaybackPhase.RESOLVING) {
             seekDuringHandoff = true;
@@ -559,6 +568,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
             publish(new VodPlaybackState(VodPlaybackPhase.ERROR, episode, index, startPosition, -1, new IllegalStateException("resolver returned an invalid result")));
             return;
         }
+        metrics.resolved();
         boolean restore = preserveControls;
         float speed = resumeSpeed;
         preserveControls = false;
@@ -731,6 +741,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         }
         next = withCurrentEpisodeIndex(next);
         state = next;
+        metrics.phase(next.getPhase());
         if (next.getPhase() == VodPlaybackPhase.READY) played = true;
         if (next.getPhase() == VodPlaybackPhase.READY && next.getDuration() > 0 && !resumeGuard.pending()) lastDuration = next.getDuration();
         updateTimeout(next.getPhase());
