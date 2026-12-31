@@ -199,7 +199,7 @@ public class ParseJob implements ParseCallback {
     }
 
     private String requestString(String url, Map<String, String> headers) throws Exception {
-        Call call = OkHttp.client(Constant.TIMEOUT_PARSE_DEF).newCall(new okhttp3.Request.Builder().url(url).headers(okhttp3.Headers.of(headers)).build());
+        Call call = OkHttp.client(Constant.TIMEOUT_PARSE_DEF).newCall(new okhttp3.Request.Builder().url(url).headers(PlaybackHeaders.toHeaders(headers)).build());
         synchronized (activeCalls) {
             activeCalls.add(call);
             if (callsCancelled) {

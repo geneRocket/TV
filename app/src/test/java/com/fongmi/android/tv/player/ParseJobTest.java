@@ -79,6 +79,22 @@ public class ParseJobTest {
         assertEquals("common", common.get("User-Agent"));
     }
 
+    @Test public void paddedParserCredentialsAreRemovedBeforeCrossOriginPlayback() {
+        Map<String, String> defaults = ParseJob.candidateHeaders(Map.of(" Cookie ", "private"),
+                Map.of("authorization ", "token", " Proxy-Authorization", "proxy", " ua ", "browser"),
+                "https://parser.example/", "https://cdn.example/video");
+        assertEquals(Map.of("User-Agent", "browser"), defaults);
+    }
+
+    @Test public void parserRequestKeepsUnicodeRefererAndTrimsHeaderNamesBeforeMerging() {
+        Map<String, String> request = ParseJob.mergeHeaders(Map.of("Cookie", "old"),
+                Map.of(" cookie ", "new", "Referer", "https://example.org/影片\r\n", "bad name", "skip"));
+        Headers headers = PlaybackHeaders.toHeaders(request);
+        assertEquals(2, headers.size());
+        assertEquals("new", headers.get("Cookie"));
+        assertEquals("https://example.org/影片", headers.get("Referer"));
+    }
+
     @Test public void parserCredentialsCannotBecomeCrossOriginMediaDefaults() {
         Map<String, String> defaults = ParseJob.candidateHeaders(Map.of("Cookie", "site"),
                 Map.of("authorization", "parser"), "https://parser.example/", "https://cdn.example/a");

@@ -152,13 +152,12 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         try { position = currentPosition(); }
         catch (RuntimeException ignored) { }
         clearTimeout();
-        holdingSource = false;
         long timedOutRequest = ++requestId;
         pendingRequestId = 0;
         acceptingSession = false;
         cancelResolve();
-        try { session.stop(); }
-        catch (RuntimeException error) { ThreadPools.log(error, "Timed out playback stop failed."); }
+        // A held source is sampled and stopped by publish(ERROR).
+        if (!holdingSource) stopPrevious();
         if (closed || timedOutRequest != requestId) return;
         publish(new VodPlaybackState(VodPlaybackPhase.ERROR, state.getEpisode(), state.getEpisodeIndex(),
                 position, state.getDuration(), new java.util.concurrent.TimeoutException("Playback timed out")));
@@ -384,11 +383,6 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
             position = currentPosition();
             EngineSnapshot candidate = session.snapshot();
             PlaybackState playback = session.state();
-            // The held engine can advance while the replacement is still resolving.
-            if (holdingSource && !seekDuringHandoff && candidate != null
-                    && candidate.getSessionId() == playback.getSessionId()) {
-                position = Math.max(position, candidate.getPosition());
-            }
             if (candidate != null && playback.getItem() != null && state.getEpisode() != null
                     && candidate.getSessionId() == playback.getSessionId()
                     && playback.getItem().getIdentity().equals(state.getEpisode().getIdentity())) snapshot = candidate;
@@ -547,8 +541,24 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
 
     public synchronized long currentPosition() {
         if (closed) return state.getPosition();
+        if (holdingSource) return handoffPosition(state.getPosition());
         long snapshot = sessionSnapshotPosition();
         return resumeGuard.protect(snapshot >= 0 ? snapshot : state.getPosition());
+    }
+
+    private long handoffPosition(long fallback) {
+        if (!holdingSource || seekDuringHandoff) return fallback;
+        PlaybackState playback = session.state();
+        long position = Math.max(fallback, playback.getPosition());
+        try {
+            EngineSnapshot live = session.snapshot();
+            if (live != null && live.getSessionId() == playback.getSessionId()) {
+                position = Math.max(position, live.getPosition());
+            }
+        } catch (RuntimeException ignored) {
+            // The old engine can already be tearing down. Keep its last reported position.
+        }
+        return position;
     }
 
     public synchronized Subscription observe(VodPlaybackObserver observer) {
@@ -581,14 +591,9 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         float speed = resumeSpeed;
         preserveControls = false;
         try {
-            if (holdingSource && !seekDuringHandoff) {
-                EngineSnapshot live = session.snapshot();
-                if (live != null && live.getSessionId() == session.state().getSessionId()
-                        && live.getPosition() > startPosition) {
-                    startPosition = live.getPosition();
-                    resumeGuard.start(startPosition, lastDuration, true);
-                }
-            }
+            long latest = handoffPosition(startPosition);
+            if (latest > startPosition) resumeGuard.start(latest, lastDuration, true);
+            startPosition = latest;
             boolean play = playWhenReady && playbackAllowed;
             PlaybackItem item = resolved.getPrepared() == null
                     ? itemFactory.create(episode, resolved.getResult(), startPosition).withPlayWhenReady(play)
@@ -633,6 +638,7 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
             // before the first prepare. Its late result must not revive that owner.
             long position = state.getPosition();
             long duration = state.getDuration();
+            if (holdingSource && !seekDuringHandoff) position = Math.max(position, playback.getPosition());
             if (acceptingSession && playback.getItem() != null
                     && playback.getItem().getIdentity().equals(state.getEpisode().getIdentity())) {
                 position = playback.getPosition();
@@ -744,6 +750,12 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
     private void publish(VodPlaybackState next) {
         if (holdingSource && (next.getPhase() == VodPlaybackPhase.ERROR || next.getPhase() == VodPlaybackPhase.SUSPENDED)) {
             long owner = requestId;
+            if (next.getPhase() == VodPlaybackPhase.ERROR) {
+                long position = handoffPosition(next.getPosition());
+                resumeGuard.start(position, lastDuration, true);
+                next = new VodPlaybackState(next.getPhase(), next.getEpisode(), next.getEpisodeIndex(),
+                        position, next.getDuration(), next.getError());
+            }
             stopPrevious();
             if (closed || owner != requestId) return;
         }

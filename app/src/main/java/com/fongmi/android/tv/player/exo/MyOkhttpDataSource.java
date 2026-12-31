@@ -34,6 +34,7 @@ import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.datasource.HttpUtil;
 import androidx.media3.datasource.TransferListener;
 import com.fongmi.android.tv.Setting;
+import com.fongmi.android.tv.player.PlaybackHeaders;
 import com.fongmi.android.tv.utils.M3u8AdFilter;
 import com.google.common.base.Predicate;
 import com.google.common.io.ByteStreams;
@@ -55,7 +56,6 @@ import java.util.concurrent.ExecutionException;
 import okhttp3.CacheControl;
 import okhttp3.Call;
 import okhttp3.Callback;
-import okhttp3.Headers;
 import okhttp3.HttpUrl;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -511,7 +511,7 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         // OkHttp only decompresses transparently when it supplies the gzip header.
         if (allowGzip && range == null) headers.remove(HttpHeaders.ACCEPT_ENCODING);
         else headers.put(HttpHeaders.ACCEPT_ENCODING, "identity");
-        builder.headers(toHeaders(headers));
+        builder.headers(PlaybackHeaders.toHeaders(headers));
     }
 
     // Normalize before applying precedence and replacing transport headers.
@@ -519,19 +519,6 @@ public class MyOkhttpDataSource extends BaseDataSource implements HttpDataSource
         source.forEach((name, value) -> {
             if (name != null && value != null) dest.put(name.trim(), value);
         });
-    }
-
-    /**
-     * Source headers often carry Chinese referers or a trailing line break. The native engines send
-     * them as they are, while OkHttp's checked setters throw and fail playback.
-     */
-    private static Headers toHeaders(Map<String, String> headers) {
-        Headers.Builder result = new Headers.Builder();
-        headers.forEach((name, value) -> {
-            if (!name.matches("[!-~]+")) return;
-            result.addUnsafeNonAscii(name, value.replaceAll("[\\x00-\\x08\\x0A-\\x1F\\x7F]", "").trim());
-        });
-        return result.build();
     }
 
     /** Establishes a connection. */

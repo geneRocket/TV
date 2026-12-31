@@ -8,6 +8,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
 
+import okhttp3.Headers;
+
 public final class PlaybackHeaders {
 
     private PlaybackHeaders() {}
@@ -22,9 +24,24 @@ public final class PlaybackHeaders {
     static void putHeaders(Map<String, String> target, Map<String, String> source) {
         if (source == null) return;
         for (Map.Entry<String, String> entry : source.entrySet()) {
-            String name = entry.getKey();
+            if (entry.getKey() == null || entry.getValue() == null) continue;
+            String name = entry.getKey().trim();
+            if (name.isEmpty()) continue;
             target.put("ua".equalsIgnoreCase(name) ? HttpHeaders.USER_AGENT : UrlUtil.fixHeader(name), entry.getValue());
         }
+    }
+
+    /**
+     * Source headers often carry Chinese referers or a trailing line break. The native engines send
+     * them as they are, while OkHttp's checked setters throw and fail playback.
+     */
+    public static Headers toHeaders(Map<String, String> headers) {
+        Headers.Builder result = new Headers.Builder();
+        headers.forEach((name, value) -> {
+            if (!name.matches("[!-~]+")) return;
+            result.addUnsafeNonAscii(name, value.replaceAll("[\\x00-\\x08\\x0A-\\x1F\\x7F]", "").trim());
+        });
+        return result.build();
     }
 
     static Map<String, String> mergeInlineHeaders(Map<String, String> headers, String url) {
