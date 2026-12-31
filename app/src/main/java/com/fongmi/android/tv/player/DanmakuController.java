@@ -140,6 +140,9 @@ final class DanmakuController implements DrawHandler.Callback {
             return;
         }
         if (!shown) {
+            // The first visible frame must use the same position as start/seek, even
+            // when player samples drifted while rendering was hidden.
+            clock.seek(position);
             view.show();
             if (started) view.seekTo(position);
             shown = true;

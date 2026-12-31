@@ -30,12 +30,25 @@ public class SettingReadFallbackTest {
         Field field = unsafe.getDeclaredField("theUnsafe"); field.setAccessible(true);
         // Skip the android.jar stub constructor; all context calls below are implemented here.
         context = (TestContext) unsafe.getMethod("allocateInstance", Class.class).invoke(field.get(null), TestContext.class);
+        SharedPreferences.Editor editor = (SharedPreferences.Editor) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{SharedPreferences.Editor.class}, (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "putFloat":
+                        case "putInt":
+                            values.put((String) args[0], args[1]);
+                            return proxy;
+                        case "apply": return null;
+                        default: throw new UnsupportedOperationException(method.getName());
+                    }
+                });
         context.preferences = (SharedPreferences) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{SharedPreferences.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("edit")) return editor;
                     if (method.getName().equals("getAll")) return new HashMap<>(values);
                     if (method.getName().equals("contains")) return values.containsKey(args[0]);
                     Object value = values.containsKey(args[0]) ? values.get(args[0]) : args[1];
                     switch (method.getName()) {
+                        case "getFloat": return (Float) value;
                         case "getInt": return (Integer) value;
                         case "getBoolean": return (Boolean) value;
                         case "getString": return (String) value;
@@ -47,6 +60,35 @@ public class SettingReadFallbackTest {
 
     @After public void restoreContext() throws Exception {
         if (contextField != null) contextField.set(init, previousContext);
+    }
+
+    @Test public void volumeAndLoudnessChangesStayIndependentAndNotifyActivePlayer() {
+        java.util.List<String> events = new java.util.ArrayList<>();
+        Runnable listener = () -> events.add(Setting.getVolumeScale() + "/" + Setting.getLoudness());
+        Setting.addAudioListener(listener);
+        Setting.addAudioListener(listener);
+        try {
+            Setting.putVolumeScale(0.5f);
+            Setting.putLoudness(0);
+            Setting.putVolumeScale(Float.NaN);
+            Setting.putLoudness(-1);
+            Setting.putLoudness(2000);
+            Setting.putVolumeScale(2);
+            Setting.putVolumeScale(-1);
+        } finally {
+            Setting.removeAudioListener(listener);
+        }
+        Setting.putVolumeScale(0.75f);
+        assertEquals(java.util.Arrays.asList("0.5/1000", "0.5/0", "0.5/2000", "1.0/2000", "0.0/2000"), events);
+        assertEquals(0.75f, Setting.getVolumeScale(), 0);
+        assertEquals(2000, Setting.getLoudness());
+    }
+
+    @Test public void invalidRestoredAudioPreferencesDoNotMutePlayback() {
+        values.put("volume_scale", Float.NaN);
+        values.put("loudness", -100);
+        assertEquals(1f, Setting.getVolumeScale(), 0);
+        assertEquals(Setting.LOUDNESS_DEFAULT, Setting.getLoudness());
     }
 
     @Test public void incorrectlyTypedPlayerFallsBackWithoutOverwritingTheBackupValue() {

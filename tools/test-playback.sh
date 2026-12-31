@@ -18,6 +18,11 @@ case "$profile" in
       VodFailoverTest.manualSwitchResolutionTimeoutAdvancesWithoutRetryingTheSelectedRoute
       LiveParserTest.readsUrlTvgFallbackAndTrimsStreamUrl
       LiveContinuityTest.alternatingStatesWithFrozenFramesAdvanceToDistinctLine
+      DanmakuControllerTest.hiddenSeekDuringBufferingResumesAtTheNewSpeedWithoutRestarting
+      DanmakuLoadGateTest.switchAndRetryWithSharedProxyRejectsOldSuccessAndFailure
+      SettingReadFallbackTest.volumeAndLoudnessChangesStayIndependentAndNotifyActivePlayer
+      DynamicVolumeAudioProcessorTest.zeroLoudnessMutesPcmEvenWhileSystemVolumeIsZero
+      MpvAudioTest.loudnessUsesBothSystemAndPlayerVolume
     )
     ;;
   daily)
@@ -37,6 +42,10 @@ case "$profile" in
     ;;
   *) echo "Usage: $0 [smoke|daily|core] [Gradle options...]" >&2; exit 2 ;;
 esac
+
+if [[ "$profile" != smoke ]]; then
+  tests+=('*Danmaku*Test' 'Danmu*Test' '*Volume*Test' MpvAudioTest SettingReadFallbackTest)
+fi
 
 args=()
 if [[ "$profile" == core ]]; then args+=(:core:test); fi

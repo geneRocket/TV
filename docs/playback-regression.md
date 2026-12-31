@@ -4,9 +4,9 @@
 
 | 命令 | 适用时机 | 范围 |
 | --- | --- | --- |
-| `bash tools/test-playback.sh smoke` | 提交前快速检查 | 10 条关键路径，包含配置、历史、搜索、聚合、点播恢复和直播 |
-| `bash tools/test-playback.sh daily` | 日常开发 | 执行相关测试类，增加缓存开关、配置刷新、选台、历史读写、失败和取消 |
-| `bash tools/test-playback.sh core` | 修改共享逻辑后 | 扩展到配置、历史、搜索、播放、解析、恢复相关测试类和整个 core 模块 |
+| `bash tools/test-playback.sh smoke` | 提交前快速检查 | 15 条关键路径，包含配置、历史、搜索、聚合、点播恢复、直播、弹幕、音量和响度 |
+| `bash tools/test-playback.sh daily` | 日常开发 | 执行相关测试类，增加缓存开关、配置刷新、选台、历史读写、失败和取消，以及弹幕解析、音量设置和响度限制 |
+| `bash tools/test-playback.sh core` | 修改共享逻辑后 | 扩展到配置、历史、搜索、播放、解析、恢复、弹幕和音频相关测试类和整个 core 模块 |
 
 ## 关键验收场景
 
@@ -21,7 +21,12 @@
 | 点播卡死、第一备用源失效、手动换源后失败 | 尝试下一可用来源，忽略旧回调，遵守自动换源设置 | VodFailoverTest |
 | 直播画面冻结、缓冲与就绪交替 | 继续检查实际进度，超时后跳过重复地址，旧计时器不再触发 | LiveContinuityTest |
 | 直播短时缓冲、后台停留、切台 | 有实际播放进度时保留线路，后台时间不计入卡顿 | LiveContinuityTest |
+| 隐藏弹幕后切集或在缓冲时拖动 | 重新显示时从当前播放位置和倍速继续，同一集不重复启动 | DanmakuControllerTest |
+| 换源后弹幕地址相同、失败后重试 | 旧请求的成功或失败回调不能覆盖本次结果 | DanmakuLoadGateTest |
+| 独立调节播放器音量与响度 | 音量限制在 0 到 1，响度单独保存，移除监听后不再通知 | SettingReadFallbackTest |
+| Exo 静音、解除静音和音量突变 | 响度为零时输出静音，恢复后双声道按音量与响度上限处理 | DynamicVolumeAudioProcessorTest |
+| MPV 调节系统音量和播放器音量 | 压缩阈值随两种音量变化，输出音量不超过用户设置 | MpvAudioTest |
 
-测试使用模拟接口、内存存储、播放器事件和可控时钟。设备端还需验收真实解码、弱网、画面切换和遥控器交互，已有工具见 [Android UI 冒烟测试](../tools/android-ui-smoke/README.md)。
+测试使用模拟接口、内存存储、播放器事件和可控时钟。设备端还需验收真实解码、弱网、画面切换、弹幕渲染同步、扬声器响度和遥控器交互，已有工具见 [Android UI 冒烟测试](../tools/android-ui-smoke/README.md)。
 
 Gradle 会在 `app/build/reports/tests/` 及 `core/build/reports/tests/` 写入对应任务的报告。后续运行相同任务会覆盖上次报告。三档测试存在重叠，统计用例时应分开计数。

@@ -13,6 +13,23 @@ public class DanmakuLoadGateTest {
         }
     }
 
+    @Test public void switchAndRetryWithSharedProxyRejectsOldSuccessAndFailure() {
+        DanmakuLoadGate gate = new DanmakuLoadGate();
+        String proxy = "proxy?do=danmu";
+        long old = gate.begin("7@shared|movie|1", proxy);
+        long replacement = gate.begin("8@shared|movie|1", proxy);
+        gate.failed(replacement);
+        long retry = gate.begin("8@shared|movie|1", proxy);
+        gate.failed(old);
+        gate.failed(replacement);
+        assertFalse(gate.accepts(old));
+        assertFalse(gate.accepts(replacement));
+        assertTrue(gate.accepts(retry));
+        assertEquals(0, gate.begin("8@shared|movie|1", proxy));
+        gate.invalidate();
+        assertFalse(gate.accepts(retry));
+    }
+
     @Test public void nextEpisodeMustReloadEvenWhenTheProxyUrlIsIdentical() {
         DanmakuLoadGate gate = new DanmakuLoadGate();
         long first = gate.begin(1, "proxy?do=diydanmu");

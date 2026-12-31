@@ -73,9 +73,14 @@ public class DynamicVolumeAudioProcessor extends BaseAudioProcessor {
     /** Consumes the input slice and returns the limiter gain for the next buffer. */
     static double processPcm(ByteBuffer inputBuffer, ByteBuffer outputBuffer, double gain,
                              double maxVolume, double volumeScale, double volumeRatio) {
+        // Mute the queued PCM independently of the current Android mixer volume.
+        if (maxVolume <= 0) {
+            applyGain(inputBuffer, outputBuffer, 0);
+            return 0;
+        }
         double currentVolume = calculateRms(inputBuffer);
         if (currentVolume != 0 && volumeRatio > 0 && volumeScale > 0) {
-            if (gain <= 0D && maxVolume > 0D) gain = TARGET_GAIN;
+            if (gain <= 0D) gain = TARGET_GAIN;
             double maxGain = maxVolume / (currentVolume * volumeRatio * volumeScale);
             double currentVolumeAfterGain = currentVolume * gain * volumeRatio * volumeScale;
             if (currentVolumeAfterGain > maxVolume) {

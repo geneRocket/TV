@@ -151,6 +151,36 @@ public class DanmakuControllerTest {
         assertEquals(300, after(100));
     }
 
+    @Test public void hiddenSeekDuringBufferingResumesAtTheNewSpeedWithoutRestarting() {
+        controller.updatePlayingState(true, false, 12000, 1);
+        controller.setVisible(false, true, true, 12500, 1);
+        assertFalse(controller.needsPositionSync());
+        controller.seekTo(45000);
+        controller.applySpeed(2);
+        assertEquals(45000, after(3000));
+        controller.setVisible(true, true, true, 45000, 2);
+        assertEquals(45000, after(500));
+        controller.updatePlayingState(true, false, 45000, 2);
+        assertTrue(controller.needsPositionSync());
+        assertEquals(46000, after(500));
+        assertEquals(1, output.starts);
+        assertEquals(1, output.resumes);
+    }
+
+    @Test public void switchingEpisodeWhileHiddenCannotStartOldCommentsOnResume() {
+        controller.updatePlayingState(true, false, 85000, 3);
+        controller.setVisible(false, true, false, 85000, 3);
+        controller.reset();
+        controller.updatePlayingState(true, false, 1000, 1);
+        assertEquals(1, output.starts);
+        // The hidden clock ran for two seconds, but the new stream advanced only one.
+        now.addAndGet(2000);
+        controller.setVisible(true, true, false, 2000, 1);
+        assertEquals(2, output.starts);
+        assertEquals(2000, output.startPosition);
+        assertEquals(2250, after(250));
+    }
+
     private long after(long elapsed) {
         now.addAndGet(elapsed);
         // The library normally updates its own timer before this callback. The

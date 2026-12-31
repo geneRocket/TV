@@ -6,10 +6,54 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class DynamicVolumeAudioProcessorTest {
     private static ByteBuffer buffer(int size) {
         return ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder());
+    }
+
+    @Test public void zeroLoudnessMutesPcmEvenWhileSystemVolumeIsZero() {
+        ByteBuffer input = buffer(4);
+        input.putShort(Short.MAX_VALUE).putShort(Short.MIN_VALUE).flip();
+        ByteBuffer output = buffer(4);
+        double gain = DynamicVolumeAudioProcessor.processPcm(input, output, 1, 0, 1, 0);
+        assertEquals(0, output.getShort());
+        assertEquals(0, output.getShort());
+        input.rewind();
+        output.clear();
+        DynamicVolumeAudioProcessor.processPcm(input, output, gain, 32768, 1, 1);
+        assertEquals(Short.MAX_VALUE, output.getShort());
+        assertEquals(Short.MIN_VALUE, output.getShort());
+    }
+
+    @Test public void systemAndPlayerVolumeJointlyLimitBothChannels() {
+        for (double system : new double[]{0.25, 0.5, 1}) {
+            for (double player : new double[]{0, 0.25, 0.5, 1}) {
+                ByteBuffer input = buffer(4);
+                input.putShort((short) 8000).putShort((short) -8000).flip();
+                ByteBuffer output = buffer(4);
+                DynamicVolumeAudioProcessor.processPcm(input, output, 1, 1000, player, system);
+                int expected = (int) Math.min(8000 * player, 1000 / system);
+                assertEquals(expected, output.getShort());
+                assertEquals(-expected, output.getShort());
+            }
+        }
+    }
+
+    @Test public void suddenPeakIsLimitedAndQuietSpeechRecoversGradually() {
+        ByteBuffer input = buffer(2), output = buffer(2);
+        double gain = 1;
+        for (int value : new int[]{500, 16000, 500, 500, 500}) {
+            input.clear();
+            input.putShort((short) value).flip();
+            output.clear();
+            double previous = gain;
+            gain = DynamicVolumeAudioProcessor.processPcm(input, output, gain, 1000, 1, 1);
+            assertEquals(Math.round(value * gain), output.getShort());
+            if (value == 16000) assertEquals(0.0625, gain, 0);
+            else if (previous < 1) assertTrue(gain > previous && gain < 1);
+        }
     }
 
     @Test public void unityGainAcceptsMedia3SharedEmptyBuffer() {
