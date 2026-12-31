@@ -23,6 +23,7 @@
 | 真实 Room 文件关闭重开、事务抛错、29 → 30 → 31 升级 | 异步回拖进度落盘，失败事务回滚，旧历史保留且表结构通过 Room 校验 | RoomHistoryIntegrationTest |
 | 本地 HTTP 清单重定向、跨端口跳转、分片 403 | 相对路径按最终地址解析，跨源不带 Cookie 和 Authorization，同源可带 Range 再请求 | PlaybackHttpIntegrationTest |
 | Exo 数据源遇到超时、403、404、取消探测 | 保留 Media3 错误分类，取消阻塞请求后下一次请求仍能成功 | ExoNetworkIntegrationTest |
+| 备用线路和两个站点同时阻塞、快速切集和连续手动换源 | 手动换源可以独立完成，旧集任务取消，已消费的候选释放位置，迟到的结果不能覆盖新选择 | VodBackupResolverTest |
 | 解析线程被占用时取消 500 个任务 | 已取消的任务立即移出队列，不调用站点，关闭后线程池可退出 | VodPlaybackResolverTest |
 | 连续网络错误、解析回调抛错 | 同轮恢复不回到已尝试播放器，解析任务释放且不重复通知 | PlaybackRecoveryTest、ParseJobTest |
 | 写入被拒绝、数据库异常、失败时收到新进度 | 清理未写入的缓存，下次保存可继续，新进度不被旧任务清掉 | HistoryWriteFailureTest |

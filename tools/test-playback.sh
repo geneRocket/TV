@@ -62,7 +62,7 @@ case "$profile" in
     ;;
   integration)
     tests=(
-      PlaybackHttpIntegrationTest PlaybackMetricsTest VodPlaybackResolverTest ParseJobTest
+      PlaybackHttpIntegrationTest PlaybackMetricsTest VodBackupResolverTest VodPlaybackResolverTest ParseJobTest
       SubscriptionScenarioTest ScopedPersistenceTest ExoPlaybackHistoryTest PlaybackContinuityTest
       VodFailoverTest VodMarkerScenarioTest VodPlaybackFlowTest VodPlaybackProductTest
       PlaybackSourcePipelineTest PlaybackTracksTest IjkInitialSeekTest MpvPropertiesTest
@@ -71,7 +71,7 @@ case "$profile" in
     ;;
   failure)
     tests=(
-      EngineCleanupTest VodPlaybackCoordinatorTest VodConfigParseSelectionTest PlaybackHttpIntegrationTest VodPlaybackResolverTest ParseJobTest HistoryWriteFailureTest ExoPlaybackHistoryTest ExoPlayerEngineSeekTest PlaybackRecoveryTest
+      EngineCleanupTest VodPlaybackCoordinatorTest VodConfigParseSelectionTest PlaybackHttpIntegrationTest VodBackupResolverTest VodPlaybackResolverTest ParseJobTest HistoryWriteFailureTest ExoPlaybackHistoryTest ExoPlayerEngineSeekTest PlaybackRecoveryTest
       PlaybackContinuityTest VodFailoverTest VodRecoveryFlowTest LiveStallMonitorTest LiveContinuityTest
       MyOkhttpDataSourceTest MediaPrefixTest PlaybackSourcePipelineTest MpvHttpBridgeTest
     )
