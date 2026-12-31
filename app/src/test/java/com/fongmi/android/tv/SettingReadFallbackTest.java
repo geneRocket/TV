@@ -84,6 +84,26 @@ public class SettingReadFallbackTest {
         assertEquals(2000, Setting.getLoudness());
     }
 
+    @Test public void replacingPlayerStopsAudioNotificationsToReleasedEngine() {
+        java.util.List<Integer> old = new java.util.ArrayList<>();
+        java.util.List<Integer> active = new java.util.ArrayList<>();
+        Runnable first = () -> old.add(Setting.getLoudness());
+        Runnable second = () -> active.add(Setting.getLoudness());
+        try {
+            Setting.addAudioListener(first);
+            Setting.putLoudness(900);
+            Setting.removeAudioListener(first);
+            Setting.addAudioListener(second);
+            Setting.putLoudness(0);
+            Setting.putLoudness(1500);
+            assertEquals(java.util.List.of(900), old);
+            assertEquals(java.util.List.of(0, 1500), active);
+        } finally {
+            Setting.removeAudioListener(first);
+            Setting.removeAudioListener(second);
+        }
+    }
+
     @Test public void invalidRestoredAudioPreferencesDoNotMutePlayback() {
         values.put("volume_scale", Float.NaN);
         values.put("loudness", -100);

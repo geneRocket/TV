@@ -40,4 +40,30 @@ public class MpvAudioTest {
         assertEquals(0.00097563, MpvAudio.threshold(0, 1, 1), 0.00000001);
         assertEquals(1.0, MpvAudio.threshold(100000, 1, 1), 0);
     }
+
+    @Test public void compressorAndSoftwareVolumeTogetherRespectFullScaleCeiling() {
+        // At full scale a 20:1 hard-knee compressor outputs threshold^(1 - 1/20).
+        for (int level : new int[]{0, 1, 10, 44, 45, 46, 50, 1000, 5000, 32768}) {
+            for (double system : new double[]{0, 0.01, 0.25, 0.75, 1}) {
+                for (double player : new double[]{0, 0.1, 0.5, 1}) {
+                    double volume = MpvAudio.volume(level, system, player);
+                    double compressed = Math.pow(MpvAudio.threshold(level, system, player), 19.0 / 20);
+                    assertEquals(Math.min(level, 32768 * system * player),
+                            compressed * volume * system * 32768, 1e-6);
+                }
+            }
+        }
+    }
+
+    @Test public void increasingSystemVolumeTightensCompressionWithoutChangingPlayerVolume() {
+        double previous = 1;
+        for (int step = 1; step <= 100; step++) {
+            double system = step / 100.0;
+            double threshold = MpvAudio.threshold(1000, system, 0.75);
+            assertTrue(threshold <= previous);
+            assertEquals(0.75, MpvAudio.volume(1000, system, 0.75), 0);
+            previous = threshold;
+        }
+        assertTrue(previous < 1);
+    }
 }

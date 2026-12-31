@@ -103,4 +103,75 @@ public class DynamicVolumeAudioProcessorTest {
             assertEquals(size, output.remaining());
         }
     }
+
+    @Test public void surroundChannelsShareGainWithoutChangingBalanceOrPolarity() {
+        short[] samples = {12000, -6000, 3000, 0, -1500, 750};
+        ByteBuffer input = buffer(samples.length * 2), output = buffer(samples.length * 2);
+        for (short sample : samples) input.putShort(sample);
+        input.flip();
+        double gain = DynamicVolumeAudioProcessor.processPcm(input, output, 1, 1000, 1, 1);
+        assertTrue(gain > 0 && gain < 1);
+        double power = 0;
+        for (short sample : samples) {
+            int value = output.getShort();
+            assertEquals(Math.round(sample * gain), value);
+            power += value * value;
+        }
+        assertEquals(1000, Math.sqrt(power / samples.length), 0.5);
+    }
+
+    @Test public void readOnlySliceIgnoresLoudSamplesOutsideItsBounds() {
+        ByteBuffer data = buffer(8);
+        data.putShort(Short.MAX_VALUE).putShort((short) 400).putShort((short) -400).putShort(Short.MIN_VALUE);
+        data.position(2).limit(6);
+        ByteBuffer input = data.asReadOnlyBuffer().order(ByteOrder.nativeOrder());
+        ByteBuffer output = buffer(4);
+        assertEquals(1, DynamicVolumeAudioProcessor.processPcm(input, output, 1, 500, 0.5, 1), 0);
+        assertEquals(200, output.getShort());
+        assertEquals(-200, output.getShort());
+        assertEquals(6, input.position());
+        assertEquals(2, data.position());
+    }
+
+    @Test public void prolongedQuietAudioRecoversToUnityWithoutAmplification() {
+        ByteBuffer input = buffer(2), output = buffer(2);
+        double gain = 0.01;
+        for (int i = 0; i < 1500; i++) {
+            input.clear();
+            input.putShort((short) -600).flip();
+            output.clear();
+            double previous = gain;
+            gain = DynamicVolumeAudioProcessor.processPcm(input, output, gain, 1000, 1, 1);
+            assertTrue(gain >= previous && gain <= 1);
+            assertEquals(Math.round(-600 * gain), output.getShort());
+        }
+        assertEquals(1, gain, 0);
+    }
+
+    @Test public void rapidVolumeAndLoudnessChangesKeepOutputWithinRmsLimit() {
+        java.util.Random random = new java.util.Random(123456);
+        ByteBuffer input = buffer(512), output = buffer(512);
+        double gain = 1;
+        for (int step = 0; step < 2000; step++) {
+            int samples = 1 + random.nextInt(256);
+            input.clear();
+            output.clear();
+            for (int i = 0; i < samples; i++) input.putShort((short) random.nextInt());
+            input.flip();
+            int ceiling = step % 17 == 0 ? 0 : random.nextInt(5001);
+            double player = random.nextInt(101) / 100.0;
+            double system = random.nextInt(16) / 15.0;
+            gain = DynamicVolumeAudioProcessor.processPcm(input, output, gain, ceiling, player, system);
+            assertTrue(gain >= 0 && gain <= 1);
+            assertEquals(0, input.remaining());
+            assertEquals(samples * 2, output.remaining());
+            double power = 0;
+            while (output.hasRemaining()) {
+                double value = output.getShort();
+                if (ceiling == 0 || player == 0) assertEquals(0, value, 0);
+                power += value * value;
+            }
+            assertTrue("step=" + step, Math.sqrt(power / samples) * system <= ceiling + 0.5);
+        }
+    }
 }
