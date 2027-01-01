@@ -13,6 +13,8 @@ import com.fongmi.android.tv.bean.Flag;
 import com.fongmi.android.tv.bean.Result;
 import com.fongmi.android.tv.bean.Site;
 import com.fongmi.android.tv.bean.Vod;
+import com.fongmi.android.tv.event.ErrorEvent;
+import com.fongmi.android.tv.player.PlayerType;
 import com.fongmi.android.tv.player.engine.ExoTestPlayer;
 import com.fongmi.android.tv.player.exo.MyOkhttpDataSource;
 import com.fongmi.android.tv.player.resolver.ResolveRequest;
@@ -22,6 +24,8 @@ import com.fongmi.android.tv.player.session.DefaultPlayerSession;
 import com.fongmi.android.tv.player.session.PlaybackItem;
 import com.fongmi.android.tv.player.vod.DefaultPlaybackItemFactory;
 import com.fongmi.android.tv.player.vod.StartPolicy;
+import com.fongmi.android.tv.player.vod.TestVodFlow;
+import com.fongmi.android.tv.player.vod.VodRecoveryFlow;
 import com.fongmi.android.tv.player.vod.VodEpisode;
 import com.fongmi.android.tv.player.vod.VodPlaybackCoordinator;
 import com.fongmi.android.tv.player.vod.VodPlaybackPhase;
@@ -75,6 +79,7 @@ public class VodApiIntegrationTest {
     private final VodPlaybackResolver resolver = new VodPlaybackResolver(Executors.newSingleThreadExecutor(),
             App::post, new SpiderPlaybackGateway(), result -> published.add(result.getKey()), result -> false);
     private final VodPlaybackCoordinator player = new VodPlaybackCoordinator(resolver, factory, session);
+    private TestVodFlow playback;
     private VodConfig previous;
     private Site first, second;
     private volatile String failAt;
@@ -180,7 +185,8 @@ public class VodApiIntegrationTest {
 
     @After public void close() {
         releaseSearch.countDown();
-        player.close();
+        if (playback != null) playback.flow.close();
+        else player.close();
         resolver.close();
         server.stop();
         VodConfig.publish(previous);
@@ -406,19 +412,136 @@ public class VodApiIntegrationTest {
         }
     }
 
-    @Test public void unavailableMediaCanBeReplacedWithSameEpisodeFromOtherSite() throws Exception {
-        Flag current = watchingSecondEpisode();
-        failAt = "a/media";
-        assertThrows(IOException.class, this::segment);
+    // The Activity normally dispatches source work asynchronously. Drain it outside
+    // the playback observer so the loopback requests can pump the main looper.
+    private static final class Recovery implements VodRecoveryFlow.Port {
+        boolean automatic = true;
+        int switches, errors;
+        ErrorEvent reason;
+
+        @Override public boolean mayRecover() { return true; }
+        @Override public int playerType() { return PlayerType.EXO; }
+        @Override public boolean mayChangeSource() { return automatic; }
+        @Override public boolean hasAlternative() { return automatic; }
+        @Override public void stopWithError(ErrorEvent error, boolean advancing) { reason = error; }
+        @Override public void recoverSource() { switches++; }
+        @Override public boolean hasRecoveryWork() { return switches > 0; }
+        @Override public void showError(ErrorEvent error) { errors++; }
+        @Override public boolean isSourceSwitching() { return false; }
+        @Override public boolean usesParse() { return false; }
+        @Override public boolean selectNextParse() { return false; }
+        @Override public boolean selectNextFlag() { return false; }
+        @Override public void started() {}
+        @Override public void capturePosition() {}
+        @Override public void cancelSourceWork() {}
+        @Override public void cancelled() {}
+        @Override public void retry() { fail(); }
+        @Override public void toggleDecode() { fail(); }
+        @Override public void reloadExo(ErrorEvent error) { fail(); }
+        @Override public void switchPlayer(ErrorEvent error) { fail(); }
+        @Override public void resetParse() { fail(); }
+        @Override public void continueSourceSwitch() { fail(); }
+    }
+
+    private final Recovery recovery = new Recovery();
+
+    private Flag monitoredPlayback() throws Exception {
+        playback = new TestVodFlow(player, recovery);
+        return watchingSecondEpisode();
+    }
+
+    private void completeRecovery(Flag current, long expectedPosition) throws Exception {
+        assertEquals(1, recovery.switches);
+        assertEquals(0, recovery.errors);
+        assertTrue(playback.recovery.isRecovering());
         Vod backup = search(second);
         assertTrue(select(current, backup));
         assertTrue(preflight(resolver.backups().selectedRoute()));
         Result cached = resolver.backups().takeDetail(second.getKey(), backup.getVodId(), "retry");
-        play(second, cached.getList().get(0).getVodFlags().get(0), 1, StartPolicy.KEEP_CURRENT_POSITION);
-        assertEquals(42000, exo.start);
+        Flag flag = cached.getList().get(0).getVodFlags().get(0);
+        play(second, flag, flag.getEpisodes().indexOf(flag.find("第2集", true)), StartPolicy.KEEP_CURRENT_POSITION);
+        assertEquals(expectedPosition, exo.start);
         assertEquals("/b/ep2.ts", segment());
+        assertFalse(playback.recovery.isRecovering());
+        assertEquals(List.of("1@shared", "2@shared"), published);
+    }
+
+    @Test public void unavailableMediaCanBeReplacedWithSameEpisodeFromOtherSite() throws Exception {
+        Flag current = monitoredPlayback();
+        failAt = "a/media";
+        assertThrows(IOException.class, this::segment);
+        exo.fail();
+        completeRecovery(current, 42000);
         assertEquals(List.of("a/search", "a/detail", "a/play", "a/media",
                 "b/search", "b/detail", "b/play", "b/media"), calls);
+    }
+
+    @Test public void frozenReadySwitchesOnceAtTenSecondsAndMatchesReversedEpisodes() throws Exception {
+        Flag current = monitoredPlayback();
+        backupEpisodes = "第2集$ep2#第1集$ep1";
+        playback.sampleSeconds(0, 9);
+        assertEquals(0, recovery.switches);
+        playback.sampleSeconds(10, 30);
+        assertTrue(recovery.reason.isTimeout());
+        completeRecovery(current, 42000);
+        assertEquals(List.of("a/search", "a/detail", "a/play", "b/search", "b/detail", "b/play", "b/media"), calls);
+    }
+
+    @Test public void bufferingWaitsFifteenSecondsBeforeSwitching() throws Exception {
+        Flag current = monitoredPlayback();
+        exo.buffering();
+        playback.sampleSeconds(0, 14);
+        assertEquals(0, recovery.switches);
+        playback.sampleSeconds(15, 15);
+        completeRecovery(current, 42000);
+    }
+
+    @Test public void failureWhileWarmingDoesNotAlsoFireStallSwitch() throws Exception {
+        Flag current = monitoredPlayback();
+        playback.sampleSeconds(0, 6);
+        exo.position = 43000;
+        exo.fail();
+        playback.sampleSeconds(7, 25);
+        assertFalse(recovery.reason.isTimeout());
+        completeRecovery(current, 43000);
+    }
+
+    @Test public void disabledSwitchingWaitsForPatientBufferTimeoutAndReportsOnce() throws Exception {
+        recovery.automatic = false;
+        monitoredPlayback();
+        exo.buffering();
+        playback.sampleSeconds(0, 59);
+        assertEquals(0, recovery.errors);
+        playback.sampleSeconds(60, 90);
+        assertEquals(1, recovery.errors);
+        assertEquals(0, recovery.switches);
+        assertEquals(List.of("a/search", "a/detail", "a/play"), calls);
+    }
+
+    @Test public void pauseDuringFreezeRestartsTimeoutOnlyAfterResume() throws Exception {
+        Flag current = monitoredPlayback();
+        playback.sampleSeconds(0, 8);
+        player.pause();
+        playback.sampleSeconds(9, 80);
+        assertEquals(0, recovery.switches);
+        player.play();
+        exo.ready(42000);
+        playback.sampleSeconds(81, 90);
+        assertEquals(0, recovery.switches);
+        playback.sampleSeconds(91, 91);
+        completeRecovery(current, 42000);
+    }
+
+    @Test public void engineFailureWithAutomaticSwitchDisabledStopsOnce() throws Exception {
+        recovery.automatic = false;
+        monitoredPlayback();
+        exo.fail();
+        playback.sampleSeconds(0, 60);
+        assertEquals(1, recovery.errors);
+        assertEquals(0, recovery.switches);
+        assertEquals(VodPlaybackPhase.ERROR, player.state().getPhase());
+        assertFalse(playback.recovery.isRecovering());
+        assertEquals(List.of("a/search", "a/detail", "a/play"), calls);
     }
 
     @Test public void directSitePlaysDetailUrlWithoutCallingPlayerApi() throws Exception {

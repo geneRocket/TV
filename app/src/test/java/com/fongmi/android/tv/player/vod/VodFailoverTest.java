@@ -323,6 +323,125 @@ public class VodFailoverTest {
         return chain;
     }
 
+    @Test public void resumedProgressRestartsStallClockAndUsesNewPosition() {
+        Chain chain = new Chain();
+        Vod backup = film("after-resume");
+        chain.candidates.add(backup);
+        chain.player.start();
+        chain.tick(0, 8);
+        chain.player.engine.emit(EnginePhase.READY, 42000);
+        chain.tick(9, 18);
+        assertEquals(0, chain.advances);
+        chain.tick(19, 19);
+        assertSame(backup, chain.opened);
+        chain.ready(42000);
+        assertEquals(42000, chain.player.engine.request.getStartPosition());
+        assertEquals(1, chain.advances);
+    }
+
+    @Test public void failedBackupAfterStallIgnoresBothOldEngineAndOldResolver() {
+        Chain chain = new Chain();
+        Vod first = film("expired"), second = film("valid"), spare = film("spare");
+        chain.candidates.addAll(Arrays.asList(first, second, spare));
+        chain.player.start();
+        long original = chain.player.engine.request.getSessionId();
+        chain.tick(0, 10);
+        assertSame(first, chain.opened);
+        PlaybackResolver.Callback stale = chain.player.callback;
+        ResolveFailure failure = new ResolveFailure(chain.player.requestId, new java.util.concurrent.TimeoutException());
+        stale.onFailure(failure);
+        assertSame(second, chain.opened);
+        chain.player.engine.listener.onEngineEvent(EngineEvent.error(original, new java.io.IOException("late"), 41000, 100000));
+        stale.onFailure(failure);
+        chain.ready(40000);
+        assertEquals(40000, chain.player.engine.request.getStartPosition());
+        assertEquals(2, chain.advances);
+        assertEquals(Collections.singletonList(spare), chain.candidates);
+        assertEquals(0, chain.errors);
+    }
+
+    @Test public void autoSelectedBackupCanStallAgainAfterPlaybackProgress() {
+        Chain chain = switchingAfterStall();
+        chain.ready(40000);
+        Vod next = film("second-backup");
+        chain.candidates.add(next);
+        chain.player.engine.emit(EnginePhase.READY, 48000);
+        chain.tick(11, 20);
+        assertEquals(1, chain.advances);
+        chain.tick(21, 21);
+        assertSame(next, chain.opened);
+        chain.ready(48000);
+        assertEquals(48000, chain.player.engine.request.getStartPosition());
+        assertEquals(2, chain.advances);
+        assertFalse(chain.player.flow.recovery().isRecovering());
+    }
+
+    @Test public void disablingAutoSwitchDuringManualPlaybackStopsOnStall() {
+        Chain chain = new Chain();
+        chain.player.start();
+        Vod manual = film("manual"), spare = film("unused");
+        chain.candidates.addAll(Arrays.asList(manual, spare));
+        chain.search.select(manual);
+        chain.ready(40000);
+        chain.allowChange = false;
+        chain.tick(0, 25);
+        assertSame(manual, chain.opened);
+        assertEquals(1, chain.errors);
+        assertEquals(Collections.singletonList(spare), chain.candidates);
+        assertFalse(chain.player.flow.recovery().isRecovering());
+    }
+
+    @Test public void backupStallingBeforeResumePointPreservesOriginalTarget() {
+        Chain chain = switchingAfterStall();
+        chain.ready(2000);
+        Vod next = film("accurate-seek");
+        chain.candidates.add(next);
+        chain.player.engine.emit(EnginePhase.READY, 3000);
+        chain.tick(11, 21);
+        assertSame(next, chain.opened);
+        chain.ready(40000);
+        assertEquals(40000, chain.player.engine.request.getStartPosition());
+        assertEquals(2, chain.advances);
+    }
+
+    @Test public void resourceFailureThenTimeoutAndMissingUrlKeepOneResumePoint() {
+        Chain chain = new Chain();
+        chain.player.start();
+        Vod first = film("slow"), second = film("empty"), third = film("working");
+        chain.candidates.addAll(Arrays.asList(first, second, third));
+        chain.player.engine.emit(EnginePhase.READY, 57000);
+        long session = chain.player.engine.request.getSessionId();
+        chain.player.engine.listener.onEngineEvent(EngineEvent.error(session, new java.io.IOException("expired"), 57000, 100000));
+        assertSame(first, chain.opened);
+        chain.failResolution(new java.util.concurrent.TimeoutException());
+        assertSame(second, chain.opened);
+        chain.failResolution(new IllegalArgumentException("no URL"));
+        assertSame(third, chain.opened);
+        chain.ready(57000);
+        assertEquals(57000, chain.player.engine.request.getStartPosition());
+        assertEquals(3, chain.advances);
+        assertEquals(0, chain.errors);
+        assertEquals(0, chain.searches);
+    }
+
+    @Test public void failureAfterAutoSwitchKeepsConfirmedProgressAndIgnoresDuplicateError() {
+        Chain chain = switchingAfterStall();
+        chain.ready(40000);
+        chain.player.engine.emit(EnginePhase.READY, 52000);
+        chain.tick(11, 11);
+        Vod next = film("fallback");
+        chain.candidates.add(next);
+        long session = chain.player.engine.request.getSessionId();
+        EngineEvent failure = EngineEvent.error(session, new java.io.IOException("lost connection"), 52000, 100000);
+        chain.player.engine.listener.onEngineEvent(failure);
+        assertSame(next, chain.opened);
+        chain.ready(52000);
+        chain.player.engine.listener.onEngineEvent(failure);
+        assertEquals(52000, chain.player.engine.request.getStartPosition());
+        assertEquals(2, chain.advances);
+        assertEquals(VodPlaybackPhase.READY, chain.player.flow.state().getPhase());
+    }
+
     @Test public void seekOverridesAutomaticHandoffPosition() {
         Chain chain = switchingAfterStall();
         chain.player.flow.dispatch(PlaybackInput.seek(64000));
@@ -399,7 +518,11 @@ public class VodFailoverTest {
 
         Chain() { player.flow.installRecovery(this, null); }
         void tick(int start, int end) {
-            for (int i = start; i <= end; i++) player.flow.monitor(player.coordinator.checkpoint(), i * 1000L);
+            for (int i = start; i <= end; i++) {
+                // VodHistorySession.tick confirms a moving resume point before sampling stalls.
+                player.coordinator.confirmResume(player.coordinator.checkpoint().getDuration());
+                player.flow.monitor(player.coordinator.checkpoint(), i * 1000L);
+            }
         }
         @Override public String sourceYear() { return "2024"; }
         @Override public boolean automatic() { return true; }

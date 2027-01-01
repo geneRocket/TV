@@ -19,6 +19,17 @@ public final class TestVodFlow implements VodPlaybackFlow.Port {
     public final VodPlaybackFlow flow;
     public final VodRecoveryFlow recovery;
 
+    public TestVodFlow(VodPlaybackCoordinator coordinator, VodRecoveryFlow.Port port) {
+        this.coordinator = coordinator;
+        flow = new VodPlaybackFlow(coordinator, this, Runnable::run);
+        flow.installRecovery(port, null);
+        recovery = flow.recovery();
+    }
+
+    public void sampleSeconds(int from, int through) {
+        for (int i = from; i <= through; i++) flow.monitor(coordinator.checkpoint(), i * 1000L);
+    }
+
     public TestVodFlow() {
         PlayerSession session = (PlayerSession) Proxy.newProxyInstance(getClass().getClassLoader(), new Class[]{PlayerSession.class}, (proxy, method, args) -> {
             if (method.getName().equals("observe")) return (Subscription) () -> {};
