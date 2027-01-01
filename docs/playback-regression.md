@@ -12,7 +12,7 @@
 | `bash tools/test-playback.sh scale` | 大数据量与并发 | 50 个接口合并 5,000 个站点、10 万条内存历史复用索引、1,000 个站点并发调度、10 万步随机播放操作 |
 | `bash tools/test-playback.sh stress` | 高频操作和长时间采样 | 各 1,000 次切集、换源和引擎创建释放，模拟 24 小时进度采样 |
 | `bash tools/test-playback.sh random` | 排查操作顺序问题 | 4 组固定种子，每组 500 步，组合拖动、切集、换源、暂停、缓冲、失败、前后台与退出重进 |
-| `bash tools/test-playback.sh android` | 修改数据库、迁移或 Exo 网络层 | Robolectric API 28 下的 Room 文件、事务与升级、Exo 回环请求和播放进度落盘 |
+| `bash tools/test-playback.sh android` | 修改点播接口、数据库、迁移或 Exo 网络层 | Robolectric API 28 下的搜索与换源、Room 文件、事务与升级、Exo 回环请求和播放进度落盘 |
 
 首次运行 android 档需要从 Maven 下载 Robolectric 和 Android 运行库。常规 JVM 测试无需这组依赖。CI 在 dev、main 的推送和拉取请求中单独运行 android 档，归档 XML 后再执行两端 JVM 全量测试。
 
@@ -20,6 +20,7 @@
 
 在仓库根目录运行 `bash tools/test-playback.sh android`。脚本通过 `-PplaybackAndroidTests` 加载 `app/src/playbackAndroidTest` 和导出的 Room 表结构，在电视端和手机端各执行同一批场景。结果保存在 `app/build/test-results/test*DebugUnitTest/`。切换测试档位会覆盖本地报告。
 
+- `VodApiIntegrationTest` 在本机模拟两个 type 4 接口和一个 type 1 直连站点。三个站点使用相同的站点名、原始键和影片 ID，各自要求不同的 Cookie。测试通过项目的搜索、详情、播放、JSON 解析和换源代码请求本地接口，核对请求参数、次数和最终分片内容。播放器回调由测试驱动，取消、重试和切换由用例显式触发。
 - `RoomHistoryIntegrationTest` 用原生 SQLite 和应用的 Room 构建器创建独立文件。写入后关闭数据库并重新打开，检查迁移、事务、删除和多接口历史。
 - `ExoNetworkIntegrationTest` 在 127.0.0.1 的随机端口启动 NanoHTTPD，使用应用的 OkHttp 数据源发送请求，核对响应状态、请求次数和读取到的字节。无需外部视频接口。
 - `ExoRoomIntegrationTest` 模拟 Media3 播放器回调，运行应用的 Exo 引擎、播放会话和历史保存逻辑。测试按顺序执行待写入任务，再重开 Room 文件核对线路、集数和位置。
@@ -30,6 +31,8 @@
 
 | 场景 | 预期 | 测试类 |
 | --- | --- | --- |
+| 点播分页搜索、同名站点、切集、直连与二次 JSON 解析 | 参数与请求头属于当前站点，切集不重复请求详情，直连不调用播放接口 | VodApiIntegrationTest |
+| 取消慢搜索、换源失败、缓存复用、倒序目录和缺集 | 取消后线程可复用，失败时旧源仍可读，预加载结果只消费一次，按集名匹配且不跳错集 | VodApiIntegrationTest |
 | 换源成功或失败、暂停回拖、首帧前失败 | 新线路进度推进后才写入，失败时保留可播线路，回拖位置传给下次启动的引擎 | ExoRoomIntegrationTest |
 | 多接口同名历史、排队写入后删除、封面迟到、导入冲突 | 聚合保留最新进度，单接口删除不影响其他接口，旧图不会覆盖新图，导入冲突整批回滚 | RoomHistoryIntegrationTest |
 | 无后缀播放列表、错误后缀、HTML、503 和请求头变化 | 首读无损复用探测内容，错误响应可释放，重试和独立请求头使用新请求 | ExoNetworkIntegrationTest |
