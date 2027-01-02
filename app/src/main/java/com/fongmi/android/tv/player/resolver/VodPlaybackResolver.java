@@ -73,7 +73,11 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
     /** Resolve the exact candidate through the normal gateway and optional parser without
      * publishing its UI, quality choices or DRM/player changes to the still-playing page. */
     public void stage(ResolveRequest request, Function<Result, PlaybackItem> preflight, Consumer<Boolean> completion) {
-        Task task = new Task(request, quality.fork());
+        stage(request, preflight, completion, false);
+    }
+
+    public void stage(ResolveRequest request, Function<Result, PlaybackItem> preflight, Consumer<Boolean> completion, boolean speculative) {
+        Task task = new Task(request, quality.fork(), speculative);
         synchronized (this) {
             cancelStage();
             register(task);
@@ -104,6 +108,10 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         });
     }
 
+    public synchronized PlaybackItem stagedItem() {
+        return staged == null || staged.direct == null ? null : staged.item;
+    }
+
     public synchronized void cancelStage() {
         if (staged != null) cancelLocked(staged);
         staged = null;
@@ -126,7 +134,7 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         ResolveRequest request = task.request;
         task.selection.begin(request);
         try {
-            Future<?> future = executor.submit(() -> {
+            Future<?> future = task.worker.submit(() -> {
                 try {
                     java.util.concurrent.Callable<Result> work = () -> {
                         Consumer<Result> select = value -> task.selection.apply(request, value.getUrl());
@@ -161,6 +169,7 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
                 return;
             }
             boolean needsParse = result.getParse(1) == 1 || result.getJx() == 1;
+            if (needsParse && task.speculative) throw new IllegalStateException("Interactive parse cannot be preloaded");
             if (needsParse) callback.onParsing();
             sourceResolver.resolve(result, useParse.test(result), false, new PlaybackSourceResolver.Callback() {
                 @Override public void onResolved(ResolvedMedia media) {
@@ -249,7 +258,7 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         if (task.handoff != null) task.handoff.discard();
         task.calls.close();
         tasks.remove(task);
-        ThreadPools.cancel(executor, task.future);
+        ThreadPools.cancel(task.worker, task.future);
         if (activeMediaTask == task) {
             activeMediaTask = null;
             sourceResolver.cancel();
@@ -275,6 +284,8 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         private final HttpCallScope calls = new HttpCallScope();
         private final long requestId;
         private volatile boolean cancelled;
+        private final boolean speculative;
+        private final ExecutorService worker;
         private volatile Future<?> future;
         private final ResolveRequest request;
         private final QualitySelection selection;
@@ -283,6 +294,11 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         private final Source.Handoff handoff;
 
         private Task(ResolveRequest request, QualitySelection selection) {
+            this(request, selection, false);
+        }
+        private Task(ResolveRequest request, QualitySelection selection, boolean speculative) {
+            this.speculative = speculative;
+            this.worker = speculative ? ThreadPools.preloadParse() : executor;
             this.request = request;
             this.requestId = request.getRequestId();
             this.selection = selection;
@@ -290,7 +306,7 @@ public final class VodPlaybackResolver implements PlaybackResolver, AutoCloseabl
         }
         private void setFuture(Future<?> future) {
             this.future = future;
-            if (cancelled) ThreadPools.cancel(executor, future);
+            if (cancelled) ThreadPools.cancel(worker, future);
         }
         @Override public long getRequestId() { return requestId; }
         @Override public void cancel() { VodPlaybackResolver.this.cancel(this); }

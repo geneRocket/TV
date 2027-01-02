@@ -880,6 +880,7 @@ public class LiveActivity extends BaseLiveActivity implements GroupPresenter.OnC
 
     @Override
     protected void onDestroy() {
+        mNeighborProbes.close();
         mProbes.close();
         if (mLiveData != null) mLiveData.close();
         if (mListSelection != null) mListSelection.close();

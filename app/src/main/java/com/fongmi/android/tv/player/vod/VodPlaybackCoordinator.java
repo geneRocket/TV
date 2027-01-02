@@ -327,6 +327,13 @@ public final class VodPlaybackCoordinator implements AutoCloseable {
         clearTimeout();
     }
 
+    public synchronized VodEpisode adjacent(boolean reverse) {
+        int index = state.getEpisodeIndex();
+        if (index < 0 || index >= episodes.size() || state.getEpisode() == null || !sameEpisodeRoute(state.getEpisode(), episodes.get(index))) return null;
+        int next = index + (reverse ? -1 : 1);
+        return next >= 0 && next < episodes.size() ? episodes.get(next) : null;
+    }
+
     public synchronized boolean next() {
         if (state.getEpisodeIndex() < 0) return false;
         int target = state.getEpisodeIndex() + 1;

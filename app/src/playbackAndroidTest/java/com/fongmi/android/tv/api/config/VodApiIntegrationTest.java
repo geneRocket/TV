@@ -377,6 +377,36 @@ public class VodApiIntegrationTest {
                 "b/parse", "a/media"), calls);
     }
 
+    @Test public void speculativeNextEpisodeReusesPlaybackResponseOnlyForMatchingRoute() throws Exception {
+        Flag flag = detail(search(first));
+        play(first, flag, 0, StartPolicy.FRESH);
+        AtomicReference<Boolean> ready = new AtomicReference<>();
+        resolver.stage(new ResolveRequest(1, first.getKey(), "HD", "ep2"), factory::preflight, ready::set, true);
+        await(() -> ready.get() != null);
+        assertTrue(ready.get());
+        assertEquals(base() + "/a/ep2.ts", resolver.stagedItem().getUrl());
+        assertEquals("/a/ep1.ts", segment());
+        assertEquals(List.of(first.getKey()), published);
+        assertTrue(player.next());
+        await(() -> player.state().getPhase() == VodPlaybackPhase.BUFFERING);
+        exo.ready(0);
+        assertNull(resolver.stagedItem());
+        assertEquals("/a/ep2.ts", segment());
+        assertEquals(List.of("a/search", "a/detail", "a/play", "a/play", "a/media", "a/media"), calls);
+    }
+
+    @Test public void speculativeParserNeverOpensInteractiveRouteOverCurrentPlayback() throws Exception {
+        watchingSecondEpisode();
+        parseBackup = true;
+        AtomicReference<Boolean> ready = new AtomicReference<>();
+        resolver.stage(new ResolveRequest(1, second.getKey(), "HD", "ep2"), factory::preflight, ready::set, true);
+        await(() -> ready.get() != null);
+        assertFalse(ready.get());
+        assertNull(resolver.stagedItem());
+        assertOldSource();
+        assertFalse(calls.contains("b/parse"));
+    }
+
     @Test public void repeatedWarmupAndManualSwitchShareSingleStandbyRequest() throws Exception {
         Flag current = watchingSecondEpisode();
         Vod backup = search(second);

@@ -27,6 +27,12 @@ import com.fongmi.android.tv.model.SiteSearchSession;
 import com.fongmi.android.tv.model.SearchRequestToken;
 import com.fongmi.android.tv.model.SiteViewModel;
 import com.fongmi.android.tv.player.PlaybackController;
+import com.fongmi.android.tv.player.engine.ExoPlayerEngine;
+import com.fongmi.android.tv.player.engine.EngineSnapshot;
+import com.fongmi.android.tv.player.session.PlaybackItem;
+import com.fongmi.android.tv.player.vod.VodEpisode;
+import com.fongmi.android.tv.player.vod.VodPreloadPolicy;
+import com.fongmi.android.tv.player.vod.VodPlaybackPhase;
 import com.fongmi.android.tv.player.PlaybackInput;
 import com.fongmi.android.tv.player.PlaybackSeekGesture;
 import com.fongmi.android.tv.player.danmu.DanmakuLoadGate;
@@ -193,10 +199,17 @@ public abstract class BaseVideoActivity extends BaseActivity {
             }
         });
         mPlayers.setInputHandler(mPlaybackFlow);
-        mPlaybackSubscription = mPlaybackFlow.observe(this::renderPlayback);
+        mPlaybackSubscription = mPlaybackFlow.observe(state -> {
+            if (expirePreload != null && speculativeGeneration == mPlaybackFlow.requestGeneration()
+                    && state.getPhase() != VodPlaybackPhase.READY && state.getPhase() != VodPlaybackPhase.ENDED) {
+                cancelPreload();
+            }
+            renderPlayback(state);
+        });
     }
 
     protected final void releasePlaybackFlow() {
+        cancelStage();
         if (mPlaybackSubscription != null) mPlaybackSubscription.cancel();
         mPlayers.setInputHandler(null);
         if (mPlaybackFlow != null) mPlaybackFlow.close();
@@ -406,6 +419,63 @@ public abstract class BaseVideoActivity extends BaseActivity {
         return mPlaybackFlow.hasWorkingSource();
     }
 
+    private final VodPreloadPolicy nextPolicy = new VodPreloadPolicy();
+    private long speculativeGeneration = -1;
+    private Runnable expirePreload;
+
+    private void cancelPreload() {
+        if (expirePreload == null) return;
+        speculativeGeneration = -1;
+        mUiCallbacks.remove(expirePreload);
+        expirePreload = null;
+        mVodResolver.cancelStage();
+        if (mPlayers.exoEngine() != null) mPlayers.exoEngine().clearStandby();
+    }
+
+    protected final void playbackTick() {
+        mHistorySession.tick(System.currentTimeMillis());
+        long generation = mPlaybackFlow.requestGeneration();
+        VodPlaybackPhase phase = mPlaybackFlow.state().getPhase();
+        if (expirePreload != null && generation != speculativeGeneration) {
+            // The resolver consumes or discards its exact staged route during play().
+            speculativeGeneration = -1;
+            mUiCallbacks.remove(expirePreload);
+            expirePreload = null;
+        }
+        EngineSnapshot sample = mPlayers.snapshot();
+        boolean playing = phase == VodPlaybackPhase.READY && sample.isPlaying() && !isSourceSwitching()
+                && stageTimeout == null && !mPlaybackFlow.recovery().isRecovering();
+        long position = sample.getPosition();
+        long buffered = sample.getBufferedPosition();
+        long duration = sample.getDuration();
+        if ((!playing && phase != VodPlaybackPhase.ENDED) || (playing && buffered - position < 3000
+                && duration - position > 5000)) cancelPreload();
+        if (!nextPolicy.shouldStart(generation, android.os.SystemClock.elapsedRealtime(), position, duration, buffered, playing)) return;
+        ExoPlayerEngine engine = mPlayers.exoEngine();
+        if (engine == null || !engine.supportsStandby() || mPlayers.hasDrm() || !mPlayers.isCurrent()) return;
+        android.net.ConnectivityManager network = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        if (network == null || network.isActiveNetworkMetered()) return;
+        VodEpisode next = mPlaybackCoordinator.adjacent(getPage().history() != null && getPage().history().isRevPlay());
+        if (next == null) return;
+        String url = next.getResolverUrl();
+        if (url.contains("://") && !url.startsWith("http://") && !url.startsWith("https://")) return;
+        speculativeGeneration = generation;
+        expirePreload = this::cancelPreload;
+        mUiCallbacks.post(expirePreload, 100000);
+        mVodResolver.stage(new ResolveRequest(1, next.getSiteKey(), next.getFlag(), url), itemFactory::preflight, ready -> {
+            if (speculativeGeneration != generation) return;
+            PlaybackItem item = mVodResolver.stagedItem();
+            if (!ready || !mPlaybackFlow.acceptsRequest(generation) || engine != mPlayers.exoEngine()
+                    || !VodPreloadPolicy.supports(item)) {
+                cancelPreload();
+                return;
+            }
+            engine.stage(item, 0, success -> {
+                if (!success && speculativeGeneration == generation) cancelPreload();
+            });
+        }, true);
+    }
+
     private Runnable stageTimeout;
     private boolean manualLinePending;
 
@@ -420,6 +490,8 @@ public abstract class BaseVideoActivity extends BaseActivity {
     }
 
     private void cancelStage() {
+        cancelPreload();
+        if (mPlayers != null && mPlayers.exoEngine() != null) mPlayers.exoEngine().clearStandby();
         manualLinePending = false;
         if (stageTimeout != null) mUiCallbacks.remove(stageTimeout);
         stageTimeout = null;
@@ -450,7 +522,7 @@ public abstract class BaseVideoActivity extends BaseActivity {
         };
         stageTimeout = timeout;
         mUiCallbacks.post(timeout, Constant.TIMEOUT_VOD);
-        mVodResolver.stage(route, itemFactory::preflight, ready -> {
+        java.util.function.Consumer<Boolean> verified = ready -> {
             if (stageTimeout != timeout) return;
             mUiCallbacks.remove(timeout);
             if (!ready) {
@@ -465,6 +537,17 @@ public abstract class BaseVideoActivity extends BaseActivity {
                 return;
             }
             commit.run();
+        };
+        mVodResolver.stage(route, itemFactory::preflight, ready -> {
+            if (stageTimeout != timeout) return;
+            PlaybackItem item = mVodResolver.stagedItem();
+            ExoPlayerEngine engine = mPlayers.exoEngine();
+            if (!ready || engine == null || !engine.supportsStandby() || mPlayers.hasDrm()
+                    || !VodPreloadPolicy.supports(item)) {
+                verified.accept(ready);
+                return;
+            }
+            engine.stage(item, getCurrentSwitchPosition(), verified);
         });
     }
 

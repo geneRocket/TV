@@ -29,6 +29,7 @@ import com.fongmi.android.tv.event.ActionEvent;
 import com.fongmi.android.tv.event.ErrorEvent;
 import com.fongmi.android.tv.player.exo.ExoUtil;
 import com.fongmi.android.tv.player.engine.EngineSnapshot;
+import com.fongmi.android.tv.player.engine.ExoPlayerEngine;
 import com.fongmi.android.tv.player.session.PlaybackItem;
 import com.fongmi.android.tv.player.session.PlaybackObserver;
 import com.fongmi.android.tv.player.session.PlaybackPhase;
@@ -164,6 +165,11 @@ public class PlaybackController implements DirectPlaybackFlow.Engine {
             mediaSession.setActive(false);
             releasePlayer();
         }
+    }
+
+    public ExoPlayerEngine exoEngine() {
+        return engines != null && engines.engine() instanceof ExoPlayerEngine
+                ? (ExoPlayerEngine) engines.engine() : null;
     }
 
     public PlayerSession session() {

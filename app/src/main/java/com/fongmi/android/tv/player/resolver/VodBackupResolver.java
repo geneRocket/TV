@@ -36,6 +36,7 @@ public final class VodBackupResolver implements AutoCloseable {
 
     interface Backend {
         Site site(String key);
+        default boolean usableMedia(Site site, String url, SpiderRepository.PreparedPlayer player) { return true; }
         Result detail(Site site, String id) throws Exception;
         SpiderRepository.PreparedPlayer player(Site site, String flag, String url) throws Exception;
     }
@@ -46,6 +47,9 @@ public final class VodBackupResolver implements AutoCloseable {
 
     public VodBackupResolver() {
         this(new Backend() {
+            @Override public boolean usableMedia(Site site, String url, SpiderRepository.PreparedPlayer player) {
+                return VodMediaProbe.usable(site, url, player);
+            }
             public Site site(String key) { return VodConfig.get().getSite(key); }
             public Result detail(Site site, String id) throws Exception {
                 return SpiderRepository.get().standbyDetail(site, id);
@@ -204,7 +208,8 @@ public final class VodBackupResolver implements AutoCloseable {
             if (flag == null || !slot.select(flag, name)) return null;
             slot.resolve();
             if (explicit) return hasMedia(slot.site, slot.player != null) ? result : null;
-            return usable(slot.site, slot.flag, slot.player != null, health) ? result : null;
+            if (!usable(slot.site, slot.flag, slot.player != null, health)) return null;
+            return backend.usableMedia(slot.site, slot.url, slot.player) ? result : null;
         };
         return slot;
     }

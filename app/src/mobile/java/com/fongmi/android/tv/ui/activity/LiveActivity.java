@@ -996,6 +996,7 @@ public class LiveActivity extends BaseLiveActivity implements CustomKeyDownLive.
 
     @Override
     protected void onDestroy() {
+        mNeighborProbes.close();
         mProbes.close();
         if (mLiveData != null) mLiveData.close();
         mUiCallbacks.close();

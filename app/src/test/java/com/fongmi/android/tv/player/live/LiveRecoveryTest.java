@@ -88,4 +88,36 @@ public class LiveRecoveryTest {
         assertEquals(url + "@Cookie=session=abc$xyz", channel.getLineUrl(0));
         assertEquals(url + "@User-Agent=TV", channel.getLineUrl(1));
     }
+
+    private static Channel lines(String... urls) {
+        Channel channel = new Channel();
+        channel.setUrls(Arrays.asList(urls));
+        return channel;
+    }
+
+    @Test public void stablePlaybackOnlyProbesTwoDirectLinesPerNeighbor() {
+        SourceHealthRegistry.get().clear();
+        LiveRecovery recovery = new LiveRecovery();
+        Channel active = lines("https://test/current");
+        Channel before = lines("https://test/current", "https://test/b", "https://test/c", "https://test/d");
+        Channel after = lines("rtsp://test/live", "https://test/b", "https://test/e", "https://test/f");
+        java.util.List<Runnable> queued = new java.util.ArrayList<>();
+        recovery.probeNeighbors(Arrays.asList(before, active, after), active, queued::add);
+        assertEquals(4, queued.size());
+        assertEquals(0, before.getLine());
+        assertEquals(0, after.getLine());
+    }
+
+    @Test public void neighborProbeSkipsSingleLineParsingAndOffscreenGroups() {
+        LiveRecovery recovery = new LiveRecovery();
+        Channel active = lines("https://test/current");
+        Channel before = lines("https://test/only");
+        Channel after = lines("https://test/one", "https://test/two");
+        after.setParse(1);
+        java.util.List<Runnable> queued = new java.util.ArrayList<>();
+        recovery.probeNeighbors(Arrays.asList(before, active, after), active, queued::add);
+        after.setParse(0);
+        recovery.probeNeighbors(Arrays.asList(before, after), active, queued::add);
+        assertTrue(queued.isEmpty());
+    }
 }

@@ -506,6 +506,8 @@ public final class SourceHealthRegistry {
         int code = response.code();
         if (code == 405 || code == 416 || code == 501) return INCONCLUSIVE;
         if (!response.isSuccessful()) return -1L;
+        String type = response.header("Content-Type", "").toLowerCase(java.util.Locale.ROOT);
+        if (type.startsWith("text/html") || type.startsWith("application/json")) return -1L;
         // The one-byte range must yield data. Headers alone can arrive immediately
         // even when a live stream stalls or returns an empty success response.
         if (response.body() == null || !response.body().source().request(1)) return -1L;

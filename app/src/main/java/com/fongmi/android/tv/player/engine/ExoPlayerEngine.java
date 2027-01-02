@@ -23,11 +23,15 @@ import java.util.function.Function;
 import com.fongmi.android.tv.App;
 import com.fongmi.android.tv.bean.Track;
 import com.fongmi.android.tv.player.exo.ExoUtil;
+import com.fongmi.android.tv.player.session.PlaybackItem;
 import com.fongmi.android.tv.utils.UrlUtil;
 
 public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
 
-    private final ExoPlayer player;
+    private ExoPlayer player;
+    private final ExoStandby standby = new ExoStandby();
+    private final int decode;
+    private final boolean playWithOthers;
     private final PlayerView view;
     private final boolean tunnel;
     private final Function<EngineRequest, MediaItem> mediaItems;
@@ -45,19 +49,46 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     private volatile List<MediaChapter> chapters = Collections.emptyList();
 
     public ExoPlayerEngine(PlayerView view, int decode, boolean playWithOthers, boolean tunnel) {
-        this(view, decode, playWithOthers, tunnel, new ExoPlayer.Builder(App.get())
-                .setLoadControl(ExoUtil.buildLoadControl())
+        this(view, decode, playWithOthers, tunnel, buildPlayer(decode, tunnel, false), request -> ExoUtil.getMediaItem(request.getHeaders(), UrlUtil.uri(request.getUrl()),
+                        request.getFormat(), request.getDrm(), request.getSubtitles(), decode, request.isForceLive()));
+    }
+
+    private static ExoPlayer buildPlayer(int decode, boolean tunnel, boolean standby) {
+        return new ExoPlayer.Builder(App.get())
+                .setLoadControl(standby ? new StandbyLoadControl(ExoUtil.buildLoadControl()) : ExoUtil.buildLoadControl())
                 .setTrackSelector(ExoUtil.buildTrackSelector(tunnel && decode != DecodeMode.SOFTWARE))
                 .setRenderersFactory(ExoUtil.buildRenderersFactory(decode))
                 .setMediaSourceFactory(ExoUtil.buildMediaSourceFactory())
                 .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
-                .build(), request -> ExoUtil.getMediaItem(request.getHeaders(), UrlUtil.uri(request.getUrl()),
-                        request.getFormat(), request.getDrm(), request.getSubtitles(), decode, request.isForceLive()));
+                .build();
+    }
+
+    public boolean supportsStandby() {
+        if (released || tunnel || view == null) return false;
+        android.app.ActivityManager manager = (android.app.ActivityManager) App.get().getSystemService(android.content.Context.ACTIVITY_SERVICE);
+        return manager != null && !manager.isLowRamDevice() && manager.getMemoryClass() >= 192;
+    }
+
+    public void clearStandby() { standby.clear(); }
+
+    public void stage(PlaybackItem item, long position, java.util.function.Consumer<Boolean> done) {
+        stage(item, position, done, () -> buildPlayer(decode, false, true));
+    }
+
+    void stage(PlaybackItem item, long position, java.util.function.Consumer<Boolean> done, java.util.function.Supplier<ExoPlayer> factory) {
+        EngineRequest request = new EngineRequest(1, item.getUrl(), item.getHeaders(), item.getFormat(),
+                null, item.getSubtitles(), Math.max(0, position), false, false);
+        MediaItem media;
+        try { media = mediaItems.apply(request); }
+        catch (RuntimeException invalid) { done.accept(false); return; }
+        standby.start(request, media, factory, done);
     }
 
     ExoPlayerEngine(PlayerView view, int decode, boolean playWithOthers, boolean tunnel, ExoPlayer player,
                     Function<EngineRequest, MediaItem> mediaItems) {
         this.view = view;
+        this.decode = decode;
+        this.playWithOthers = playWithOthers;
         this.tunnel = tunnel && decode != DecodeMode.SOFTWARE;
         this.player = player;
         this.mediaItems = mediaItems;
@@ -107,10 +138,38 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
         this.startSeekCorrected = false;
         this.pendingReady = true;
         this.chapters = Collections.emptyList();
+        ExoPlayer prepared = standby.take(request);
+        if (prepared != null) {
+            adopt(prepared, request);
+            return;
+        }
         MediaItem item = mediaItems.apply(request);
         player.setPlayWhenReady(request.isPlayWhenReady());
         player.setMediaItem(item, request.getStartPosition());
         player.prepare();
+    }
+
+    private void adopt(ExoPlayer prepared, EngineRequest request) {
+        ExoPlayer previous = player;
+        previous.removeListener(this);
+        player = prepared;
+        try {
+            previous.pause();
+            prepared.setAudioAttributes(AudioAttributes.DEFAULT, !playWithOthers);
+            prepared.setHandleAudioBecomingNoisy(true);
+            prepared.setPlaybackParameters(previous.getPlaybackParameters());
+            prepared.setVolume(previous.getVolume());
+            long position = request.getStartPosition();
+            // The outgoing source may have advanced during verification.
+            if (position >= 0 && position != prepared.getCurrentPosition()) prepared.seekTo(position);
+            if (view != null) view.setPlayer(prepared);
+            prepared.addListener(this);
+            prepared.setPlayWhenReady(request.isPlayWhenReady());
+            if (pendingReady) onPlaybackStateChanged(prepared.getPlaybackState());
+            if (pendingReady && prepared.isPlaying()) onIsPlayingChanged(true);
+        } finally {
+            ExoStandby.release(previous);
+        }
     }
 
     @Override public void play() { requireActive(); player.play(); }
@@ -184,6 +243,7 @@ public final class ExoPlayerEngine implements PlayerEngine, Player.Listener {
     public void release() {
         if (released) return;
         released = true;
+        standby.clear();
         pendingReady = false;
         pendingStartSeek = false;
         phase = EnginePhase.RELEASED;

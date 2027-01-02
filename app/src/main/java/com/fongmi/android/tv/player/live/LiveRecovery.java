@@ -102,6 +102,33 @@ public final class LiveRecovery {
             // Playback measures the current line; a second connection could also be refused.
             if (key.isEmpty() || key.equals(current) || !scheduled.add(key)) continue;
             health.probeLine(key, UrlUtil.stripTag(line), channel.headersFor(i), 3000, probes);
+            if (scheduled.size() >= 4) break;
+        }
+    }
+
+    /** Only compare alternatives after stable playback. Never request the active stream twice. */
+    public void probeNeighbors(List<Channel> group, Channel selected, Executor probes) {
+        if (program != null || fallback != null || selected == null || group.size() < 2) return;
+        int index = -1;
+        for (int i = 0; i < group.size(); i++) if (group.get(i) == selected) { index = i; break; }
+        if (index < 0) return;
+        Set<String> scheduled = new HashSet<>();
+        String active = UrlUtil.stripTag(selected.getLineUrl(selected.getLine()));
+        for (int offset : new int[]{1, -1}) {
+            int target = index + offset;
+            if (target < 0 || target >= group.size()) continue;
+            Channel other = group.get(target);
+            if (other == null || other == selected || other.getUrls().size() < 2 || other.getDrm() != null
+                    || other.isReplay() || other.getParse() != 0 || !other.getClick().isEmpty()) continue;
+            int count = 0;
+            for (int i = 0; i < other.getUrls().size() && count < 2; i++) {
+                String url = UrlUtil.stripTag(other.getLineUrl(i));
+                if (url.equals(active) || !(url.startsWith("http://") || url.startsWith("https://"))) continue;
+                String key = key(other, i);
+                if (!scheduled.add(key) || health.isCircuitOpen(key)) continue;
+                health.probeLine(key, url, other.headersFor(i), 2000, probes);
+                count++;
+            }
         }
     }
 

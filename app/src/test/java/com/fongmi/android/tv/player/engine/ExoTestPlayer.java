@@ -35,6 +35,8 @@ public final class ExoTestPlayer {
                 case "pause": play = false; break;
                 case "prepare": buffering(); break;
                 case "stop": state = Player.STATE_IDLE; break;
+                case "getVolume": return 1f;
+                case "setPlaybackParameters": speed = ((PlaybackParameters) args[0]).speed; break;
                 case "getPlaybackState": return state;
                 case "getPlayWhenReady": return play;
                 case "getPlaybackSuppressionReason": return Player.PLAYBACK_SUPPRESSION_REASON_NONE;

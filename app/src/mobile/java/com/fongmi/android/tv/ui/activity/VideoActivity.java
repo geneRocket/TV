@@ -1518,7 +1518,7 @@ public class VideoActivity extends BaseVideoActivity implements com.fongmi.andro
     @Override
     public void onTimeChanged() {
         onTimeChangeDisplaySpeed();
-        mHistorySession.tick(System.currentTimeMillis());
+        playbackTick();
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)

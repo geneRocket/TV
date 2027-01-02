@@ -62,6 +62,7 @@ public abstract class BaseLiveActivity extends BaseActivity implements Clock.Cal
     protected Channel mChannel;
     protected final LiveRecovery mLiveRecovery = new LiveRecovery();
     protected final ProbeScheduler.Group mProbes = ThreadPools.probes().newGroup();
+    protected final ProbeScheduler.Group mNeighborProbes = ThreadPools.probes().newGroup();
     protected boolean mHistoricalReplay;
     protected Group mGroup;
 
@@ -82,6 +83,7 @@ public abstract class BaseLiveActivity extends BaseActivity implements Clock.Cal
         mUiCallbacks.remove(activateChannel);
         mViewModel.cancelFallback();
         mProbes.clear();
+        mNeighborProbes.clear();
         mListLayout.reset();
         clearChannelViews();
         mHides.clear();
@@ -261,7 +263,13 @@ public abstract class BaseLiveActivity extends BaseActivity implements Clock.Cal
             @Override public void decode(boolean persist) { applyDecode(persist); }
             @Override public boolean hasPlayableItem() { return mChannel != null; }
             @Override public boolean monitorLive() { return mChannel != null && mLiveRecovery.program() == null; }
-            @Override public void stablePlayback() { mLiveRecovery.stable(); }
+            @Override public void stablePlayback() {
+                mLiveRecovery.stable();
+                if (mGroup == null || mChannel == null || mLiveRecovery.program() != null || mHistoricalReplay) return;
+                android.net.ConnectivityManager network = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+                if (network == null || network.isActiveNetworkMetered()) return;
+                mLiveRecovery.probeNeighbors(mGroup.getChannel(), mChannel, mNeighborProbes.replace());
+            }
             @Override public void retry() { fetch(); }
             @Override public void reloadExo(ErrorEvent error) {
                 if (mLiveRecovery.replayPosition() > 0) mPlayers.setPosition(mLiveRecovery.replayPosition());
@@ -310,6 +318,7 @@ public abstract class BaseLiveActivity extends BaseActivity implements Clock.Cal
             return;
         }
         mHistoricalReplay = false;
+        mNeighborProbes.clear();
         mLiveRecovery.load(mLiveRecovery.playback(mChannel), mProbes.replace());
         LiveConfig.get().setKeep(mChannel);
         mLiveData.loadChannel();
@@ -522,6 +531,7 @@ public abstract class BaseLiveActivity extends BaseActivity implements Clock.Cal
             mPlaybackFlow.beginSource();
             mLiveRecovery.replay(item);
             mProbes.clear();
+            mNeighborProbes.clear();
             mUiCallbacks.remove(activateChannel);
             Notify.show(getString(R.string.play_ready, item.getTitle()));
             mHistoricalReplay = historical;
@@ -535,6 +545,7 @@ public abstract class BaseLiveActivity extends BaseActivity implements Clock.Cal
 
     protected final void setChannel(Channel item) {
         if (!mLiveRecovery.beginChannel(item, mPlaybackFlow.isRecovering())) return;
+        mNeighborProbes.clear();
         mUiCallbacks.remove(activateChannel);
         mPlaybackFlow.beginSource();
         mPlayers.setPlayer(Setting.getLivePlayer());

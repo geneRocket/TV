@@ -203,6 +203,7 @@ public class SpiderRepository {
 
     /** Fetch spider output only. Source.fetch owns global playback services and must wait for selection. */
     public interface PreparedPlayer {
+        default Result preview() { return null; }
         Result resolve(java.util.function.Consumer<Result> select) throws Exception;
     }
 
@@ -211,7 +212,12 @@ public class SpiderRepository {
         String content = requestPlayer(site, flag, id);
         Result result = Result.fromJson(content);
         if (result.hasErrorMsg() || result.isRequestFailed() || result.getUrl().v().isEmpty()) return null;
-        return select -> preparePlayerResult(site.getKey(), flag, site.getType() == 3 ? site.recent() : site, content, false, select);
+        return new PreparedPlayer() {
+            @Override public Result preview() { return result; }
+            @Override public Result resolve(java.util.function.Consumer<Result> select) throws Exception {
+                return preparePlayerResult(site.getKey(), flag, site.getType() == 3 ? site.recent() : site, content, false, select);
+            }
+        };
     }
 
     private Result preparePlayerResult(String key, String flag, Site site, String content, boolean download, java.util.function.Consumer<Result> select) throws Exception {
